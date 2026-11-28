@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Adopt proposed PDR-0013 byte-exact repository data verification in
+  `3leaps/crucible` (first covered release `v0.2.15`): add root `.gitattributes`
+  for `schemas/**`, `config/**`, `keys/**`, and committed public keys under
+  `docs/security/`, add `scripts/check-byte-exact.sh`,
+  `scripts/test-byte-exact.sh`, and `make check-byte-exact`, and run
+  the check in Linux CI and Windows CI under explicit `core.autocrlf=true`.
 - Add `config/release/release-definition.json`, `scripts/release-publish.py`,
   `scripts/test-release-publish.py`, and `make release-stage`,
   `make release-publish`, and `make release-verify-published` targets
@@ -36,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add a non-normative note to `docs/standards/durable-runner-contract.md` on
   independent first-run conflicts when `authority` is scoped to a static
   document or plan digest.
+
+### Fixed
+
+- Update `make version-set` to edit `"version"` in `package.json` without
+  reflowing the single-line `keywords` array, while retaining `jq` preflight
+  and JSON validation.
 
 ## [0.2.14] - 2026-11-23
 

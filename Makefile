@@ -9,7 +9,7 @@
 #   make check      - Run all quality checks
 #   make fmt        - Format all files
 
-.PHONY: all help bootstrap bootstrap-sfetch bootstrap-release-tools bootstrap-force tools check test test-bootstrap-engine-verification test-check-attribution test-contract-shards test-portability fmt fmt-check lint lint-schemas lint-config lint-config-data lint-contracts lint-contracts-1 lint-contracts-2 lint-contracts-3 lint-role-prompts lint-coverage-attestation lint-inference-path-taxonomy build clean version
+.PHONY: all help bootstrap bootstrap-sfetch bootstrap-release-tools bootstrap-force tools check check-byte-exact test test-bootstrap-engine-verification test-check-attribution test-contract-shards test-portability fmt fmt-check lint lint-schemas lint-config lint-config-data lint-contracts lint-contracts-1 lint-contracts-2 lint-contracts-3 lint-role-prompts lint-coverage-attestation lint-inference-path-taxonomy build clean version
 # lint-config added as dependency of lint - validates config/*.yaml against schemas
 .PHONY: version-set version-patch version-minor version-major
 .PHONY: precommit prepush deps-check
@@ -255,7 +255,17 @@ test: test-bootstrap-engine-verification test-check-attribution test-portability
 	@./scripts/test-release-guard-tag-ruleset.sh
 	@./scripts/test-release-guard-release-surfaces.sh
 	@python3 scripts/test-release-publish.py
+	@./scripts/test-byte-exact.sh
 	@./scripts/release-guard-release-surfaces.sh
+
+check-byte-exact: ## Verify byte-exact paths match committed blobs and effective Git attributes (PDR-0013)
+	@./scripts/check-byte-exact.sh \
+		':(glob)schemas/**' \
+		':(glob)config/**' \
+		':(glob)keys/**' \
+		docs/security/release-signing-keys.asc \
+		docs/security/crucible-minisign.pub \
+		docs/security/fulmenhq-goneat-minisign.pub
 
 test-release-identity: ## End-to-end release identity controls (needs gpg and THREELEAPS_CRUCIBLE_DECERNOR_BIN)
 	@./scripts/test-release-identity.sh
@@ -582,11 +592,13 @@ deps-check: ## Check dependencies for cooling-policy violations
 version: ## Print current version
 	@echo "$(VERSION)"
 
+export V
 version-set: ## Set version (usage: make version-set V=x.y.z)
-	@if [ -z "$(V)" ]; then \
+	@if [ -z "$$V" ]; then \
 		echo "[!!] V not specified. Usage: make version-set V=x.y.z"; \
 		exit 1; \
 	fi
+	@printf '%s\n' "$$V" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$$' || { echo "[!!] invalid semver"; exit 1; }
 	@# package.json carries the version too: preflight jq and stage the new file
 	@# before VERSION changes, so a failure leaves the tree untouched
 	@if [ -f "package.json" ]; then \
@@ -594,13 +606,15 @@ version-set: ## Set version (usage: make version-set V=x.y.z)
 			echo "[!!] jq is required to update package.json"; \
 			exit 1; \
 		fi; \
-		jq '.version = "$(V)"' package.json > package.json.tmp || { rm -f package.json.tmp; exit 1; }; \
+		awk 'BEGIN { v = ENVIRON["V"] } !done && /^[[:space:]]*"version":[[:space:]]*"[^"]*"/ { sub(/"version":[[:space:]]*"[^"]*"/, "\"version\": \"" v "\""); done=1 } { print }' package.json > package.json.tmp \
+			&& jq -e --arg v "$$V" '.version == $$v' package.json.tmp >/dev/null \
+			|| { rm -f package.json.tmp; echo "[!!] failed updating version in package.json"; exit 1; }; \
 	fi
-	@echo "$(V)" > VERSION
+	@printf '%s\n' "$$V" > VERSION
 	@if [ -f "package.json.tmp" ]; then mv package.json.tmp package.json; fi
 	@$(MAKE) sync-version-badge
 	@$(MAKE) sync-changelog-links
-	@echo "[ok] Version set to $(V)"
+	@printf '[ok] Version set to %s\n' "$$V"
 
 version-patch: ## Bump patch version (0.1.0 -> 0.1.1)
 	@current=$(VERSION); \
