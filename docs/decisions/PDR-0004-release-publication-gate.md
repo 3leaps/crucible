@@ -3,7 +3,7 @@ id: "PDR-0004"
 title: "The signed tag authorizes publication; CI verifies and publishes"
 status: "accepted"
 date: "2026-07-17"
-last_updated: "2026-07-20"
+last_updated: "2026-11-28"
 deciders:
   - "@3leapsdave"
   - "cxotech"
@@ -26,14 +26,15 @@ relates-to:
 **Accepted.** Corrects a release-process defect that has recurred on consecutive
 releases. Implemented in the same change that files this record.
 
-**Proposed successor (2026-10-23):**
-[PDR-0010](PDR-0010-verified-immutable-release-publication.md) proposes a draft
-asset-verification and maintainer-controlled immutable publication profile.
-On acceptance and per-repository adoption, it replaces the automatic CI
-publication and no-normal-draft requirements within that scope while retaining
-the signature, tag-binding, protection, and published-state verification
-obligations. This record remains applicable until that adoption; its historical
-decision below is unchanged.
+**Accepted successor (2026-11-28):**
+[PDR-0010](PDR-0010-verified-immutable-release-publication.md) is accepted and
+establishes the draft-verification and maintainer-controlled immutable
+publication profile. `3leaps/crucible` adopts PDR-0010 (tag-only, `assets: []`)
+starting with `v0.2.15`, superseding automatic CI publication and the
+no-normal-draft requirement in this repository while retaining signature,
+tag-binding, protection, and published-state verification obligations. This
+record remains applicable to repositories that have not adopted PDR-0010; its
+historical decision below is unchanged.
 
 ## Context
 
@@ -260,3 +261,4 @@ publishes. The manual undraft step is eliminated.**
 | 2026-07-20 | accepted      | Bind exact tag object; enforce ruleset and action pins        | secrev     |
 | 2026-07-20 | accepted      | Add signed policy attestation and read-only CI check          | secrev     |
 | 2026-10-23 | accepted      | Note proposed PDR-0010 successor and scoped adoption boundary | entarch    |
+| 2026-11-28 | accepted      | Note PDR-0010 acceptance and 3leaps/crucible adoption from v0.2.15 | devlead |

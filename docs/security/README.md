@@ -111,7 +111,16 @@ this file replaces the trusted key and is reviewed as a key change.
 
 ## Authorization
 
-The release workflow has read-only permissions until the final publication
-step. A passing tag workflow shows that the checks agreed. It does not
-authorize the release. The signed tag authorizes publication
-([PDR-0004](../decisions/PDR-0004-release-publication-gate.md)).
+The release workflow (`release.yml`) is strictly read-only (`contents: read`).
+A passing tag workflow verifies the repository checks, pinned keys, and signed
+tag; it does not publish the release.
+
+Under [PDR-0010](../decisions/PDR-0010-verified-immutable-release-publication.md)
+(tag-only, `assets: []`, first covered release `v0.2.15`), the maintainer's
+signed annotated tag authorizes the exact source revision, and publication is
+performed by the maintainer-controlled ceremony (`make release-stage` to create
+and verify the draft against `config/release/release-definition.json` and write
+an external pre-publication verification record, followed by
+`make release-publish` to publish the immutable release and verify the published
+state and forge attestation). Releases through `v0.2.14` were published under
+[PDR-0004](../decisions/PDR-0004-release-publication-gate.md).

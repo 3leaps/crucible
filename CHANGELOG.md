@@ -9,14 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `config/release/release-definition.json`, `scripts/release-publish.py`,
+  `scripts/test-release-publish.py`, and `make release-stage`,
+  `make release-publish`, and `make release-verify-published` targets
+  implementing tag-only (`assets: []`) PDR-0010 release publication for
+  `3leaps/crucible` (first covered release `v0.2.15`).
 - Add the non-normative adopter guide
   `docs/guides/per-tree-capability-boundary.md` describing observable per-tree
   capability boundaries for Profile B libraries and shipped bindings.
 
 ### Changed
 
+- Remove the `create-release` (`contents: write`) job from
+  `.github/workflows/release.yml` so release CI is strictly read-only, tighten
+  `scripts/test-workflow-pins.sh` with structural `yq` YAML validation to forbid
+  all workflow write permissions, accept `PDR-0010`, and reconcile `PDR-0004`,
+  `docs/decisions/README.md`, `RELEASE_CHECKLIST.md`, `docs/security/README.md`,
+  and `scripts/release-push-tag.sh`.
 - Accept `ADR-0018` (`Prims carry a multi-language commitment and may depend on
-sibling prims`) and update `docs/decisions/README.md`
+  sibling prims`) and update `docs/decisions/README.md`
   ([ADR-0018](docs/decisions/ADR-0018-prims-multi-language-commitment.md)).
 - Update `docs/knowledge/cicd/registry/npm-oidc.md` with current npmjs.com
   trusted-publisher settings, `npm trust github` CLI usage, 2FA token

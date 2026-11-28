@@ -39,6 +39,17 @@ Required:
   `config/release/tagger-identity.txt` and a User ID email on
   `docs/security/release-signing-keys.asc` before signing.
 
+Required for publication steps (`release-stage`, `release-publish`,
+`release-verify-published` — not required by `release-tag`):
+
+- `THREELEAPS_CRUCIBLE_RELEASE_RECORD`: absolute path **outside** the repository
+  checkout for the external pre-publication verification record (non-symlink)
+  ([PDR-0010](docs/decisions/PDR-0010-verified-immutable-release-publication.md)).
+- `THREELEAPS_CRUCIBLE_RELEASE_LATEST`: explicit `true` or `false` (no default).
+- `THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE`: explicit `true` or `false` (no default;
+  cannot be `true` when `THREELEAPS_CRUCIBLE_RELEASE_LATEST=true`; `false` while
+  `config/release/release-definition.json` `tag_pattern` admits only `vX.Y.Z`).
+
 Optional:
 
 - `THREELEAPS_CRUCIBLE_ALLOW_NON_MAIN`: set to `1` to allow tagging from non-main branch
@@ -123,6 +134,18 @@ Type the tag rather than computing it: the guard then checks the stated intent a
   ```bash
   make release-check-anchors
   ```
+- [ ] Guard: immutable releases are enabled on `3leaps/crucible` (pre-tag
+      read-only guard so a disabled setting is caught before tagging; this
+      setting is a guard, not adoption evidence — `release-publish` verifies
+      `.immutable == true` on the published release object):
+  ```bash
+  gh api repos/3leaps/crucible/immutable-releases --jq .enabled
+  ```
+- [ ] Remote-authority evidence (PDR-0010 §§2 and 5): retain evidence of which
+      actors and credentials can mutate drafts or publish releases on
+      `3leaps/crucible` during the ceremony (including any automation credentials
+      with residual release-write capability) and confirm no concurrent publisher
+      is running.
 - [ ] Guard: the explicit tag matches `VERSION`:
   ```bash
   make release-guard-tag-version   # requires THREELEAPS_CRUCIBLE_RELEASE_TAG
@@ -265,27 +288,20 @@ notice is the expected result.
 The notice is absent when the push prints no bypass line. The ruleset did
 not apply. Stop, and check the ruleset before the release proceeds.
 
-## Post-Release
+## Post-Release (PDR-0010 Tag-Only Publication Ceremony)
 
-Pushing the signed tag is the last manual act. `release.yml` verifies the
-signature and publishes the release; see
-[PDR-0004](docs/decisions/PDR-0004-release-publication-gate.md), the accepted
-publication profile in force here. [PDR-0010](docs/decisions/PDR-0010-verified-immutable-release-publication.md)
-(draft verification and maintainer-controlled publication) is proposed and not
-adopted; the immutability check below observes the repository's GitHub setting
-and does not mean that profile is in effect. Nothing below requires a click —
-these items confirm CI did its job.
+Starting with `v0.2.15`, `3leaps/crucible` uses the tag-only (`assets: []`)
+[PDR-0010](docs/decisions/PDR-0010-verified-immutable-release-publication.md)
+publication ceremony (`config/release/release-definition.json`). `.github/workflows/release.yml`
+is strictly **read-only** (`verify` and `verify-signature` only); it does not
+publish the release. Releases through `v0.2.14` were published under
+[PDR-0004](docs/decisions/PDR-0004-release-publication-gate.md).
 
-**Verify the release is published, not merely created.** A release object that
-exists but is still a draft is a failure, not a completed release: it is
-invisible to every consumer while the repository looks healthy.
+### 1. Confirm the read-only Release verification run succeeded
 
-### Confirm the Release run started and succeeded
-
-Confirm that `release.yml` started for the pushed tag and that all three jobs
-(`verify`, `verify-signature`, `create-release`) completed with `success`. Filter
-by tag at the API (`--branch`) so older releases are not hidden behind the
-default result window, and treat a non-zero exit as a query error rather than
+Confirm that `release.yml` started for the pushed tag and that both read-only
+jobs (`verify` and `verify-signature`) completed with `success`. Filter by tag
+at the API (`--branch`) and treat a non-zero exit as a query error rather than
 "no run":
 
 ```bash
@@ -305,57 +321,92 @@ else
 fi
 ```
 
-Expected jobs: `verify`, `verify-signature`, and `create-release`, each with
-`status: "completed"` and `conclusion: "success"`.
+Expected jobs: `verify` and `verify-signature`, each with `status: "completed"`
+and `conclusion: "success"`.
+
+### 2. Stage and verify the draft release (`STAGED_UNPUBLISHED`)
+
+Confirm `gh` is authenticated with the maintainer credential that holds
+release-write (`contents: write`) access to `github.com/3leaps/crucible`
+(`gh auth status`; ensure no conflicting `GH_HOST` or `GH_ENTERPRISE_TOKEN` is
+set). Set explicit intent and an external verification record path outside the
+repository checkout, then run `make release-stage`:
+
+```bash
+export THREELEAPS_CRUCIBLE_RELEASE_RECORD="/absolute/path/outside/checkout/crucible-${THREELEAPS_CRUCIBLE_RELEASE_TAG}.record.json"
+export THREELEAPS_CRUCIBLE_RELEASE_LATEST="true"       # false for backport
+export THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE="false"  # tag_pattern admits vX.Y.Z only
+make release-stage
+```
+
+`make release-stage` verifies the local and remote annotated tag, loads
+`config/release/release-definition.json` (`assets: []`) and
+`docs/releases/${THREELEAPS_CRUCIBLE_RELEASE_TAG}.md` from the tagged commit,
+creates (or safely resumes) a draft release with `--verify-tag`, reads back the
+draft to assert zero attached assets and exact release-notes bytes, writes the
+baseline verification record exclusively, and reports `OUTCOME: STAGED_UNPUBLISHED`.
+
+### 3. Publish and verify immutable state (`PUBLISHED_VERIFIED`)
+
+With the exact same environment variables (and baseline record path), publish:
+
+```bash
+make release-publish
+```
+
+`make release-publish` re-checks the draft and tag binding against the baseline
+record, publishes the release with explicit `--latest` and `--prerelease`, then
+verifies `draft: false`, `immutable: true`, zero attached assets, exact notes
+digest, `releases/latest`, and `gh release verify` attestation (zero
+`verify-asset` calls). It writes a separate post-publication observation file
+beside the baseline record without mutating the baseline.
 
 - [ ] Verify tag appears on GitHub: https://github.com/3leaps/crucible/tags
-- [ ] Verify the `release.yml` run for `${THREELEAPS_CRUCIBLE_RELEASE_TAG}`
-      started and all three jobs (`verify`, `verify-signature`,
-      `create-release`) succeeded
-- [ ] Verify the workflow's read-only ruleset check and signed policy
-      attestation both passed in `verify-signature`. The read-only check
-      reports bypass actors as not visible and not checked; the Pre-Release
-      full check is the record for them.
-- [ ] Verify the release is **published, not draft**, **immutable**, and — for a
-      stable release — carries the **Latest** flag:
-  ```bash
-  gh release view "${THREELEAPS_CRUCIBLE_RELEASE_TAG}" --json isDraft,isPrerelease,url
-  gh api "repos/3leaps/crucible/releases/tags/${THREELEAPS_CRUCIBLE_RELEASE_TAG}" \
-    --jq '{tag_name: .tag_name, draft: .draft, prerelease: .prerelease, immutable: .immutable}'
-  gh api repos/3leaps/crucible/releases/latest --jq .tag_name
-  ```
-  Expected for a stable release: `isDraft: false`, `immutable: true`, and `releases/latest` names this tag.
-  Expected for a prerelease: `isDraft: false`, `isPrerelease: true`, `immutable: true`, and `releases/latest`
-  still names the previous stable tag.
+- [ ] Verify the read-only `release.yml` run for `${THREELEAPS_CRUCIBLE_RELEASE_TAG}`
+      succeeded across `verify` and `verify-signature`
+- [ ] Verify `make release-stage` reported `OUTCOME: STAGED_UNPUBLISHED` and wrote
+      the external baseline record
+- [ ] Verify `make release-publish` reported `OUTCOME: PUBLISHED_VERIFIED`
+      (`draft: false`, `immutable: true`, `assets: 0`, `gh release verify` PASS)
 - [ ] Verify the published release is reachable and its notes render correctly:
-      https://github.com/3leaps/crucible/releases/latest
+      `https://github.com/3leaps/crucible/releases/tag/${THREELEAPS_CRUCIBLE_RELEASE_TAG}`
 
-### Triage: no run, failed run, or draft release
+### Triage: ceremony outcomes and workflow failures
 
-- **No run started**: confirm the tag ref exists on GitHub via the
+- **No `release.yml` run started**: confirm the tag ref exists on GitHub via the
   repository-qualified API (`gh api "repos/3leaps/crucible/git/ref/tags/${THREELEAPS_CRUCIBLE_RELEASE_TAG}" --jq '{ref: .ref, type: .object.type, sha: .object.sha}'`),
-  matches `v*`, and GitHub Actions is enabled for the repository. Do not create
-  a release by hand; diagnose why the tag push did not trigger `release.yml`.
-- **Failed run**: inspect the failing job (`gh run view "$run_id" --log-failed`):
-  - `verify` failed: version, release notes, changelog, or `make check` failed
-    on the tagged commit. Fix on `main` and cut a corrective release (or follow
-    Rollback if no release was published).
-  - `verify-signature` failed: publication was refused because the pinned key,
-    anchors, read-only ruleset check, tag policy attestation, or GitHub tag
-    verification failed. Investigate the pin, key expiry, or ruleset — never
-    publish by hand.
-  - `create-release` failed: check whether a release object exists
-    (`gh release view "${THREELEAPS_CRUCIBLE_RELEASE_TAG}"`) before taking any
-    action, then inspect the job logs.
-- **Draft release**: under PDR-0004, `release.yml` publishes with `draft: false`,
-  so a draft release is a workflow defect, not a staging step. Do **not**
-  undraft it manually — inspect the run logs, repair the workflow, and follow
-  Rollback.
+  matches `v*`, and GitHub Actions is enabled.
+- **Failed `release.yml` run (`verify` or `verify-signature`)**: inspect logs
+  (`gh run view "$run_id" --log-failed`). Do not stage or publish until the
+  underlying defect is resolved.
+- **`STAGED_UNPUBLISHED`**: normal output of `make release-stage`, not a
+  completed release. Proceed with `make release-publish`.
+- **`PRE_PUBLISH_MISMATCH`**: the draft or tag binding changed after staging.
+  Nothing was published; investigate the discrepancy before taking explicit
+  recovery action. Never overwrite the baseline verification record.
+- **`PUBLICATION_FAILED`**: publish failed or readback confirmed the release
+  remains `draft: true`. Nothing was published; inspect the error and remote
+  draft state before retrying.
+- **`PUBLICATION_UNRESOLVED`**: a publish request or state readback failed or
+  returned inconclusive data, so the ceremony cannot confirm whether the release
+  is published or still a draft (on early unresolved paths an observation file
+  may not be written). A named maintainer owns recovery: inspect the exact
+  release ID (`gh api repos/3leaps/crucible/releases/<release_id>`) and any
+  retained observation file before taking action. If published, run
+  `make release-verify-published` against the original baseline record; if still
+  draft, inspect and retry `make release-publish`.
+- **`PUBLISHED_VERIFICATION_FAILED`**: the release is confirmed published
+  (`draft: false`), but one or more post-publication checks failed (for example,
+  `immutable != true`, unexpected asset, or unavailable/invalid `gh release
+  verify` attestation). Inspect the retained post-publication observation file.
+  If attestation verification failed only due to a transient GitHub outage,
+  re-run `make release-verify-published` against the same baseline record. Never
+  delete and recreate the release as a routine repair.
 
 ### Verify tag signature (optional manual check)
 
-CI already asserts this before publishing; these commands are for local
-diagnosis.
+The read-only release workflow verifies this on tag push; these commands are for
+local diagnosis.
 
 **Local git** (most reliable):
 
@@ -385,9 +436,10 @@ Otherwise GitHub may show "Unverified" even though `git tag -v` succeeds locally
 
 ## Release-key rotation
 
-CI publishes only tags that `scripts/verify-pinned-tag.sh` accepts (PDR-0004 §2,
-PDR-0008). It reads these files from the tagged commit, not the working tree, and
-verifies the anchors with the digest-pinned designated checker:
+The release workflow verifies only tags that `scripts/verify-pinned-tag.sh`
+accepts (PDR-0008, PDR-0010); publication is performed separately by the
+maintainer ceremony. It reads these files from the tagged commit, not the
+working tree, and verifies the anchors with the digest-pinned designated checker:
 
 | File                                     | Holds                                                                  |
 | ---------------------------------------- | ---------------------------------------------------------------------- |
@@ -449,9 +501,19 @@ corrective release (a new patch version) that reverts the change:
 git revert <commit-hash>
 ```
 
-Remote-tag deletion applies only to a tag whose release was never published
-(for example a publication that failed before the release became immutable).
-It needs an organization administrator to exercise the protected-tag bypass
+Remote-tag and draft cleanup applies **only** after the named maintainer
+confirms the exact release ID is still `draft: true` and publication never
+occurred. If the release is published (even if `immutable: false`) or
+`PUBLICATION_UNRESOLVED`, preserve the release and tag and reconcile state
+before any destructive action (PDR-0010 §4). When cleaning up a confirmed
+unpublished draft and tag, delete the leftover draft **before** deleting the
+tag (the delete command resolves the draft by tag):
+
+```bash
+gh release delete "${THREELEAPS_CRUCIBLE_RELEASE_TAG}" --repo github.com/3leaps/crucible --yes
+```
+
+Remote-tag deletion needs an organization administrator to exercise the protected-tag bypass
 explicitly, and, like every remote call here, uses the explicit repository URL,
 never `origin`:
 
@@ -469,6 +531,9 @@ git tag -d "${THREELEAPS_CRUCIBLE_RELEASE_TAG}"
 | `make release-tag`                    | Create signed git tag with all safety checks     |
 | `make release-verify-tag`             | Verify an existing signed tag and its anchors    |
 | `make release-push-tag`               | Verify, push and confirm the signed version tag  |
+| `make release-stage`                  | Stage and verify tag-only draft release (PDR-0010) |
+| `make release-publish`                | Publish verified draft and verify immutable state |
+| `make release-verify-published`       | Re-verify published release against baseline record |
 | `make release-check-anchors`          | Re-derive anchors with the checker and compare   |
 | `make release-guard-tag-version`      | Verify the explicit tag matches VERSION          |
 | `make test-release-identity`          | End-to-end identity controls (gpg + checker)     |

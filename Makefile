@@ -13,7 +13,7 @@
 # lint-config added as dependency of lint - validates config/*.yaml against schemas
 .PHONY: version-set version-patch version-minor version-major
 .PHONY: precommit prepush deps-check
-.PHONY: test-release-identity release-check-anchors release-tag release-verify-tag release-push-tag release-guard-tag-version release-guard-tag-ruleset release-guard-release-surfaces sync-version-badge sync-changelog-links
+.PHONY: test-release-identity release-check-anchors release-tag release-verify-tag release-push-tag release-stage release-publish release-verify-published release-guard-tag-version release-guard-tag-ruleset release-guard-release-surfaces sync-version-badge sync-changelog-links
 
 # -----------------------------------------------------------------------------
 # Configuration
@@ -254,6 +254,7 @@ test: test-bootstrap-engine-verification test-check-attribution test-portability
 	@./scripts/test-release-github-verified.sh
 	@./scripts/test-release-guard-tag-ruleset.sh
 	@./scripts/test-release-guard-release-surfaces.sh
+	@python3 scripts/test-release-publish.py
 	@./scripts/release-guard-release-surfaces.sh
 
 test-release-identity: ## End-to-end release identity controls (needs gpg and THREELEAPS_CRUCIBLE_DECERNOR_BIN)
@@ -658,6 +659,42 @@ release-verify-tag: ## Verify signed tag signature and pinned anchors
 
 release-push-tag: ## Verify and push the signed version tag, then confirm the remote tag
 	@./scripts/release-push-tag.sh
+
+release-stage: ## Stage and verify tag-only draft release (PDR-0010)
+	@test -n "$${THREELEAPS_CRUCIBLE_RELEASE_TAG:-}" || { echo "error: THREELEAPS_CRUCIBLE_RELEASE_TAG is required" >&2; exit 1; }
+	@test -n "$${THREELEAPS_CRUCIBLE_RELEASE_RECORD:-}" || { echo "error: THREELEAPS_CRUCIBLE_RELEASE_RECORD is required (absolute path outside checkout)" >&2; exit 1; }
+	@test -n "$${THREELEAPS_CRUCIBLE_RELEASE_LATEST:-}" || { echo "error: THREELEAPS_CRUCIBLE_RELEASE_LATEST is required (true|false)" >&2; exit 1; }
+	@test -n "$${THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE:-}" || { echo "error: THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE is required (true|false)" >&2; exit 1; }
+	@python3 scripts/release-publish.py stage \
+		--repo 3leaps/crucible \
+		--tag "$$THREELEAPS_CRUCIBLE_RELEASE_TAG" \
+		--record "$$THREELEAPS_CRUCIBLE_RELEASE_RECORD" \
+		--latest="$$THREELEAPS_CRUCIBLE_RELEASE_LATEST" \
+		--prerelease="$$THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE"
+
+release-publish: ## Publish verified draft release and verify immutable state (PDR-0010)
+	@test -n "$${THREELEAPS_CRUCIBLE_RELEASE_TAG:-}" || { echo "error: THREELEAPS_CRUCIBLE_RELEASE_TAG is required" >&2; exit 1; }
+	@test -n "$${THREELEAPS_CRUCIBLE_RELEASE_RECORD:-}" || { echo "error: THREELEAPS_CRUCIBLE_RELEASE_RECORD is required (absolute path outside checkout)" >&2; exit 1; }
+	@test -n "$${THREELEAPS_CRUCIBLE_RELEASE_LATEST:-}" || { echo "error: THREELEAPS_CRUCIBLE_RELEASE_LATEST is required (true|false)" >&2; exit 1; }
+	@test -n "$${THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE:-}" || { echo "error: THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE is required (true|false)" >&2; exit 1; }
+	@python3 scripts/release-publish.py publish \
+		--repo 3leaps/crucible \
+		--tag "$$THREELEAPS_CRUCIBLE_RELEASE_TAG" \
+		--record "$$THREELEAPS_CRUCIBLE_RELEASE_RECORD" \
+		--latest="$$THREELEAPS_CRUCIBLE_RELEASE_LATEST" \
+		--prerelease="$$THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE"
+
+release-verify-published: ## Re-verify an already-published release against its baseline record (PDR-0010)
+	@test -n "$${THREELEAPS_CRUCIBLE_RELEASE_TAG:-}" || { echo "error: THREELEAPS_CRUCIBLE_RELEASE_TAG is required" >&2; exit 1; }
+	@test -n "$${THREELEAPS_CRUCIBLE_RELEASE_RECORD:-}" || { echo "error: THREELEAPS_CRUCIBLE_RELEASE_RECORD is required (absolute path outside checkout)" >&2; exit 1; }
+	@test -n "$${THREELEAPS_CRUCIBLE_RELEASE_LATEST:-}" || { echo "error: THREELEAPS_CRUCIBLE_RELEASE_LATEST is required (true|false)" >&2; exit 1; }
+	@test -n "$${THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE:-}" || { echo "error: THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE is required (true|false)" >&2; exit 1; }
+	@python3 scripts/release-publish.py verify \
+		--repo 3leaps/crucible \
+		--tag "$$THREELEAPS_CRUCIBLE_RELEASE_TAG" \
+		--record "$$THREELEAPS_CRUCIBLE_RELEASE_RECORD" \
+		--latest="$$THREELEAPS_CRUCIBLE_RELEASE_LATEST" \
+		--prerelease="$$THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE"
 
 release-check-anchors: ## Re-derive fingerprint anchors with the designated checker and compare
 	@./scripts/release-derive-anchors.sh --check

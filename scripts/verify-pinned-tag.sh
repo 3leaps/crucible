@@ -14,7 +14,7 @@
 # carry exactly one good, unexpired, unrevoked signature made by the pinned
 # signing subkey.
 #
-# Usage: verify-pinned-tag.sh TAG   (required; never derived)
+# Usage: verify-pinned-tag.sh TAG [TAG_OBJECT_SHA]   (TAG required; never derived)
 
 set -euo pipefail
 
@@ -23,11 +23,16 @@ die() {
     exit 1
 }
 
-[[ $# -eq 1 ]] || die "usage: verify-pinned-tag.sh TAG (the release tag is never derived)"
+[[ $# -eq 1 || $# -eq 2 ]] || die "usage: verify-pinned-tag.sh TAG [TAG_OBJECT_SHA] (the release tag is never derived)"
 cd "$(git rev-parse --show-toplevel)"
 tag="$1"
 [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || die "canonical release tag required: $tag"
-object="$(git rev-parse -q --verify "refs/tags/$tag")" || die "tag $tag absent"
+if [[ $# -eq 2 ]]; then
+    object="$2"
+    [[ "$object" =~ ^[0-9a-f]{40}$ ]] || die "valid 40-hex tag object SHA required: $object"
+else
+    object="$(git rev-parse -q --verify "refs/tags/$tag")" || die "tag $tag absent"
+fi
 [[ "$(git cat-file -t "$object")" == tag ]] || die "annotated tag required"
 [[ "$(git cat-file tag "$object" | sed -n 's/^tag //p' | head -1)" == "$tag" ]] || die "tag name mismatch"
 target="$(git rev-parse "${object}^{commit}")"

@@ -1,9 +1,9 @@
 ---
 id: "PDR-0010"
 title: "Verify staged assets before immutable release publication"
-status: "proposed"
+status: "accepted"
 date: "2026-10-23"
-last_updated: "2026-11-23"
+last_updated: "2026-11-28"
 deciders:
   - "@3leapsdave"
   - "cxotech"
@@ -24,10 +24,11 @@ relates-to:
 
 ## Status
 
-**Proposed.** Acceptance establishes this publication profile; a repository
-adopts it through a reviewed tooling and checklist change. Filing this record
-does not change repository settings, authorize publication, or establish that
-Crucible's current workflow conforms.
+**Accepted.** This record establishes the staged-verification and immutable
+release publication profile; each repository adopts it through a reviewed
+tooling and checklist change and records its first covered release.
+`3leaps/crucible` adopts the tag-only (`assets: []`) profile starting with
+`v0.2.15`.
 
 ## Context
 
@@ -296,10 +297,12 @@ or test repositories, not destructive mutations of production releases. A
 tag-only adopter declares the inapplicable asset/signature controls and still
 tests rejection of an unexpected attached asset.
 
-Crucible retains PDR-0004's publication behavior until its own reviewed adoption
-change lands. This proposal does not change that workflow or create a new
-attached-asset surface. A cross-repository rollout ledger and machine-specific
-ceremony instructions belong outside this shared record.
+3leaps/crucible adopts the tag-only (`assets: []`) ceremony in
+`config/release/release-definition.json`, `scripts/release-publish.py`,
+`scripts/test-release-publish.py`, and read-only `.github/workflows/release.yml`
+(first covered release `v0.2.15`). The first live release under this ceremony
+supplies adoption evidence. A cross-repository rollout ledger and
+machine-specific ceremony instructions belong outside this shared record.
 
 ## Consequences
 
@@ -333,3 +336,4 @@ require new versions rather than replacing published bytes.
 | 2026-10-23 | proposed      | State that the profile is not build provenance             | cxotech    |
 | 2026-10-23 | proposed      | Order enablement before adoption; immutability evidence source | devlead    |
 | 2026-11-23 | proposed      | Link PDR-0011; clarify companion-tag ruleset evaluation and staging/record obligations | devlead |
+| 2026-11-28 | → accepted    | Accepted; 3leaps/crucible adopts tag-only (`assets: []`) profile from `v0.2.15`        | devlead |
