@@ -76,7 +76,7 @@ Examples:
 | [PDR-0006](PDR-0006-shipping-charter.md)                                   | Crucible ships no consumer-linked code                                      | accepted | 2026-07-28 |
 | [PDR-0007](PDR-0007-curate-role-catalog.md)                                | Curate the role catalog around proven decision boundaries                   | accepted | 2026-08-19 |
 | [PDR-0008](PDR-0008-release-public-identity-in-tree.md)                    | Release public identity is committed, checked by one tool, bound explicitly | accepted | 2026-10-22 |
-| [PDR-0010](PDR-0010-verified-immutable-release-publication.md)             | Verify staged assets before immutable release publication                   | proposed | 2026-10-23 |
+| [PDR-0010](PDR-0010-verified-immutable-release-publication.md)             | Verify staged assets before immutable release publication                   | accepted | 2026-10-23 |
 | [PDR-0011](PDR-0011-verified-package-registry-publication.md)              | Authorize package registry publication against the verified final archive   | proposed | 2026-10-23 |
 | [PDR-0012](PDR-0012-publishing-qualification-claims-from-presser-evidence.md) | Publishing qualification claims from presser evidence                    | proposed | 2026-11-22 |
 | [PDR-0013](PDR-0013-byte-exact-repository-data.md)                            | Byte-exact repository data is declared and verified by Git             | proposed | 2026-11-23 |

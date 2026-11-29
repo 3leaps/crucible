@@ -72,4 +72,4 @@ echo "[ok] Pushed ${tag} (${local_object}); the remote tag object matches"
 # shellcheck source=scripts/release-github-verified.sh
 source scripts/release-github-verified.sh
 check_github_verified "${tag}" "${local_object}"
-echo "[ok] release workflow will publish"
+echo "[ok] tag pushed; release workflow verifies read-only; run 'make release-stage' then 'make release-publish'"

@@ -38,32 +38,35 @@ jobs:
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
       - name: Verify VERSION file matches tag
+        env:
+          TAG_VERSION: ${{ steps.version.outputs.version }}
         run: |
           file_version=$(cat VERSION)
-          tag_version="${{ steps.version.outputs.version }}"
-          if [ "$file_version" != "$tag_version" ]; then
-            echo "VERSION file ($file_version) does not match tag ($tag_version)"
+          if [ "$file_version" != "$TAG_VERSION" ]; then
+            echo "VERSION file ($file_version) does not match tag ($TAG_VERSION)"
             exit 1
           fi
-          echo "VERSION file matches tag: $tag_version"
+          echo "VERSION file matches tag: $TAG_VERSION"
 
       - name: Verify release notes exist
+        env:
+          TAG_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          version="${{ steps.version.outputs.version }}"
-          if [ ! -f "docs/releases/v${version}.md" ]; then
-            echo "Missing release notes: docs/releases/v${version}.md"
+          if [ ! -f "docs/releases/v${TAG_VERSION}.md" ]; then
+            echo "Missing release notes: docs/releases/v${TAG_VERSION}.md"
             exit 1
           fi
-          echo "Release notes found: docs/releases/v${version}.md"
+          echo "Release notes found: docs/releases/v${TAG_VERSION}.md"
 
       - name: Verify CHANGELOG entry exists
+        env:
+          TAG_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          version="${{ steps.version.outputs.version }}"
-          if ! grep -q "## \[${version}\]" CHANGELOG.md; then
-            echo "Missing CHANGELOG entry for version ${version}"
+          if ! grep -Fq "## [${TAG_VERSION}]" CHANGELOG.md; then
+            echo "Missing CHANGELOG entry for version ${TAG_VERSION}"
             exit 1
           fi
-          echo "CHANGELOG entry found for ${version}"
+          echo "CHANGELOG entry found for ${TAG_VERSION}"
 
       - name: Run quality checks
         shell: bash
@@ -79,9 +82,10 @@ jobs:
           git diff --exit-code || (echo "Unexpected changes detected" && exit 1)
 
   verify-signature:
-    # The signed tag is the publication authorization (PDR-0004). This job
-    # asserts the signature before anything is published; failure here means no
-    # release object is created at all.
+    # Read-only verification under PDR-0010: the signed tag authorizes the
+    # exact source revision, and this workflow verifies it without publishing.
+    # Publication is performed separately by the maintainer-controlled ceremony
+    # (make release-stage, then make release-publish).
     #
     # Two assertions, both required:
     #   1. The tag is signed by the PINNED release signing subkey committed at
@@ -98,8 +102,6 @@ jobs:
     # CLI, which that image does not carry.
     needs: verify
     runs-on: ubuntu-latest
-    outputs:
-      tag_object_sha: ${{ steps.verify_tag.outputs.tag_object_sha }}
     steps:
       - name: Checkout (pinned release keys + tag object)
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd  # v5.0.1
@@ -145,7 +147,7 @@ jobs:
           # tagged commit, verifies the anchors with the designated checker,
           # and requires one good, unexpired signature by the pinned signing
           # subkey.
-          ./scripts/verify-pinned-tag.sh "${TAG}"
+          ./scripts/verify-pinned-tag.sh "${TAG}" "${tag_object_sha}"
           ./scripts/release-guard-tag-ruleset.sh --verify-tag-attestation "${tag_object_sha}"
           echo "tag_object_sha=${tag_object_sha}" >> "${GITHUB_OUTPUT}"
       - name: Verify GitHub reports the tag verified
@@ -163,70 +165,6 @@ jobs:
           verified=$(gh api "repos/${REPO}/git/tags/${TAG_OBJECT_SHA}" --jq .verification.verified)
           if [ "$verified" != "true" ]; then
             echo "Tag ${TAG} is not a verified signed tag (verification.verified=${verified})"
-            echo "Publication is not authorized. No release will be created."
             exit 1
           fi
-          echo "Tag ${TAG} signature verified; publication authorized"
-
-  create-release:
-    needs: [verify, verify-signature]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd  # v5.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Extract version
-        id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Check if prerelease
-        id: prerelease
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="${{ steps.version.outputs.version }}"
-          if [[ "$version" == *alpha* ]] || [[ "$version" == *beta* ]] || [[ "$version" == *rc* ]]; then
-            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Reassert verified tag object before publication
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-          EXPECTED_TAG_OBJECT_SHA: ${{ needs.verify-signature.outputs.tag_object_sha }}
-        run: |
-          set -euo pipefail
-          if ! [[ "${EXPECTED_TAG_OBJECT_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Verified tag object SHA is missing or malformed"
-            exit 1
-          fi
-          tag_ref=$(gh api "repos/${REPO}/git/ref/tags/${TAG}")
-          current_tag_type=$(jq -r '.object.type // empty' <<<"${tag_ref}")
-          current_tag_object_sha=$(jq -r '.object.sha // empty' <<<"${tag_ref}")
-          if [ "${current_tag_type}" != "tag" ] || [ "${current_tag_object_sha}" != "${EXPECTED_TAG_OBJECT_SHA}" ]; then
-            echo "Tag ${TAG} no longer resolves to the verified annotated tag object"
-            exit 1
-          fi
-          echo "Tag ${TAG} still resolves to verified object ${EXPECTED_TAG_OBJECT_SHA}"
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2.6.2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: "v${{ steps.version.outputs.version }}"
-          body_path: "docs/releases/v${{ steps.version.outputs.version }}.md"
-          # Posture: the signed tag authorizes publication; CI verifies and
-          # publishes (PDR-0004). A draft release is a failure state, not a step.
-          draft: false
-          prerelease: ${{ steps.prerelease.outputs.is_prerelease == 'true' }}
-          # Set explicitly: a prior release does not yield the flag on its own,
-          # and a prerelease must never take it.
-          make_latest: ${{ steps.prerelease.outputs.is_prerelease == 'false' }}
+          echo "Tag ${TAG} signature verified (read-only CI; publish via maintainer ceremony)"
