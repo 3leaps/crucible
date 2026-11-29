@@ -3,8 +3,8 @@ title: "Identity Evidence Contract"
 description: "Portable observations and scoped assurance assessments for hosts, workloads and keys"
 category: "standards"
 status: "draft"
-version: "0.1.0"
-lastUpdated: "2026-11-05"
+version: "0.1.1"
+lastUpdated: "2026-11-29"
 maintainer: "3leaps-core"
 reviewers: ["architecture", "security"]
 approvers: ["lead-maintainer"]
@@ -19,6 +19,13 @@ audience: "implementers"
 describing the evidence available for its binding. It is independent of an issuer,
 agent framework, cloud, operating system, implementation language, or policy
 engine. It neither grants authority nor defines a new signing protocol.
+
+For a non-normative reader tour — framing an Identity Evidence Report as a
+structured point-in-time snapshot (distinct from individual inner records and
+storage journals), why scoped derived identifiers differ from bare UUIDs, how
+reports behave across host and process changes, and how declarations carry
+bounded confidence when code cannot run on a target — see
+[Using Identity Evidence Reports](../guides/using-identity-evidence-reports.md).
 
 ## Objects and roles
 
@@ -179,6 +186,27 @@ scope: an installation ID is not a physical-device attestation. UUIDv5 is a name
 derivation mechanism, not a proof or secret. A versioned identifier profile may
 use it for naming; changing its inputs changes its result.
 
+Unlike a bare random or name-hashed UUID — which strips away source provenance,
+placeholder filtering, namespace scope, and lifecycle metadata — an identifier
+in an Identity Evidence Report binds `(namespace, derivation, value)` alongside
+explicit `stability`, `clone_behavior`, and capability-probe outcomes. An
+identifier is not a secret, not authentication, and not proof that the
+collection is recent; `collected_at` is a claimed timestamp.
+
+When one subject emits identifiers from multiple sources, each identifier
+carries its own `derivation.id`. A profile-defined composite identifier must
+specify a fixed base source set (for example, an unprivileged base tier per
+platform) so running with elevated privileges adds optional per-source
+identifiers without changing the base composite, and a composite's `stability`
+and `clone_behavior` are never stronger than its weakest constituent source.
+Derivation preimages bind `derivation.id` (which versions the algorithm and
+normalization rules) rather than a prose specification digest so editorial
+documentation fixes do not rotate deployed identifiers. Canonical identifier
+values use `sha256:<64 lowercase hex>` unless a profile specifies otherwise;
+where an external interface requires a 36-character UUID slot, a profile may
+define a deterministic one-way RFC 9562 UUIDv8 projection while retaining the
+full 256-bit digest in the report.
+
 Raw serials and native machine IDs should remain local unless explicitly needed.
 Use an application/tenant-scoped derivation profile or an independently random
 enrollment identifier for exported records. A public namespace hash is not a
@@ -196,6 +224,18 @@ The digest identifies evidence bytes; it is not authentication of those bytes.
 Evidence methods in this draft are declaration, OS observation, enrollment,
 possession proof, device attestation, workload attestation, authority statement,
 custody observation and isolation observation.
+
+In an observation-only Identity Evidence Report, an unverified statement about a
+host or process where local probing cannot run is represented on the evidence
+record with `method: "declaration"`, a dedicated declaration `format_profile`
+distinct from any `os-observation` grammar, and `stability: "unknown"` on its
+derived identifier. Minting an `identity-binding: declared` assessment still
+requires an `evaluator`. A declaration payload never authenticates its subject
+on its own: any confidence a consumer places in it must come from external
+authorship (such as an operator-authored target definition paired with transport
+verification at connection time) or from an extrinsic enrollment ceremony,
+corroborating transport signals, and policy ceilings proportional to unverified
+self-assertion.
 
 Each assessment binds a subject and an identifier where applicable. The evaluator
 rule identifies the exact revision, and the assessment gives `assessed_at`,
@@ -306,6 +346,31 @@ specifies a standalone observation-only payload with seven-state fact visibility
 verified Linux PID numbering-namespace binding, native start-identity sub-profiles,
 pre/post incarnation bracketing and fail-closed projection into session bundles
 without inventing unavailable namespace or context digests.
+
+Four additive identifier and declaration profiles extend this scope without
+changing `report.schema.json` or `native-process-observation`:
+
+- [Host identifier profile](../../schemas/identity-evidence/v0/profiles/host-identifier/README.md)
+  (`os-observation`) and
+  [host declaration profile](../../schemas/identity-evidence/v0/profiles/host-declaration/README.md)
+  (`declaration`): derive scoped per-source and fixed unprivileged base-tier
+  composite `sha256:<64hex>` tokens without exporting raw hardware serials or
+  native machine IDs, exclude boot-continuity counters (`boot_id`) from stable
+  host digests, and define deterministic host comparison rules.
+- [Process identifier profile](../../schemas/identity-evidence/v0/profiles/process-identifier/README.md)
+  (`os-observation`) and
+  [process declaration profile](../../schemas/identity-evidence/v0/profiles/process-declaration/README.md)
+  (`declaration`): reuse `native-process-observation`'s clock-domain-scoped
+  `start_identity` projection so observed restarts normally yield a distinct
+  process identifier while preserving time-namespace boundaries. Because reused
+  numeric PIDs with indistinguishable start times remain possible (Linux
+  sub-tick window, macOS wall-clock/microsecond window), token equality alone
+  cannot establish uninterrupted execution; for `process-declaration`, the
+  identifier changes only when the caller supplies changed declared incarnation
+  inputs.
+
+All four profiles emit identifiers that are not secrets, not authentication, and
+not proof of recency (`collected_at` is a claimed timestamp).
 
 A [local process/session contract-fit profile](../../schemas/identity-evidence/v0/profiles/local-process-session/README.md)
 works through incarnation, execution context, launch intent, session/key, audience,

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add four additive `identity-evidence/v0` profiles
+  (`schemas/identity-evidence/v0/profiles/{host-identifier,host-declaration,process-identifier,process-declaration}/`)
+  with closed Draft 2020-12 evidence schemas, digest-pinned `profile.json`
+  manifests, contract-authored positive and negative-control vectors (including
+  deny-list, host comparison, optional RFC 9562 UUIDv8 projection, and Linux
+  time-namespace divergence), `scripts/test-identity-identifier-controls.py`,
+  and the non-normative reader guide `docs/guides/using-identity-evidence-reports.md`
+  (leaving `report.schema.json` and `profiles/native-process-observation/`
+  unchanged).
 - Add a non-normative `Known implementations` table and ADR-0019
   promotion-status summary to `docs/standards/durable-record-v1-contract.md`
   recording `3leaps/recordprims` (Go `400/400` vectors and Rust preview).
@@ -29,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Bump `docs/standards/identity-evidence-contract.md` from `0.1.0` to `0.1.1`
+  with additive clarifications for multi-source identifiers, privilege-invariant
+  composites, `derivation.id` preimage binding, emit-side `declaration` vs.
+  evaluator `declared` boundaries, and pointers to the four new profiles and
+  reader guide; update `docs/README.md` and `schemas/identity-evidence/v0/README.md`.
 - Remove the `create-release` (`contents: write`) job from
   `.github/workflows/release.yml` so release CI is strictly read-only, tighten
   `scripts/test-workflow-pins.sh` with structural `yq` YAML validation to forbid
