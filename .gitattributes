@@ -1,0 +1,14 @@
+# Byte-exact repository data (PDR-0013)
+# Disable all Git checkout/checkin conversions for schemas, config, key anchors,
+# and committed public keys so clones on any platform preserve exact bytes.
+/schemas/** -text -filter -ident -working-tree-encoding
+/config/** -text -filter -ident -working-tree-encoding
+/keys/** -text -filter -ident -working-tree-encoding
+/docs/security/release-signing-keys.asc -text -filter -ident -working-tree-encoding
+/docs/security/crucible-minisign.pub -text -filter -ident -working-tree-encoding
+/docs/security/fulmenhq-goneat-minisign.pub -text -filter -ident -working-tree-encoding
+
+# Keep POSIX shell scripts LF on Windows checkouts with core.autocrlf=true
+# so sh/bash runners execute scripts cleanly while conversion stress remains
+# active for repository data.
+*.sh text eol=lf

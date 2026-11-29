@@ -46,6 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           make check
+          make check-byte-exact
 
       - name: Verify formatting (no changes)
         shell: bash
@@ -92,14 +93,24 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Preserve repository LF bytes
-        run: git config --global core.autocrlf false
+      - name: Exercise checkout conversion (PDR-0013)
+        run: git config --global core.autocrlf true
 
       - name: Checkout
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd  # v5.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+
+      - name: Verify byte-exact checkout (PDR-0013)
+        run: |
+          sh scripts/check-byte-exact.sh \
+            ':(glob)schemas/**' \
+            ':(glob)config/**' \
+            ':(glob)keys/**' \
+            docs/security/release-signing-keys.asc \
+            docs/security/crucible-minisign.pub \
+            docs/security/fulmenhq-goneat-minisign.pub
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6

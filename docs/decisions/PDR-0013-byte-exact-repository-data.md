@@ -3,7 +3,7 @@ id: "PDR-0013"
 title: "Byte-exact repository data is declared and verified by Git"
 status: "proposed"
 date: "2026-11-23"
-last_updated: "2026-11-23"
+last_updated: "2026-11-28"
 deciders:
   - "@3leapsdave"
   - "cxotech"
@@ -26,8 +26,10 @@ relates-to:
 **Proposed.** Acceptance establishes a repository-data and CI practice for
 adopting repositories, each from an explicit first covered revision. Filing this
 record creates no estate-wide obligation and does not claim that any repository
-conforms. **Crucible itself is not yet covered by this profile**; its adoption
-is a separate reviewed change.
+conforms. **`3leaps/crucible` itself adopts this check from `v0.2.15`** via
+root `.gitattributes`, `scripts/check-byte-exact.sh`,
+`scripts/test-byte-exact.sh`, and `core.autocrlf=true` Windows CI
+verification in `.github/workflows/check.yml`.
 
 ## Context
 
