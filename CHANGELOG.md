@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add a non-normative `Known implementations` table and ADR-0019
+  promotion-status summary to `docs/standards/durable-record-v1-contract.md`
+  recording `3leaps/recordprims` (Go `400/400` vectors and Rust preview).
 - Adopt proposed PDR-0013 byte-exact repository data verification in
   `3leaps/crucible` (first covered release `v0.2.15`): add root `.gitattributes`
   for `schemas/**`, `config/**`, `keys/**`, and committed public keys under
