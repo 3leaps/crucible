@@ -1,6 +1,6 @@
 # 3leaps Crucible
 
-![Version: 0.2.14](https://img.shields.io/badge/version-0.2.14-blue)
+![Version: 0.2.15](https://img.shields.io/badge/version-0.2.15-blue)
 ![Lifecycle: Beta](https://img.shields.io/badge/lifecycle-beta-blue)
 ![License: MIT + CC0](https://img.shields.io/badge/license-MIT%20%2B%20CC0-blue)
 ![Check](https://github.com/3leaps/crucible/actions/workflows/check.yml/badge.svg)
@@ -77,7 +77,7 @@ This is a **reference-based model**—we don't sync standards into repositories.
 │   │   └── roles/             # AI agent role prompts (25 definitions)
 │   ├── classifiers/
 │   │   └── dimensions/        # Classifier dimension definitions (15 dimensions)
-│   └── release/               # Tagger identity and decernor archive digest
+│   └── release/               # Tagger identity, release definition, and decernor archive digest
 ├── docs/                      # Standards documentation
 │   ├── catalog/               # Reusable templates and indexes
 │   │   ├── classifiers/       # Classifier dimension catalog
@@ -89,6 +89,7 @@ This is a **reference-based model**—we don't sync standards into repositories.
 │   │   ├── rust.md            # Rust coding standards
 │   │   └── typescript.md      # TypeScript coding standards
 │   ├── decisions/             # Decision & governance records (the *DR family)
+│   ├── guides/                # Run-books and adoption guides
 │   ├── releases/              # Detailed release notes per version
 │   ├── security/              # Public release keys and the verifier guide
 │   ├── operations/
@@ -126,6 +127,7 @@ This is a **reference-based model**—we don't sync standards into repositories.
 │   ├── identity-evidence/v0/  # Scoped identity observations, assessments and wire profiles (proposed)
 │   ├── inference-path-taxonomy/v0/ # Parties, model pins, and declared paths (proposed)
 │   ├── process-run/v0/        # Local process telemetry/control (proposed)
+│   ├── record-collection/v0/  # Ordered/set collections of durable-record/v1 pins (proposed)
 │   ├── recurrence/v0/         # RFC 5545 recurrence rule subset and corpus (proposed)
 │   ├── project-work/v0/       # Ready packets, project state, work ledger (draft)
 │   ├── seat-spheres/v0/       # Seat function and per-subject spheres rolled into one seat view (draft)
@@ -174,6 +176,7 @@ Key targets:
 
 - `make lint-schemas` — Validate JSON schemas against meta-schemas
 - `make lint-config` — Validate role YAML files against role-prompt schema
+- `make check-byte-exact` — Verify byte-exact repository data (`schemas/**`, `config/**`, `keys/**`, committed public keys) against committed blobs and `.gitattributes` (PDR-0013)
 
 ## AI Agent Roles
 
@@ -330,12 +333,14 @@ identifies the remaining physical corpus and adoption gates. See
 
 The [identity evidence contract](docs/standards/identity-evidence-contract.md)
 describes scoped identity observations and assessments, including software-only
-environments and optional hardware providers. Its
-[classifier family](docs/standards/identity-assurance-classification.md) separates
-identity binding, key custody, execution isolation and platform evidence.
-A [draft schema and logical corpus](schemas/identity-evidence/v0/README.md)
-checks vocabulary and necessary evidence relationships; it does not qualify
-native providers or cryptographic verification.
+environments and optional hardware providers (see also the non-normative reader
+tour [Using Identity Evidence Reports](docs/guides/using-identity-evidence-reports.md)).
+Its [classifier family](docs/standards/identity-assurance-classification.md)
+separates identity binding, key custody, execution isolation and platform
+evidence. A [draft schema and logical corpus](schemas/identity-evidence/v0/README.md)
+— including host and process identifier/declaration profiles and contract-authored
+vectors — checks vocabulary and necessary evidence relationships; it does not
+qualify native providers or cryptographic verification.
 
 ### Draft agent interface classifiers and profiles
 
