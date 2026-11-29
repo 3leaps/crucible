@@ -48,6 +48,7 @@ Run-books and adoption guides — the mechanics companion to the standards.
 - [agentic-interface-adoption.md](guides/agentic-interface-adoption.md) - Adopting the role catalog and attribution baseline
 - [multi-org-github-cli-auth.md](guides/multi-org-github-cli-auth.md) - GitHub CLI auth across orgs
 - [per-tree-capability-boundary.md](guides/per-tree-capability-boundary.md) - Observable per-tree capability boundaries for Profile B libraries
+- [using-identity-evidence-reports.md](guides/using-identity-evidence-reports.md) - Reader tour of `identity-evidence/v0`: Identity Evidence Reports, scoped identifiers vs. bare UUIDs, host/process change behavior, and declarations
 
 ### [SOP](sop/)
 

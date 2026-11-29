@@ -418,6 +418,7 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 		echo "    Identity evidence controls..."; \
 		python3 scripts/test-identity-evidence-controls.py || exit 1; \
 		python3 scripts/test-identity-wire-controls.py || exit 1; \
+		python3 scripts/test-identity-identifier-controls.py || exit 1; \
 		echo "    Agent classifier controls..."; \
 		python3 scripts/test-agent-classifier-controls.py || exit 1; \
 		echo "    Agent interface profile controls..."; \
