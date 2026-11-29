@@ -187,7 +187,9 @@ def open_validated_dir_fd(dir_path: pathlib.Path) -> tuple[int, pathlib.Path]:
             if seg in ("", "."):
                 continue
             if seg == "..":
-                raise CeremonyError("REFUSED", f"parent traversal '..' is not allowed in {dir_path}")
+                raise CeremonyError(
+                    "REFUSED", f"parent traversal '..' is not allowed in {dir_path}"
+                )
             try:
                 next_fd = os.open(seg, flags, dir_fd=cur_fd)
             except OSError as exc:
@@ -200,14 +202,18 @@ def open_validated_dir_fd(dir_path: pathlib.Path) -> tuple[int, pathlib.Path]:
             walked = walked / seg
         st = os.fstat(cur_fd)
         if not stat.S_ISDIR(st.st_mode):
-            raise CeremonyError("REFUSED", f"target parent is not a directory: {dir_path}")
+            raise CeremonyError(
+                "REFUSED", f"target parent is not a directory: {dir_path}"
+            )
     except Exception:
         os.close(cur_fd)
         raise
     return cur_fd, walked
 
 
-def open_external_record_parent(record_path: pathlib.Path, root: pathlib.Path) -> tuple[int, str, pathlib.Path]:
+def open_external_record_parent(
+    record_path: pathlib.Path, root: pathlib.Path
+) -> tuple[int, str, pathlib.Path]:
     if not record_path.is_absolute():
         raise CeremonyError(
             "REFUSED",
@@ -215,7 +221,9 @@ def open_external_record_parent(record_path: pathlib.Path, root: pathlib.Path) -
         )
     filename = record_path.name
     if not filename or filename in (".", ".."):
-        raise CeremonyError("REFUSED", f"invalid verification record filename: {record_path}")
+        raise CeremonyError(
+            "REFUSED", f"invalid verification record filename: {record_path}"
+        )
 
     dir_fd, walked_parent = open_validated_dir_fd(record_path.parent)
     resolved_root = root.resolve()
@@ -305,7 +313,9 @@ class LocalLock:
             self.lock_ino = None
 
 
-def write_json_exclusive_fd(dir_fd: int, filename: str, data: dict[str, Any], display_path: pathlib.Path) -> None:
+def write_json_exclusive_fd(
+    dir_fd: int, filename: str, data: dict[str, Any], display_path: pathlib.Path
+) -> None:
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
@@ -329,10 +339,14 @@ def write_json_exclusive_fd(dir_fd: int, filename: str, data: dict[str, Any], di
             os.fsync(handle.fileno())
         os.fsync(dir_fd)
     except OSError as exc:
-        raise CeremonyError("REFUSED", f"failed writing record {display_path}: {exc}") from exc
+        raise CeremonyError(
+            "REFUSED", f"failed writing record {display_path}: {exc}"
+        ) from exc
 
 
-def read_json_nofollow_fd(dir_fd: int, filename: str, display_path: pathlib.Path) -> dict[str, Any]:
+def read_json_nofollow_fd(
+    dir_fd: int, filename: str, display_path: pathlib.Path
+) -> dict[str, Any]:
     flags = os.O_RDONLY
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
@@ -347,7 +361,9 @@ def read_json_nofollow_fd(dir_fd: int, filename: str, display_path: pathlib.Path
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
             os.close(fd)
-            raise CeremonyError("REFUSED", f"verification record is not a regular file: {display_path}")
+            raise CeremonyError(
+                "REFUSED", f"verification record is not a regular file: {display_path}"
+            )
         with os.fdopen(fd, "rb") as handle:
             raw = handle.read()
         parsed = json.loads(raw.decode("utf-8"))
@@ -359,7 +375,9 @@ def read_json_nofollow_fd(dir_fd: int, filename: str, display_path: pathlib.Path
             f"invalid verification record {display_path}: {exc}",
         ) from exc
     if not isinstance(parsed, dict):
-        raise CeremonyError("REFUSED", f"verification record must be a JSON object: {display_path}")
+        raise CeremonyError(
+            "REFUSED", f"verification record must be a JSON object: {display_path}"
+        )
     return parsed
 
 
@@ -380,7 +398,9 @@ def load_and_validate_definition(
         )
     blob_sha = blob_sha_res.stdout.strip()
 
-    raw_res = run_cmd(["git", "show", f"{commit_sha}:{DEFINITION_PATH}"], cwd=root, binary=True)
+    raw_res = run_cmd(
+        ["git", "show", f"{commit_sha}:{DEFINITION_PATH}"], cwd=root, binary=True
+    )
     if raw_res.returncode != 0:
         raise CeremonyError(
             "REFUSED",
@@ -391,7 +411,9 @@ def load_and_validate_definition(
     try:
         decl = json.loads(raw_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise CeremonyError("REFUSED", f"invalid JSON in {DEFINITION_PATH}: {exc}") from exc
+        raise CeremonyError(
+            "REFUSED", f"invalid JSON in {DEFINITION_PATH}: {exc}"
+        ) from exc
 
     if not isinstance(decl, dict):
         raise CeremonyError("REFUSED", f"{DEFINITION_PATH} must be a JSON object")
@@ -403,7 +425,9 @@ def load_and_validate_definition(
             f"{DEFINITION_PATH} schema mismatch (missing={missing}, extra={extra})",
         )
     if decl["schema_version"] != "1":
-        raise CeremonyError("REFUSED", f"unsupported schema_version: {decl['schema_version']!r}")
+        raise CeremonyError(
+            "REFUSED", f"unsupported schema_version: {decl['schema_version']!r}"
+        )
     if decl["profile"] != "PDR-0010":
         raise CeremonyError("REFUSED", f"unexpected profile: {decl['profile']!r}")
     if decl["repository"] != EXPECTED_REPO or decl["repository"] != repo:
@@ -411,7 +435,9 @@ def load_and_validate_definition(
             "REFUSED",
             f"repository mismatch: arg={repo!r}, declaration={decl['repository']!r}",
         )
-    if not isinstance(decl["tag_pattern"], str) or not re.match(decl["tag_pattern"], tag):
+    if not isinstance(decl["tag_pattern"], str) or not re.match(
+        decl["tag_pattern"], tag
+    ):
         raise CeremonyError(
             "REFUSED",
             f"tag {tag!r} does not match committed tag_pattern {decl['tag_pattern']!r}",
@@ -425,13 +451,19 @@ def load_and_validate_definition(
         raise CeremonyError("REFUSED", "notes_path_template must contain '{tag}'")
     notes_rel = tpl.format(tag=tag)
     if notes_rel.startswith("/") or ".." in pathlib.PurePosixPath(notes_rel).parts:
-        raise CeremonyError("REFUSED", f"unsafe notes_path resolved from template: {notes_rel!r}")
+        raise CeremonyError(
+            "REFUSED", f"unsafe notes_path resolved from template: {notes_rel!r}"
+        )
 
     return decl, blob_sha, decl_sha256, notes_rel
 
 
-def read_tagged_notes(root: pathlib.Path, commit_sha: str, notes_rel: str) -> tuple[str, str]:
-    raw_res = run_cmd(["git", "show", f"{commit_sha}:{notes_rel}"], cwd=root, binary=True)
+def read_tagged_notes(
+    root: pathlib.Path, commit_sha: str, notes_rel: str
+) -> tuple[str, str]:
+    raw_res = run_cmd(
+        ["git", "show", f"{commit_sha}:{notes_rel}"], cwd=root, binary=True
+    )
     if raw_res.returncode != 0:
         raise CeremonyError(
             "REFUSED",
@@ -451,7 +483,9 @@ def read_tagged_notes(root: pathlib.Path, commit_sha: str, notes_rel: str) -> tu
 def verify_local_tag(root: pathlib.Path, tag: str) -> tuple[str, str]:
     # Capture immutable tag object SHA once, peel commit from that exact object,
     # verify pinned signature and ruleset attestation, and confirm ref did not move.
-    tag_obj_res = run_cmd(["git", "rev-parse", "--verify", f"refs/tags/{tag}^{{tag}}"], cwd=root)
+    tag_obj_res = run_cmd(
+        ["git", "rev-parse", "--verify", f"refs/tags/{tag}^{{tag}}"], cwd=root
+    )
     if tag_obj_res.returncode != 0 or not SHA1_RE.match(tag_obj_res.stdout.strip()):
         raise CeremonyError(
             "REFUSED",
@@ -459,12 +493,18 @@ def verify_local_tag(root: pathlib.Path, tag: str) -> tuple[str, str]:
         )
     tag_object_sha = tag_obj_res.stdout.strip()
 
-    commit_res = run_cmd(["git", "rev-parse", "--verify", f"{tag_object_sha}^{{commit}}"], cwd=root)
+    commit_res = run_cmd(
+        ["git", "rev-parse", "--verify", f"{tag_object_sha}^{{commit}}"], cwd=root
+    )
     if commit_res.returncode != 0 or not SHA1_RE.match(commit_res.stdout.strip()):
-        raise CeremonyError("REFUSED", f"tag object {tag_object_sha} does not peel to a commit")
+        raise CeremonyError(
+            "REFUSED", f"tag object {tag_object_sha} does not peel to a commit"
+        )
     commit_sha = commit_res.stdout.strip()
 
-    pin_res = run_cmd(["bash", "./scripts/verify-pinned-tag.sh", tag, tag_object_sha], cwd=root)
+    pin_res = run_cmd(
+        ["bash", "./scripts/verify-pinned-tag.sh", tag, tag_object_sha], cwd=root
+    )
     if pin_res.returncode != 0:
         raise CeremonyError(
             "REFUSED",
@@ -472,7 +512,12 @@ def verify_local_tag(root: pathlib.Path, tag: str) -> tuple[str, str]:
         )
 
     att_res = run_cmd(
-        ["bash", "./scripts/release-guard-tag-ruleset.sh", "--verify-tag-attestation", tag_object_sha],
+        [
+            "bash",
+            "./scripts/release-guard-tag-ruleset.sh",
+            "--verify-tag-attestation",
+            tag_object_sha,
+        ],
         cwd=root,
     )
     if att_res.returncode != 0:
@@ -482,7 +527,9 @@ def verify_local_tag(root: pathlib.Path, tag: str) -> tuple[str, str]:
         )
 
     # Confirm the local ref did not move while verification ran.
-    recheck_res = run_cmd(["git", "rev-parse", "--verify", f"refs/tags/{tag}^{{tag}}"], cwd=root)
+    recheck_res = run_cmd(
+        ["git", "rev-parse", "--verify", f"refs/tags/{tag}^{{tag}}"], cwd=root
+    )
     if recheck_res.returncode != 0 or recheck_res.stdout.strip() != tag_object_sha:
         raise CeremonyError(
             "TAG_MISMATCH",
@@ -508,7 +555,9 @@ def gh_api_json(
     if stdin_json is not None:
         argv.extend(["--input", "-"])
     argv.append(endpoint)
-    stdin_bytes = json.dumps(stdin_json).encode("utf-8") if stdin_json is not None else None
+    stdin_bytes = (
+        json.dumps(stdin_json).encode("utf-8") if stdin_json is not None else None
+    )
     res = run_cmd(argv, cwd=root, stdin_bytes=stdin_bytes)
     if res.returncode != 0:
         raise CeremonyError(
@@ -524,9 +573,18 @@ def gh_api_json(
         ) from exc
 
 
-def gh_api_latest_status(root: pathlib.Path, repo: str) -> tuple[int | None, dict[str, Any] | None, str]:
+def gh_api_latest_status(
+    root: pathlib.Path, repo: str
+) -> tuple[int | None, dict[str, Any] | None, str]:
     """Query repos/{repo}/releases/latest with -i so 404 is distinct from errors."""
-    argv = ["gh", "api", "--hostname", EXPECTED_HOST, "-i", f"repos/{repo}/releases/latest"]
+    argv = [
+        "gh",
+        "api",
+        "--hostname",
+        EXPECTED_HOST,
+        "-i",
+        f"repos/{repo}/releases/latest",
+    ]
     res = run_cmd(argv, cwd=root)
     combined = res.stdout
     # Split HTTP headers and body on first blank line (CRLF or LF).
@@ -556,7 +614,11 @@ def gh_api_latest_status(root: pathlib.Path, repo: str) -> tuple[int | None, dic
     if status_code == 404:
         return 404, None, "no published latest release (HTTP 404)"
     detail = res.stderr.strip() or body.strip() or f"rc={res.returncode}"
-    return status_code, None, f"failed reading releases/latest (status={status_code}): {detail}"
+    return (
+        status_code,
+        None,
+        f"failed reading releases/latest (status={status_code}): {detail}",
+    )
 
 
 def verify_remote_tag(
@@ -568,7 +630,11 @@ def verify_remote_tag(
 ) -> None:
     ref_obj = gh_api_json(root, f"repos/{repo}/git/ref/tags/{tag}")
     obj = ref_obj.get("object") if isinstance(ref_obj, dict) else None
-    if not isinstance(obj, dict) or obj.get("type") != "tag" or obj.get("sha") != expected_tag_object_sha:
+    if (
+        not isinstance(obj, dict)
+        or obj.get("type") != "tag"
+        or obj.get("sha") != expected_tag_object_sha
+    ):
         raise CeremonyError(
             "TAG_MISMATCH",
             f"remote tag {tag} does not resolve to verified annotated tag object {expected_tag_object_sha} (got {obj!r})",
@@ -592,9 +658,19 @@ def verify_remote_tag(
         )
 
 
-def find_remote_releases_for_tag(root: pathlib.Path, repo: str, tag: str) -> list[dict[str, Any]]:
+def find_remote_releases_for_tag(
+    root: pathlib.Path, repo: str, tag: str
+) -> list[dict[str, Any]]:
     res = run_cmd(
-        ["gh", "api", "--hostname", EXPECTED_HOST, "--paginate", "--slurp", f"repos/{repo}/releases?per_page=100"],
+        [
+            "gh",
+            "api",
+            "--hostname",
+            EXPECTED_HOST,
+            "--paginate",
+            "--slurp",
+            f"repos/{repo}/releases?per_page=100",
+        ],
         cwd=root,
     )
     if res.returncode != 0:
@@ -647,7 +723,9 @@ def check_notes_and_zero_assets(
         )
     body = rel.get("body")
     if not isinstance(body, str):
-        raise CeremonyError(outcome_on_fail, f"{context_label}: release body missing or non-string")
+        raise CeremonyError(
+            outcome_on_fail, f"{context_label}: release body missing or non-string"
+        )
     body_sha = sha256_bytes(body.encode("utf-8"))
     if body_sha != expected_notes_sha256:
         raise CeremonyError(
@@ -665,7 +743,10 @@ def cmd_stage(args: argparse.Namespace) -> int:
     check_environment()
     validate_intent(args.latest, args.prerelease)
     if args.repo != EXPECTED_REPO:
-        raise CeremonyError("REFUSED", f"unsupported repository {args.repo!r}; expected {EXPECTED_REPO!r}")
+        raise CeremonyError(
+            "REFUSED",
+            f"unsupported repository {args.repo!r}; expected {EXPECTED_REPO!r}",
+        )
     env_tag = os.environ.get("THREELEAPS_CRUCIBLE_RELEASE_TAG", "")
     if env_tag and env_tag != args.tag:
         raise CeremonyError(
@@ -763,7 +844,9 @@ def cmd_stage(args: argparse.Namespace) -> int:
                 release_id = post_create[0].get("id")
 
             if not isinstance(release_id, int):
-                raise CeremonyError("STAGE_FAILED", f"missing stable integer release id: {release_id!r}")
+                raise CeremonyError(
+                    "STAGE_FAILED", f"missing stable integer release id: {release_id!r}"
+                )
 
             draft_obj = gh_api_json(root, f"repos/{args.repo}/releases/{release_id}")
             if draft_obj.get("draft") is not True:
@@ -803,7 +886,9 @@ def cmd_stage(args: argparse.Namespace) -> int:
                 },
                 "pre_publish_verified_at": utc_now(),
             }
-            write_json_exclusive_fd(dir_fd, record_name, record, walked_parent / record_name)
+            write_json_exclusive_fd(
+                dir_fd, record_name, record, walked_parent / record_name
+            )
     finally:
         os.close(dir_fd)
 
@@ -811,7 +896,9 @@ def cmd_stage(args: argparse.Namespace) -> int:
     print(f"tag: {args.tag} (object {tag_object_sha} -> commit {commit_sha})")
     print(f"release_id: {release_id} (draft=true, assets=0)")
     print(f"record: {walked_parent / record_name}")
-    print("next: run 'publish' with the exact same --record, --latest, and --prerelease arguments")
+    print(
+        "next: run 'publish' with the exact same --record, --latest, and --prerelease arguments"
+    )
     return 0
 
 
@@ -824,11 +911,19 @@ def validate_record_matches_args(
     prerelease: bool,
 ) -> None:
     if record.get("schema_version") != "1":
-        raise CeremonyError("REFUSED", f"unsupported record schema_version: {record.get('schema_version')!r}")
+        raise CeremonyError(
+            "REFUSED",
+            f"unsupported record schema_version: {record.get('schema_version')!r}",
+        )
     if record.get("profile") != "PDR-0010" or record.get("mode") != "tag-only":
-        raise CeremonyError("REFUSED", "verification record is not a tag-only PDR-0010 record")
+        raise CeremonyError(
+            "REFUSED", "verification record is not a tag-only PDR-0010 record"
+        )
     if record.get("host") != EXPECTED_HOST:
-        raise CeremonyError("REFUSED", f"record host {record.get('host')!r} does not match {EXPECTED_HOST!r}")
+        raise CeremonyError(
+            "REFUSED",
+            f"record host {record.get('host')!r} does not match {EXPECTED_HOST!r}",
+        )
     if record.get("repository") != repo or record.get("repository") != EXPECTED_REPO:
         raise CeremonyError(
             "REFUSED",
@@ -843,22 +938,34 @@ def validate_record_matches_args(
         raise CeremonyError("REFUSED", "record assets must be [] for tag-only ceremony")
     if not isinstance(record.get("release_id"), int):
         raise CeremonyError("REFUSED", "record missing integer release_id")
-    if not isinstance(record.get("tag_object_sha"), str) or not SHA1_RE.match(record["tag_object_sha"]):
+    if not isinstance(record.get("tag_object_sha"), str) or not SHA1_RE.match(
+        record["tag_object_sha"]
+    ):
         raise CeremonyError("REFUSED", "record missing valid tag_object_sha")
-    if not isinstance(record.get("commit_sha"), str) or not SHA1_RE.match(record["commit_sha"]):
+    if not isinstance(record.get("commit_sha"), str) or not SHA1_RE.match(
+        record["commit_sha"]
+    ):
         raise CeremonyError("REFUSED", "record missing valid commit_sha")
     if record.get("declaration_path") != DEFINITION_PATH:
         raise CeremonyError(
             "REFUSED",
             f"record declaration_path {record.get('declaration_path')!r} does not match {DEFINITION_PATH!r}",
         )
-    if not isinstance(record.get("declaration_blob_sha"), str) or not SHA1_RE.match(record["declaration_blob_sha"]):
+    if not isinstance(record.get("declaration_blob_sha"), str) or not SHA1_RE.match(
+        record["declaration_blob_sha"]
+    ):
         raise CeremonyError("REFUSED", "record missing valid declaration_blob_sha")
-    if not isinstance(record.get("declaration_sha256"), str) or len(record["declaration_sha256"]) != 64:
+    if (
+        not isinstance(record.get("declaration_sha256"), str)
+        or len(record["declaration_sha256"]) != 64
+    ):
         raise CeremonyError("REFUSED", "record missing valid declaration_sha256")
     if not isinstance(record.get("notes_path"), str) or not record["notes_path"]:
         raise CeremonyError("REFUSED", "record missing valid notes_path")
-    if not isinstance(record.get("notes_sha256"), str) or len(record["notes_sha256"]) != 64:
+    if (
+        not isinstance(record.get("notes_sha256"), str)
+        or len(record["notes_sha256"]) != 64
+    ):
         raise CeremonyError("REFUSED", "record missing valid notes_sha256")
     intent = record.get("intent")
     if not isinstance(intent, dict):
@@ -875,8 +982,13 @@ def verify_record_commit_binding(root: pathlib.Path, record: dict[str, Any]) -> 
     commit_sha = record["commit_sha"]
     repo = record["repository"]
     tag = record["tag"]
-    _decl, blob_sha, decl_sha256, notes_rel = load_and_validate_definition(root, commit_sha, repo, tag)
-    if blob_sha != record["declaration_blob_sha"] or decl_sha256 != record["declaration_sha256"]:
+    _decl, blob_sha, decl_sha256, notes_rel = load_and_validate_definition(
+        root, commit_sha, repo, tag
+    )
+    if (
+        blob_sha != record["declaration_blob_sha"]
+        or decl_sha256 != record["declaration_sha256"]
+    ):
         raise CeremonyError(
             "REFUSED",
             f"record declaration binding does not match commit {commit_sha} "
@@ -901,9 +1013,15 @@ def classify_release_object(obj: Any, expected_id: int) -> tuple[str, str | None
     Returns (state, error_reason) where state is 'draft', 'published', or 'unknown'.
     """
     if not isinstance(obj, dict):
-        return "unknown", f"release readback is not a JSON object (got {type(obj).__name__})"
+        return (
+            "unknown",
+            f"release readback is not a JSON object (got {type(obj).__name__})",
+        )
     if obj.get("id") != expected_id:
-        return "unknown", f"release readback id mismatch (want {expected_id}, got {obj.get('id')!r})"
+        return (
+            "unknown",
+            f"release readback id mismatch (want {expected_id}, got {obj.get('id')!r})",
+        )
     draft_val = obj.get("draft")
     if draft_val is True:
         return "draft", None
@@ -932,7 +1050,9 @@ def verify_attestation_statement(
     vr = doc.get("verificationResult")
     stmt = vr.get("statement") if isinstance(vr, dict) else None
     if not isinstance(stmt, dict):
-        return ["attestation: missing verificationResult.statement in gh release verify output"]
+        return [
+            "attestation: missing verificationResult.statement in gh release verify output"
+        ]
 
     expected_purl = f"pkg:github/{repo}@{tag}"
     pred_type = stmt.get("predicateType")
@@ -944,11 +1064,17 @@ def verify_attestation_statement(
         errs.append("attestation: missing statement.predicate object")
     else:
         if pred.get("repository") != repo:
-            errs.append(f"attestation: predicate.repository mismatch (want {repo!r}, got {pred.get('repository')!r})")
+            errs.append(
+                f"attestation: predicate.repository mismatch (want {repo!r}, got {pred.get('repository')!r})"
+            )
         if pred.get("tag") != tag:
-            errs.append(f"attestation: predicate.tag mismatch (want {tag!r}, got {pred.get('tag')!r})")
+            errs.append(
+                f"attestation: predicate.tag mismatch (want {tag!r}, got {pred.get('tag')!r})"
+            )
         if pred.get("purl") != expected_purl:
-            errs.append(f"attestation: predicate.purl mismatch (want {expected_purl!r}, got {pred.get('purl')!r})")
+            errs.append(
+                f"attestation: predicate.purl mismatch (want {expected_purl!r}, got {pred.get('purl')!r})"
+            )
         if str(pred.get("databaseId", "")) != str(release_id):
             errs.append(
                 f"attestation: predicate.databaseId mismatch (want {str(release_id)!r}, got {pred.get('databaseId')!r})"
@@ -965,13 +1091,19 @@ def verify_attestation_statement(
             errs.append("attestation: statement.subject[0] is not an object")
         else:
             if "name" in subj:
-                errs.append(f"attestation: unexpected asset subject name {subj.get('name')!r} in tag-only release")
+                errs.append(
+                    f"attestation: unexpected asset subject name {subj.get('name')!r} in tag-only release"
+                )
             if subj.get("uri") != expected_purl:
-                errs.append(f"attestation: subject.uri mismatch (want {expected_purl!r}, got {subj.get('uri')!r})")
+                errs.append(
+                    f"attestation: subject.uri mismatch (want {expected_purl!r}, got {subj.get('uri')!r})"
+                )
             digest = subj.get("digest")
             sha1 = digest.get("sha1") if isinstance(digest, dict) else None
             if sha1 != tag_object_sha:
-                errs.append(f"attestation: subject.digest.sha1 mismatch (want {tag_object_sha!r}, got {sha1!r})")
+                errs.append(
+                    f"attestation: subject.digest.sha1 mismatch (want {tag_object_sha!r}, got {sha1!r})"
+                )
     return errs
 
 
@@ -1025,8 +1157,15 @@ def verify_published_state(
                 failures.append("draft: expected false, got True")
             elif published_state == "published":
                 rel_by_tag = gh_api_json(root, f"repos/{repo}/releases/tags/{tag}")
-                if not isinstance(rel_by_tag, dict) or rel_by_tag.get("id") != release_id:
-                    got_id = rel_by_tag.get("id") if isinstance(rel_by_tag, dict) else type(rel_by_tag).__name__
+                if (
+                    not isinstance(rel_by_tag, dict)
+                    or rel_by_tag.get("id") != release_id
+                ):
+                    got_id = (
+                        rel_by_tag.get("id")
+                        if isinstance(rel_by_tag, dict)
+                        else type(rel_by_tag).__name__
+                    )
                     failures.append(
                         f"release_id: releases/tags/{tag} returned id={got_id!r}, expected {release_id}"
                     )
@@ -1063,13 +1202,19 @@ def verify_published_state(
     if latest_obj is not None:
         latest_tag = latest_obj.get("tag_name")
         if not isinstance(latest_tag, str) or not latest_tag:
-            failures.append("latest: releases/latest response missing valid string tag_name")
+            failures.append(
+                "latest: releases/latest response missing valid string tag_name"
+            )
             obs["checks"]["latest_tag"] = "malformed"
         else:
             if want_latest and latest_tag != tag:
-                failures.append(f"latest: expected releases/latest={tag!r}, got {latest_tag!r}")
+                failures.append(
+                    f"latest: expected releases/latest={tag!r}, got {latest_tag!r}"
+                )
             elif not want_latest and latest_tag == tag:
-                failures.append(f"latest: expected releases/latest!={tag!r}, but it points to {tag!r}")
+                failures.append(
+                    f"latest: expected releases/latest!={tag!r}, but it points to {tag!r}"
+                )
             obs["checks"]["latest_tag"] = latest_tag
     elif latest_status == 404 and not want_latest:
         obs["checks"]["latest_tag"] = "none (HTTP 404)"
@@ -1079,7 +1224,16 @@ def verify_published_state(
 
     # 4. Forge release attestation verification (statement checked against baseline; zero asset subjects).
     ver_res = run_cmd(
-        ["gh", "release", "verify", tag, "--repo", EXPECTED_REPO_QUALIFIED, "--format", "json"],
+        [
+            "gh",
+            "release",
+            "verify",
+            tag,
+            "--repo",
+            EXPECTED_REPO_QUALIFIED,
+            "--format",
+            "json",
+        ],
         cwd=root,
     )
     if ver_res.returncode != 0:
@@ -1131,7 +1285,10 @@ def cmd_publish(args: argparse.Namespace) -> int:
     check_environment()
     validate_intent(args.latest, args.prerelease)
     if args.repo != EXPECTED_REPO:
-        raise CeremonyError("REFUSED", f"unsupported repository {args.repo!r}; expected {EXPECTED_REPO!r}")
+        raise CeremonyError(
+            "REFUSED",
+            f"unsupported repository {args.repo!r}; expected {EXPECTED_REPO!r}",
+        )
     env_tag = os.environ.get("THREELEAPS_CRUCIBLE_RELEASE_TAG", "")
     if env_tag and env_tag != args.tag:
         raise CeremonyError(
@@ -1144,7 +1301,9 @@ def cmd_publish(args: argparse.Namespace) -> int:
     dir_fd, record_name, walked_parent = open_external_record_parent(record_path, root)
     try:
         with LocalLock(root, EXPECTED_HOST, args.repo, args.tag):
-            record = read_json_nofollow_fd(dir_fd, record_name, walked_parent / record_name)
+            record = read_json_nofollow_fd(
+                dir_fd, record_name, walked_parent / record_name
+            )
             validate_record_matches_args(
                 record,
                 repo=args.repo,
@@ -1154,7 +1313,13 @@ def cmd_publish(args: argparse.Namespace) -> int:
             )
             verify_record_commit_binding(root, record)
 
-            verify_remote_tag(root, args.repo, args.tag, record["tag_object_sha"], record["commit_sha"])
+            verify_remote_tag(
+                root,
+                args.repo,
+                args.tag,
+                record["tag_object_sha"],
+                record["commit_sha"],
+            )
 
             # Confirm no competing release exists for this tag before mutating.
             matches = find_remote_releases_for_tag(root, args.repo, args.tag)
@@ -1165,7 +1330,9 @@ def cmd_publish(args: argparse.Namespace) -> int:
                     f"expected sole release id={record['release_id']} for {args.tag}, found {found_ids!r}",
                 )
 
-            rel = gh_api_json(root, f"repos/{args.repo}/releases/{record['release_id']}")
+            rel = gh_api_json(
+                root, f"repos/{args.repo}/releases/{record['release_id']}"
+            )
             pre_state, pre_err = classify_release_object(rel, record["release_id"])
             if pre_state == "unknown":
                 raise CeremonyError(
@@ -1196,14 +1363,18 @@ def cmd_publish(args: argparse.Namespace) -> int:
                 except CeremonyError as patch_exc:
                     # Re-read actual state before deciding outcome (PDR-0010 §3).
                     try:
-                        after = gh_api_json(root, f"repos/{args.repo}/releases/{record['release_id']}")
+                        after = gh_api_json(
+                            root, f"repos/{args.repo}/releases/{record['release_id']}"
+                        )
                     except CeremonyError as read_exc:
                         raise CeremonyError(
                             "PUBLICATION_UNRESOLVED",
                             f"publish request failed ({patch_exc.message}) and follow-up state read also failed ({read_exc.message}); "
                             "inspect remote release state manually before retrying",
                         ) from read_exc
-                    after_state, after_err = classify_release_object(after, record["release_id"])
+                    after_state, after_err = classify_release_object(
+                        after, record["release_id"]
+                    )
                     if after_state == "draft":
                         raise CeremonyError(
                             "PUBLICATION_FAILED",
@@ -1215,10 +1386,14 @@ def cmd_publish(args: argparse.Namespace) -> int:
                             f"publish PATCH failed ({patch_exc.message}) and follow-up readback was inconclusive ({after_err})",
                         ) from patch_exc
 
-            outcome, failures, obs_path = verify_published_state(root, record, dir_fd, record_name, walked_parent)
+            outcome, failures, obs_path = verify_published_state(
+                root, record, dir_fd, record_name, walked_parent
+            )
             if outcome != "PUBLISHED_VERIFIED":
                 print(f"OUTCOME: {outcome}", file=sys.stderr)
-                print(f"observation: {obs_path or 'FAILED_TO_PERSIST'}", file=sys.stderr)
+                print(
+                    f"observation: {obs_path or 'FAILED_TO_PERSIST'}", file=sys.stderr
+                )
                 for item in failures:
                     print(f"  - {item}", file=sys.stderr)
                 return 1
@@ -1226,7 +1401,9 @@ def cmd_publish(args: argparse.Namespace) -> int:
         os.close(dir_fd)
 
     print("OUTCOME: PUBLISHED_VERIFIED")
-    print(f"tag: {args.tag} (release_id={record['release_id']}, immutable=true, assets=0)")
+    print(
+        f"tag: {args.tag} (release_id={record['release_id']}, immutable=true, assets=0)"
+    )
     print(f"baseline_record: {walked_parent / record_name}")
     print(f"observation: {obs_path}")
     return 0
@@ -1236,7 +1413,10 @@ def cmd_verify(args: argparse.Namespace) -> int:
     check_environment()
     validate_intent(args.latest, args.prerelease)
     if args.repo != EXPECTED_REPO:
-        raise CeremonyError("REFUSED", f"unsupported repository {args.repo!r}; expected {EXPECTED_REPO!r}")
+        raise CeremonyError(
+            "REFUSED",
+            f"unsupported repository {args.repo!r}; expected {EXPECTED_REPO!r}",
+        )
     root = repo_root(pathlib.Path.cwd())
     record_path = pathlib.Path(args.record)
     dir_fd, record_name, walked_parent = open_external_record_parent(record_path, root)
@@ -1250,7 +1430,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
             prerelease=args.prerelease,
         )
         verify_record_commit_binding(root, record)
-        outcome, failures, obs_path = verify_published_state(root, record, dir_fd, record_name, walked_parent)
+        outcome, failures, obs_path = verify_published_state(
+            root, record, dir_fd, record_name, walked_parent
+        )
         if outcome != "PUBLISHED_VERIFIED":
             print(f"OUTCOME: {outcome}", file=sys.stderr)
             print(f"observation: {obs_path or 'FAILED_TO_PERSIST'}", file=sys.stderr)
@@ -1261,7 +1443,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
         os.close(dir_fd)
 
     print("OUTCOME: PUBLISHED_VERIFIED")
-    print(f"tag: {args.tag} (release_id={record['release_id']}, immutable=true, assets=0)")
+    print(
+        f"tag: {args.tag} (release_id={record['release_id']}, immutable=true, assets=0)"
+    )
     print(f"baseline_record: {walked_parent / record_name}")
     print(f"observation: {obs_path}")
     return 0
@@ -1274,8 +1458,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("stage", "publish", "verify"):
         p = sub.add_parser(name)
-        p.add_argument("--repo", required=True, help="Explicit owner/repo (3leaps/crucible)")
-        p.add_argument("--tag", required=True, help="Explicit release tag (vMAJOR.MINOR.PATCH)")
+        p.add_argument(
+            "--repo", required=True, help="Explicit owner/repo (3leaps/crucible)"
+        )
+        p.add_argument(
+            "--tag", required=True, help="Explicit release tag (vMAJOR.MINOR.PATCH)"
+        )
         p.add_argument(
             "--record",
             required=True,
