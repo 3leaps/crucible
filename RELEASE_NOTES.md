@@ -10,6 +10,36 @@ For detailed release content, see [docs/releases/](docs/releases/).
 
 ---
 
+## v0.2.15 (2026-11-29)
+
+**Adopts tag-only PDR-0010 release publication (first covered release) and PDR-0013 byte-exact CI verification, accepts ADR-0018 and PDR-0010, adds four additive `identity-evidence/v0` host/process identifier and declaration profiles with a reader guide, records `durable-record/v1` implementations, and adds per-tree capability-boundary guidance.**
+
+- Accepts `PDR-0010`, adds `config/release/release-definition.json`,
+  `scripts/release-publish.py`, and `scripts/test-release-publish.py`, removes
+  `contents: write` from `.github/workflows/release.yml` so release CI is
+  strictly read-only, and adopts proposed `PDR-0013` byte-exact verification in
+  Linux and Windows (`core.autocrlf=true`) CI.
+- Adds four additive `identity-evidence/v0` profiles (`host-identifier`,
+  `host-declaration`, `process-identifier`, `process-declaration`) with
+  contract-authored positive and negative-control vectors,
+  `scripts/test-identity-identifier-controls.py`, the reader guide
+  `docs/guides/using-identity-evidence-reports.md`, and `0.1.1` contract
+  clarifications, leaving `report.schema.json` and
+  `profiles/native-process-observation/` byte-untouched.
+- Accepts `ADR-0018`, adds `docs/guides/per-tree-capability-boundary.md`,
+  records `3leaps/recordprims` in `docs/standards/durable-record-v1-contract.md`,
+  updates `docs/knowledge/cicd/registry/npm-oidc.md` and
+  `docs/standards/durable-runner-contract.md`, and fixes `make version-set` to
+  preserve single-line `keywords` in `package.json`.
+
+`v0.2.15` is the first release published under tag-only PDR-0010 and covered by
+PDR-0013 CI (`PDR-0013` remains proposed). The new `identity-evidence/v0`
+profiles remain draft and `durable-record/v1` remains proposed/experimental.
+
+See [docs/releases/v0.2.15.md](docs/releases/v0.2.15.md).
+
+---
+
 ## v0.2.14 (2026-11-23)
 
 **Adds the proposed, experimental `record-collection/v0` contract family, files proposed PDR-0011 and PDR-0013, refines proposed PDR-0010, adds a non-normative timestamp source-precision adopter guide, and strengthens release-surface guards and checklist triage.**
@@ -55,24 +85,5 @@ The contract remains proposed/experimental. The reference model is a fixture
 checker: it qualifies no runtime, storage, cloud or language implementation.
 
 See [docs/releases/v0.2.13.md](docs/releases/v0.2.13.md).
-
----
-
-## v0.2.12 (2026-11-14)
-
-**Adds draft secret-surface boundaries and extends library implementation profiles and qualification-harness rules.**
-
-- Defines value-free control, observation, MCP and graphical surfaces; explicit
-  secret input and local CLI/TUI output boundaries; child/helper hygiene; and
-  protected file custody with adopter non-disclosure controls.
-- Extends library profiles to unsuffixed toolkits, documents legacy Go module
-  cutover and Rust-generated native/WebAssembly TypeScript delivery, and
-  separates qualification-harness verification authority and reporting axes.
-
-The standards remain draft and their companion decisions proposed. Repository
-class checks remain manual; these documentation changes do not qualify an
-existing product, binding or harness implementation.
-
-See [docs/releases/v0.2.12.md](docs/releases/v0.2.12.md).
 
 ---
