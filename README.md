@@ -125,6 +125,7 @@ This is a **reference-based model**—we don't sync standards into repositories.
 │   ├── forge-infra/v0/        # Forge capabilities, provider profiles, authority bindings
 │   ├── foundation/v0/         # Lifecycle phases, release phases, types
 │   ├── identity-evidence/v0/  # Scoped identity observations, assessments and wire profiles (proposed)
+│   ├── identity-evidence-request/v0/ # Request envelope wrapping observation-only identity-evidence/v0 reports (proposed)
 │   ├── inference-path-taxonomy/v0/ # Parties, model pins, and declared paths (proposed)
 │   ├── process-run/v0/        # Local process telemetry/control (proposed)
 │   ├── record-collection/v0/  # Ordered/set collections of durable-record/v1 pins (proposed)
@@ -340,7 +341,13 @@ separates identity binding, key custody, execution isolation and platform
 evidence. A [draft schema and logical corpus](schemas/identity-evidence/v0/README.md)
 — including host and process identifier/declaration profiles and contract-authored
 vectors — checks vocabulary and necessary evidence relationships; it does not
-qualify native providers or cryptographic verification.
+qualify native providers or cryptographic verification. The companion
+[identity evidence request contract](docs/standards/identity-evidence-request-contract.md)
+([DDR-0005](docs/decisions/DDR-0005-identity-evidence-request-contract-boundary.md),
+[schemas/identity-evidence-request/v0/](schemas/identity-evidence-request/v0/README.md))
+wraps an unmodified observation-only report with issuer freshness, explicit
+audience, binding self-description, and optional session-key possession proof
+metadata.
 
 ### Draft agent interface classifiers and profiles
 
