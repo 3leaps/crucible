@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Add bounded post-create draft readback retry/backoff
+  (`--readback-attempts`, `--readback-backoff-ms`) and doctor-style
+  diagnostics to `scripts/release-publish.py stage` (with offline controls in
+  `scripts/test-release-publish.py`) to handle GitHub `/releases` eventual
+  consistency and distinguish lag from a missing draft while remaining
+  fail-closed.
+
 ## [0.2.15] - 2026-11-29
 
 ### Added
