@@ -25,12 +25,20 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from typing import Any
 
 EXPECTED_HOST = "github.com"
 EXPECTED_REPO = "3leaps/crucible"
 EXPECTED_REPO_QUALIFIED = f"{EXPECTED_HOST}/{EXPECTED_REPO}"
 DEFINITION_PATH = "config/release/release-definition.json"
+POST_CREATE_READBACK_DEFAULT_ATTEMPTS = 5
+POST_CREATE_READBACK_MIN_ATTEMPTS = 1
+POST_CREATE_READBACK_MAX_ATTEMPTS = 10
+POST_CREATE_READBACK_DEFAULT_BACKOFF_MS = 500
+POST_CREATE_READBACK_MIN_BACKOFF_MS = 0
+POST_CREATE_READBACK_MAX_BACKOFF_MS = 5000
+POST_CREATE_READBACK_MAX_SLEEP_MS = 4000
 REQUIRED_DEFINITION_KEYS = {
     "schema_version",
     "profile",
@@ -55,6 +63,10 @@ RETIRED_ENV_VARS = (
 )
 SHA1_RE = re.compile(r"^[0-9a-f]{40}$")
 HTTP_STATUS_RE = re.compile(r"^HTTP/[0-9.]+ ([0-9]{3})\b")
+SAFE_SEMVER_TAG_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
+SAFE_RELEASE_URL_RE = re.compile(
+    r"^https://github\.com/3leaps/crucible/releases/tag/(?:v[0-9]+\.[0-9]+\.[0-9]+|untagged-[0-9a-f]{1,40})$"
+)
 
 
 class CeremonyError(Exception):
@@ -83,6 +95,23 @@ def parse_bool_flag(raw: str) -> bool:
     if raw == "false":
         return False
     raise argparse.ArgumentTypeError("expected explicit 'true' or 'false'")
+
+
+def make_bounded_int_parser(min_val: int, max_val: int, label: str):
+    def _parse(raw: str) -> int:
+        try:
+            value = int(raw)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(
+                f"{label} must be an integer between {min_val} and {max_val}"
+            ) from exc
+        if value < min_val or value > max_val:
+            raise argparse.ArgumentTypeError(
+                f"{label} must be between {min_val} and {max_val} (got {value})"
+            )
+        return value
+
+    return _parse
 
 
 def run_cmd(
@@ -658,9 +687,7 @@ def verify_remote_tag(
         )
 
 
-def find_remote_releases_for_tag(
-    root: pathlib.Path, repo: str, tag: str
-) -> list[dict[str, Any]]:
+def list_remote_releases(root: pathlib.Path, repo: str) -> list[dict[str, Any]]:
     res = run_cmd(
         [
             "gh",
@@ -682,14 +709,280 @@ def find_remote_releases_for_tag(
         pages = json.loads(res.stdout)
     except json.JSONDecodeError as exc:
         raise CeremonyError("REMOTE_ERROR", f"invalid releases JSON: {exc}") from exc
-    matches: list[dict[str, Any]] = []
-    if isinstance(pages, list):
-        for page in pages:
-            items = page if isinstance(page, list) else [page]
-            for rel in items:
-                if isinstance(rel, dict) and rel.get("tag_name") == tag:
-                    matches.append(rel)
-    return matches
+    if not isinstance(pages, list):
+        raise CeremonyError(
+            "REMOTE_ERROR",
+            f"unexpected releases payload type: {type(pages).__name__} (expected JSON array of pages)",
+        )
+    releases: list[dict[str, Any]] = []
+    for page in pages:
+        if not isinstance(page, list):
+            raise CeremonyError(
+                "REMOTE_ERROR",
+                f"unexpected releases page type: {type(page).__name__} (expected JSON array)",
+            )
+        for rel in page:
+            if not isinstance(rel, dict):
+                raise CeremonyError(
+                    "REMOTE_ERROR",
+                    f"unexpected release entry type: {type(rel).__name__} (expected JSON object)",
+                )
+            if not isinstance(rel.get("tag_name"), str) or not rel["tag_name"]:
+                raise CeremonyError(
+                    "REMOTE_ERROR",
+                    f"release entry missing non-empty string tag_name (got {type(rel.get('tag_name')).__name__})",
+                )
+            releases.append(rel)
+    return releases
+
+
+def find_remote_releases_for_tag(
+    root: pathlib.Path, repo: str, tag: str
+) -> list[dict[str, Any]]:
+    return [
+        rel for rel in list_remote_releases(root, repo) if rel.get("tag_name") == tag
+    ]
+
+
+def format_diagnostic_id(val: Any) -> str:
+    """Render a release ID only if it is a strict non-boolean integer."""
+    if isinstance(val, int) and not isinstance(val, bool):
+        return str(val)
+    return "(non-int)"
+
+
+def format_diagnostic_bool(val: Any) -> str:
+    """Render a draft flag only if it is a strict boolean."""
+    if val is True:
+        return "true"
+    if val is False:
+        return "false"
+    return "(non-bool)"
+
+
+def format_diagnostic_tag(val: Any) -> str:
+    """Render a tag only if it matches vMAJOR.MINOR.PATCH; omit all other text."""
+    if val is None or val == "":
+        return "(empty)"
+    if isinstance(val, str) and SAFE_SEMVER_TAG_RE.fullmatch(val):
+        return val
+    return "(non-semver-tag omitted)"
+
+
+def summarize_create_output(raw: str) -> str:
+    """Validate create stdout as an expected release URL (vX.Y.Z or untagged-<hex>);
+    never echo arbitrary output or credential-shaped suffixes."""
+    if not raw:
+        return "(empty)"
+    if len(raw) <= 120 and SAFE_RELEASE_URL_RE.fullmatch(raw):
+        return raw
+    return f"(non-release output omitted, len={len(raw)})"
+
+
+def probe_release_view_diagnostic(root: pathlib.Path, tag: str) -> dict[str, Any]:
+    """Read-only diagnostic probe via gh release view (GraphQL) to distinguish
+    REST /releases eventual consistency from a genuinely missing draft.
+
+    Never returns raw child stderr/stdout so untrusted or credential-bearing
+    output cannot be reflected into logs.
+    """
+    res = run_cmd(
+        [
+            "gh",
+            "release",
+            "view",
+            tag,
+            "--repo",
+            EXPECTED_REPO_QUALIFIED,
+            "--json",
+            "databaseId,isDraft,tagName,url",
+        ],
+        cwd=root,
+    )
+    if res.returncode != 0:
+        detail = res.stderr.strip() or res.stdout.strip()
+        lowered = detail.lower()
+        if "release not found" in lowered or "not found" in lowered or "404" in lowered:
+            return {"status": "not_found", "reason": f"rc={res.returncode}"}
+        return {"status": "error", "reason": f"rc={res.returncode}"}
+    try:
+        parsed = json.loads(res.stdout)
+    except json.JSONDecodeError:
+        return {"status": "error", "reason": "invalid_json"}
+    if not isinstance(parsed, dict):
+        return {
+            "status": "error",
+            "reason": f"unexpected_json_type:{type(parsed).__name__}",
+        }
+    db_id = parsed.get("databaseId")
+    is_draft = parsed.get("isDraft")
+    tag_name = parsed.get("tagName")
+    return {
+        "status": "found",
+        "database_id": db_id
+        if isinstance(db_id, int) and not isinstance(db_id, bool)
+        else None,
+        "is_draft": is_draft if isinstance(is_draft, bool) else None,
+        "tag_name": tag_name if isinstance(tag_name, str) else None,
+    }
+
+
+def diagnose_missing_post_create_draft(
+    *,
+    root: pathlib.Path,
+    repo: str,
+    tag: str,
+    attempts: int,
+    elapsed_seconds: float,
+    create_stdout: str,
+    last_releases: list[dict[str, Any]],
+) -> str:
+    total_visible = len(last_releases)
+    drafts = [rel for rel in last_releases if rel.get("draft") is True]
+    draft_sample = [
+        f"id={format_diagnostic_id(rel.get('id'))} "
+        f"tag={format_diagnostic_tag(rel.get('tag_name'))}"
+        for rel in drafts[:5]
+    ]
+    create_summary = summarize_create_output(create_stdout)
+    view = probe_release_view_diagnostic(root, tag)
+
+    if (
+        view["status"] == "found"
+        and view.get("is_draft") is True
+        and view.get("tag_name") == tag
+    ):
+        diagnosis = "EVENTUAL_CONSISTENCY_LAG"
+        db_id_str = format_diagnostic_id(view.get("database_id"))
+        summary = (
+            f"draft exists via 'gh release view' "
+            f"(databaseId={db_id_str}, isDraft=true) "
+            f"but REST /releases did not list {tag!r} after {attempts} attempt(s) "
+            f"over {elapsed_seconds:.2f}s"
+        )
+        next_step = (
+            f"wait for REST visibility and confirm 'gh api --hostname {EXPECTED_HOST} "
+            f"repos/{repo}/releases' lists exactly one draft for {tag!r} "
+            f"(matching databaseId={db_id_str}) before re-running 'stage'; "
+            "re-running 'stage' while REST still lags would create a duplicate draft"
+        )
+    elif view["status"] == "found" and view.get("is_draft") is False:
+        diagnosis = "UNEXPECTED_PUBLISHED_RELEASE"
+        db_id_str = format_diagnostic_id(view.get("database_id"))
+        summary = (
+            f"'gh release view' reports a published (non-draft) release for {tag!r} "
+            f"(databaseId={db_id_str})"
+        )
+        next_step = (
+            "inspect remote releases manually; never re-stage a published release"
+        )
+    elif view["status"] == "found":
+        diagnosis = "RELEASE_VIEW_MISMATCH"
+        safe_tag = format_diagnostic_tag(view.get("tag_name"))
+        summary = (
+            f"'gh release view' returned an unexpected release object for {tag!r} "
+            f"(tagName={safe_tag}, isDraft={format_diagnostic_bool(view.get('is_draft'))}, "
+            f"databaseId={format_diagnostic_id(view.get('database_id'))})"
+        )
+        next_step = "inspect remote releases manually before retrying"
+    elif create_stdout:
+        diagnosis = "DRAFT_NOT_VISIBLE"
+        summary = (
+            f"'gh release create --draft' exited 0 with non-empty output "
+            f"but neither REST /releases (after {attempts} attempt(s) over {elapsed_seconds:.2f}s) "
+            f"nor 'gh release view' ({view['status']}) located a draft for {tag!r}"
+        )
+        next_step = (
+            f"check 'gh api --hostname {EXPECTED_HOST} repos/{repo}/releases' and "
+            f"'gh release list --repo {EXPECTED_REPO_QUALIFIED}' for eventual consistency, "
+            "concurrent deletion, or token visibility before retrying so you do not create a duplicate draft"
+        )
+    else:
+        diagnosis = "MISSING_DRAFT"
+        summary = (
+            f"'gh release create --draft' exited 0 with empty output and neither REST /releases "
+            f"(after {attempts} attempt(s) over {elapsed_seconds:.2f}s) "
+            f"nor 'gh release view' ({view['status']}) located a draft for {tag!r}"
+        )
+        next_step = (
+            f"inspect remote releases manually via 'gh api --hostname {EXPECTED_HOST} "
+            f"repos/{repo}/releases' before retrying"
+        )
+
+    if view["status"] == "found":
+        safe_view_tag = format_diagnostic_tag(view.get("tag_name"))
+        view_summary = (
+            f"found (databaseId={format_diagnostic_id(view.get('database_id'))}, "
+            f"isDraft={format_diagnostic_bool(view.get('is_draft'))}, "
+            f"tagName={safe_view_tag})"
+        )
+    else:
+        view_summary = f"{view['status']} ({view.get('reason', '')})"
+
+    lines = [
+        f"expected exactly 1 draft release after create for {tag}, found 0 after {attempts} attempt(s) ({elapsed_seconds:.2f}s)",
+        f"doctor: diagnosis={diagnosis}",
+        f"doctor: summary={summary}",
+        f"doctor: rest_releases_visible={total_visible} (drafts={len(drafts)}, sample={draft_sample})",
+        f"doctor: create_output={create_summary}",
+        f"doctor: release_view={view_summary}",
+        f"doctor: next={next_step}",
+    ]
+    return "\n".join(lines)
+
+
+def wait_for_post_create_draft(
+    *,
+    root: pathlib.Path,
+    repo: str,
+    tag: str,
+    attempts: int,
+    backoff_ms: int,
+    create_stdout: str,
+) -> tuple[dict[str, Any], int]:
+    """Bounded readback retry after gh release create --draft.
+
+    Retries only when REST /releases returns 0 matching releases (GitHub
+    eventual consistency). Fails closed immediately on duplicates (>1) or
+    API errors. Emits doctor-style diagnostics if retries exhaust with 0 matches.
+    """
+    started = time.monotonic()
+    last_releases: list[dict[str, Any]] = []
+    for attempt in range(1, attempts + 1):
+        last_releases = list_remote_releases(root, repo)
+        matches = [rel for rel in last_releases if rel.get("tag_name") == tag]
+        if len(matches) == 1:
+            return matches[0], attempt
+        if len(matches) > 1:
+            found_summary = [
+                f"id={format_diagnostic_id(rel.get('id'))} "
+                f"draft={format_diagnostic_bool(rel.get('draft'))}"
+                for rel in matches
+            ]
+            raise CeremonyError(
+                "STAGE_FAILED",
+                f"expected exactly 1 draft release after create for {tag}, "
+                f"found {len(matches)} ({', '.join(found_summary)}); "
+                "explicit manual cleanup required before retrying",
+            )
+        if attempt < attempts:
+            delay_ms = min(
+                backoff_ms * (2 ** (attempt - 1)), POST_CREATE_READBACK_MAX_SLEEP_MS
+            )
+            if delay_ms > 0:
+                time.sleep(delay_ms / 1000.0)
+
+    elapsed = time.monotonic() - started
+    diag = diagnose_missing_post_create_draft(
+        root=root,
+        repo=repo,
+        tag=tag,
+        attempts=attempts,
+        elapsed_seconds=elapsed,
+        create_stdout=create_stdout,
+        last_releases=last_releases,
+    )
+    raise CeremonyError("STAGE_FAILED", diag)
 
 
 def validate_intent(latest: bool, prerelease: bool) -> None:
@@ -782,6 +1075,7 @@ def cmd_stage(args: argparse.Namespace) -> int:
                     f"multiple remote releases found for tag {args.tag}; explicit recovery required",
                 )
 
+            readback_attempts = 1
             if len(matches) == 1:
                 existing = matches[0]
                 if existing.get("draft") is not True:
@@ -832,16 +1126,19 @@ def cmd_stage(args: argparse.Namespace) -> int:
                             "STAGE_FAILED",
                             f"gh release create --draft failed: {create_res.stderr.strip() or create_res.stdout.strip()}",
                         )
+                    create_stdout = create_res.stdout.strip()
                 finally:
                     notes_tmp.unlink(missing_ok=True)
 
-                post_create = find_remote_releases_for_tag(root, args.repo, args.tag)
-                if len(post_create) != 1:
-                    raise CeremonyError(
-                        "STAGE_FAILED",
-                        f"expected exactly 1 draft release after create for {args.tag}, found {len(post_create)}",
-                    )
-                release_id = post_create[0].get("id")
+                created_rel, readback_attempts = wait_for_post_create_draft(
+                    root=root,
+                    repo=args.repo,
+                    tag=args.tag,
+                    attempts=args.readback_attempts,
+                    backoff_ms=args.readback_backoff_ms,
+                    create_stdout=create_stdout,
+                )
+                release_id = created_rel.get("id")
 
             if not isinstance(release_id, int):
                 raise CeremonyError(
@@ -895,6 +1192,10 @@ def cmd_stage(args: argparse.Namespace) -> int:
     print("OUTCOME: STAGED_UNPUBLISHED")
     print(f"tag: {args.tag} (object {tag_object_sha} -> commit {commit_sha})")
     print(f"release_id: {release_id} (draft=true, assets=0)")
+    if readback_attempts > 1:
+        print(
+            f"readback_attempts: {readback_attempts} (resolved after eventual-consistency retry)"
+        )
     print(f"record: {walked_parent / record_name}")
     print(
         "next: run 'publish' with the exact same --record, --latest, and --prerelease arguments"
@@ -1481,6 +1782,35 @@ def build_parser() -> argparse.ArgumentParser:
             type=parse_bool_flag,
             help="Explicit boolean prerelease intent (true|false)",
         )
+        if name == "stage":
+            p.add_argument(
+                "--readback-attempts",
+                default=POST_CREATE_READBACK_DEFAULT_ATTEMPTS,
+                type=make_bounded_int_parser(
+                    POST_CREATE_READBACK_MIN_ATTEMPTS,
+                    POST_CREATE_READBACK_MAX_ATTEMPTS,
+                    "--readback-attempts",
+                ),
+                help=(
+                    "Bounded post-create REST /releases readback attempts "
+                    f"({POST_CREATE_READBACK_MIN_ATTEMPTS}-{POST_CREATE_READBACK_MAX_ATTEMPTS}, "
+                    f"default {POST_CREATE_READBACK_DEFAULT_ATTEMPTS})"
+                ),
+            )
+            p.add_argument(
+                "--readback-backoff-ms",
+                default=POST_CREATE_READBACK_DEFAULT_BACKOFF_MS,
+                type=make_bounded_int_parser(
+                    POST_CREATE_READBACK_MIN_BACKOFF_MS,
+                    POST_CREATE_READBACK_MAX_BACKOFF_MS,
+                    "--readback-backoff-ms",
+                ),
+                help=(
+                    "Initial exponential backoff in milliseconds between post-create readback retries "
+                    f"({POST_CREATE_READBACK_MIN_BACKOFF_MS}-{POST_CREATE_READBACK_MAX_BACKOFF_MS}, "
+                    f"default {POST_CREATE_READBACK_DEFAULT_BACKOFF_MS})"
+                ),
+            )
     return parser
 
 

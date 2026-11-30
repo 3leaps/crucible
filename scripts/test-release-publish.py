@@ -67,7 +67,21 @@ if args[:1] == ["api"]:
         print(json.dumps(state["tag_objects"][sha]))
         sys.exit(0)
     if endpoint.startswith("repos/3leaps/crucible/releases?"):
-        print(json.dumps([state["releases"]]))
+        state["list_releases_calls"] = state.get("list_releases_calls", 0) + 1
+        call_num = state["list_releases_calls"]
+        raw_override_map = state.get("list_releases_raw_by_call", {})
+        if str(call_num) in raw_override_map:
+            save()
+            print(raw_override_map[str(call_num)])
+            sys.exit(0)
+        releases = state["releases"]
+        created_id = state.get("created_draft_id")
+        hide_left = state.get("hide_created_draft_reads", 0)
+        if created_id is not None and hide_left > 0:
+            state["hide_created_draft_reads"] = hide_left - 1
+            releases = [r for r in releases if r.get("id") != created_id]
+        save()
+        print(json.dumps([releases]))
         sys.exit(0)
     if endpoint == "repos/3leaps/crucible/releases/latest":
         mode = state.get("latest_mode", "ok")
@@ -153,6 +167,7 @@ if args[:1] == ["api"]:
     sys.exit(2)
 
 if args[:2] == ["release", "create"]:
+    state["create_calls"] = state.get("create_calls", 0) + 1
     tag = args[2]
     repo_arg = args[args.index("--repo") + 1]
     if repo_arg != "github.com/3leaps/crucible":
@@ -166,18 +181,67 @@ if args[:2] == ["release", "create"]:
         body = body + "\ntampered\n"
     rid = state.get("next_id", 100)
     state["next_id"] = rid + 1
-    state["releases"].append({
-        "id": rid,
-        "tag_name": tag,
-        "name": tag,
-        "body": body,
-        "draft": True,
-        "prerelease": prerelease,
-        "immutable": False,
-        "assets": assets,
-    })
+    if not state.get("drop_created_draft"):
+        state["created_draft_id"] = rid
+        state["releases"].append({
+            "id": rid,
+            "tag_name": tag,
+            "name": tag,
+            "body": body,
+            "draft": True,
+            "prerelease": prerelease,
+            "immutable": False,
+            "assets": assets,
+        })
+        if state.get("duplicate_created_draft"):
+            rid2 = state.get("duplicate_second_id", state["next_id"])
+            if not isinstance(state.get("duplicate_second_id"), str):
+                state["next_id"] = state["next_id"] + 1
+            dup_draft = state.get("duplicate_second_draft", True)
+            state["releases"].append({
+                "id": rid2,
+                "tag_name": tag,
+                "name": tag,
+                "body": body,
+                "draft": dup_draft,
+                "prerelease": prerelease,
+                "immutable": False,
+                "assets": assets,
+            })
     save()
+    if state.get("create_stdout"):
+        print(state["create_stdout"])
     sys.exit(0)
+
+if args[:2] == ["release", "view"]:
+    tag = args[2]
+    repo_arg = args[args.index("--repo") + 1]
+    if repo_arg != "github.com/3leaps/crucible":
+        sys.stderr.write(f"expected host-qualified repo, got {repo_arg!r}\n")
+        sys.exit(2)
+    state["view_calls"] = state.get("view_calls", 0) + 1
+    save()
+    if state.get("view_error"):
+        msg = state.get("view_error_text", "simulated gh release view error\n")
+        sys.stderr.write(msg)
+        sys.exit(1)
+    for r in state["releases"]:
+        if r["tag_name"] == tag:
+            is_draft = (
+                state["view_override_is_draft"]
+                if "view_override_is_draft" in state
+                else r["draft"]
+            )
+            tag_name = state.get("view_override_tag_name", r["tag_name"])
+            print(json.dumps({
+                "databaseId": r["id"],
+                "isDraft": is_draft,
+                "tagName": tag_name,
+                "url": f"https://github.com/3leaps/crucible/releases/tag/{tag}",
+            }))
+            sys.exit(0)
+    sys.stderr.write("release not found\n")
+    sys.exit(1)
 
 if args[:2] == ["release", "verify"]:
     tag = args[2]
@@ -1164,6 +1228,518 @@ def main() -> int:
             r_untyped, "OUTCOME: PUBLICATION_UNRESOLVED", "pre-patch-untyped-draft"
         )
         assert json.loads(sp.read_text(encoding="utf-8"))["patch_calls"] == 0
+
+        # 13a. Post-create eventual-consistency lag resolves within bounded retries.
+        t_lag_ok = base / "t_lag_ok"
+        t_lag_ok.mkdir()
+        rp, bd, sp, _ = setup_fixture_repo(t_lag_ok)
+        s = json.loads(sp.read_text(encoding="utf-8"))
+        s["hide_created_draft_reads"] = 2
+        s["create_stdout"] = (
+            "https://github.com/3leaps/crucible/releases/tag/untagged-abc123"
+        )
+        sp.write_text(json.dumps(s), encoding="utf-8")
+        rc = t_lag_ok / "rec.json"
+        r_lag_ok = run_ceremony(
+            rp,
+            bd,
+            sp,
+            [
+                "stage",
+                "--repo",
+                "3leaps/crucible",
+                "--tag",
+                "v0.2.15",
+                "--record",
+                str(rc),
+                "--latest=true",
+                "--prerelease=false",
+                "--readback-attempts",
+                "4",
+                "--readback-backoff-ms",
+                "0",
+            ],
+        )
+        assert r_lag_ok.returncode == 0, r_lag_ok.stderr
+        assert "OUTCOME: STAGED_UNPUBLISHED" in r_lag_ok.stdout
+        assert "readback_attempts: 3" in r_lag_ok.stdout
+        assert rc.exists()
+        st = json.loads(sp.read_text(encoding="utf-8"))
+        # 1 pre-create list + 3 post-create reads
+        assert st["list_releases_calls"] == 4, st["list_releases_calls"]
+
+        # 13b. Persistent REST /releases lag emits EVENTUAL_CONSISTENCY_LAG doctor diagnosis and fails closed.
+        t_lag_fail = base / "t_lag_fail"
+        t_lag_fail.mkdir()
+        rp, bd, sp, _ = setup_fixture_repo(t_lag_fail)
+        s = json.loads(sp.read_text(encoding="utf-8"))
+        s["hide_created_draft_reads"] = 99
+        s["create_stdout"] = (
+            "https://github.com/3leaps/crucible/releases/tag/untagged-lag123"
+        )
+        sp.write_text(json.dumps(s), encoding="utf-8")
+        rc = t_lag_fail / "rec.json"
+        r_lag_fail = run_ceremony(
+            rp,
+            bd,
+            sp,
+            [
+                "stage",
+                "--repo",
+                "3leaps/crucible",
+                "--tag",
+                "v0.2.15",
+                "--record",
+                str(rc),
+                "--latest=true",
+                "--prerelease=false",
+                "--readback-attempts",
+                "3",
+                "--readback-backoff-ms",
+                "0",
+            ],
+        )
+        assert_fail(r_lag_fail, "OUTCOME: STAGE_FAILED", "lag-exhausted-outcome")
+        assert_fail(
+            r_lag_fail,
+            "doctor: diagnosis=EVENTUAL_CONSISTENCY_LAG",
+            "lag-exhausted-diagnosis",
+        )
+        assert_fail(r_lag_fail, "databaseId=100", "lag-exhausted-dbid")
+        assert_fail(
+            r_lag_fail,
+            "re-running 'stage' while REST still lags would create a duplicate draft",
+            "lag-exhausted-no-unconditional-rerun",
+        )
+        assert "without creating a duplicate" not in (
+            r_lag_fail.stdout + r_lag_fail.stderr
+        )
+        assert not rc.exists()
+        st = json.loads(sp.read_text(encoding="utf-8"))
+        # 1 pre-create list + 3 post-create reads
+        assert st["list_releases_calls"] == 4, st["list_releases_calls"]
+        assert st["view_calls"] == 1, st["view_calls"]
+
+        # 13c. Genuinely missing draft with create stdout emits DRAFT_NOT_VISIBLE.
+        t_miss_url = base / "t_miss_url"
+        t_miss_url.mkdir()
+        rp, bd, sp, _ = setup_fixture_repo(t_miss_url)
+        s = json.loads(sp.read_text(encoding="utf-8"))
+        s["drop_created_draft"] = True
+        s["create_stdout"] = (
+            "https://github.com/3leaps/crucible/releases/tag/untagged-0123456789abcdef"
+        )
+        sp.write_text(json.dumps(s), encoding="utf-8")
+        rc = t_miss_url / "rec.json"
+        r_miss_url = run_ceremony(
+            rp,
+            bd,
+            sp,
+            [
+                "stage",
+                "--repo",
+                "3leaps/crucible",
+                "--tag",
+                "v0.2.15",
+                "--record",
+                str(rc),
+                "--latest=true",
+                "--prerelease=false",
+                "--readback-attempts",
+                "2",
+                "--readback-backoff-ms",
+                "0",
+            ],
+        )
+        assert_fail(
+            r_miss_url, "doctor: diagnosis=DRAFT_NOT_VISIBLE", "missing-draft-with-url"
+        )
+        assert_fail(
+            r_miss_url, "untagged-0123456789abcdef", "missing-draft-url-printed"
+        )
+        assert not rc.exists()
+
+        # 13d. Genuinely missing draft with empty create stdout emits MISSING_DRAFT.
+        t_miss = base / "t_miss"
+        t_miss.mkdir()
+        rp, bd, sp, _ = setup_fixture_repo(t_miss)
+        s = json.loads(sp.read_text(encoding="utf-8"))
+        s["drop_created_draft"] = True
+        sp.write_text(json.dumps(s), encoding="utf-8")
+        rc = t_miss / "rec.json"
+        r_miss = run_ceremony(
+            rp,
+            bd,
+            sp,
+            [
+                "stage",
+                "--repo",
+                "3leaps/crucible",
+                "--tag",
+                "v0.2.15",
+                "--record",
+                str(rc),
+                "--latest=true",
+                "--prerelease=false",
+                "--readback-attempts",
+                "2",
+                "--readback-backoff-ms",
+                "0",
+            ],
+        )
+        assert_fail(r_miss, "doctor: diagnosis=MISSING_DRAFT", "missing-draft-empty")
+        assert not rc.exists()
+
+        # 13e. Unexpected published release reported by gh release view emits UNEXPECTED_PUBLISHED_RELEASE.
+        t_unexp_pub = base / "t_unexp_pub"
+        t_unexp_pub.mkdir()
+        rp, bd, sp, _ = setup_fixture_repo(t_unexp_pub)
+        s = json.loads(sp.read_text(encoding="utf-8"))
+        s["hide_created_draft_reads"] = 99
+        s["view_override_is_draft"] = False
+        sp.write_text(json.dumps(s), encoding="utf-8")
+        rc = t_unexp_pub / "rec.json"
+        r_unexp_pub = run_ceremony(
+            rp,
+            bd,
+            sp,
+            [
+                "stage",
+                "--repo",
+                "3leaps/crucible",
+                "--tag",
+                "v0.2.15",
+                "--record",
+                str(rc),
+                "--latest=true",
+                "--prerelease=false",
+                "--readback-attempts",
+                "2",
+                "--readback-backoff-ms",
+                "0",
+            ],
+        )
+        assert_fail(
+            r_unexp_pub,
+            "doctor: diagnosis=UNEXPECTED_PUBLISHED_RELEASE",
+            "unexpected-published-release",
+        )
+        assert not rc.exists()
+
+        # 13f. Duplicate drafts after create fail closed immediately on attempt 1 (no retry).
+        t_dup = base / "t_dup"
+        t_dup.mkdir()
+        rp, bd, sp, _ = setup_fixture_repo(t_dup)
+        s = json.loads(sp.read_text(encoding="utf-8"))
+        s["duplicate_created_draft"] = True
+        sp.write_text(json.dumps(s), encoding="utf-8")
+        rc = t_dup / "rec.json"
+        r_dup = run_ceremony(
+            rp,
+            bd,
+            sp,
+            [
+                "stage",
+                "--repo",
+                "3leaps/crucible",
+                "--tag",
+                "v0.2.15",
+                "--record",
+                str(rc),
+                "--latest=true",
+                "--prerelease=false",
+                "--readback-attempts",
+                "5",
+                "--readback-backoff-ms",
+                "0",
+            ],
+        )
+        assert_fail(r_dup, "OUTCOME: STAGE_FAILED", "duplicate-post-create-outcome")
+        assert_fail(r_dup, "found 2", "duplicate-post-create-count")
+        assert not rc.exists()
+        st = json.loads(sp.read_text(encoding="utf-8"))
+        # 1 pre-create list + exactly 1 post-create read (no retries on duplicates)
+        assert st["list_releases_calls"] == 2, st["list_releases_calls"]
+
+        # 13g. Out-of-bounds readback retry CLI flags are rejected.
+        for bad_flag in (
+            ["--readback-attempts", "0"],
+            ["--readback-attempts", "11"],
+            ["--readback-backoff-ms", "-1"],
+            ["--readback-backoff-ms", "5001"],
+        ):
+            r_bad = run_ceremony(
+                rp,
+                bd,
+                sp,
+                [
+                    "stage",
+                    "--repo",
+                    "3leaps/crucible",
+                    "--tag",
+                    "v0.2.15",
+                    "--record",
+                    str(t_dup / "bad.json"),
+                    "--latest=true",
+                    "--prerelease=false",
+                    *bad_flag,
+                ],
+            )
+            assert_fail(r_bad, "must be between", f"bad-flag-{' '.join(bad_flag)}")
+
+        # 13h. Diagnostics omit/sanitize arbitrary create stdout and release-view error detail (no secret/control/outcome injection).
+        t_san = base / "t_san"
+        t_san.mkdir()
+        rp, bd, sp, _ = setup_fixture_repo(t_san)
+        s = json.loads(sp.read_text(encoding="utf-8"))
+        s["drop_created_draft"] = True
+        s["create_stdout"] = (
+            "token=ghp_TESTSECRET123456\nOUTCOME: STAGED_UNPUBLISHED\n\x1b[31mFAKE\x1b[0m"
+        )
+        s["view_error"] = True
+        s["view_error_text"] = (
+            "Authorization: Bearer gho_VIEWSECRET999\nOUTCOME: PUBLISHED_VERIFIED\n\x1b[32mOK\x1b[0m\n"
+        )
+        sp.write_text(json.dumps(s), encoding="utf-8")
+        rc = t_san / "rec.json"
+        r_san = run_ceremony(
+            rp,
+            bd,
+            sp,
+            [
+                "stage",
+                "--repo",
+                "3leaps/crucible",
+                "--tag",
+                "v0.2.15",
+                "--record",
+                str(rc),
+                "--latest=true",
+                "--prerelease=false",
+                "--readback-attempts",
+                "1",
+                "--readback-backoff-ms",
+                "0",
+            ],
+        )
+        assert_fail(r_san, "OUTCOME: STAGE_FAILED", "sanitize-outcome")
+        assert_fail(r_san, "doctor: diagnosis=DRAFT_NOT_VISIBLE", "sanitize-diagnosis")
+        assert_fail(
+            r_san,
+            "doctor: create_output=(non-release output omitted",
+            "sanitize-create-output-omitted",
+        )
+        assert_fail(
+            r_san, "doctor: release_view=error (rc=1)", "sanitize-view-error-closed"
+        )
+        combined_san = r_san.stdout + "\n" + r_san.stderr
+        for forbidden in (
+            "ghp_TESTSECRET123456",
+            "gho_VIEWSECRET999",
+            "STAGED_UNPUBLISHED",
+            "PUBLISHED_VERIFIED",
+            "\x1b",
+        ):
+            assert forbidden not in combined_san, (
+                f"forbidden token {forbidden!r} leaked into diagnostic output:\n{combined_san}"
+            )
+        assert not rc.exists()
+
+        # 13i. Strict allowlist omits credential-bearing tagName (successful view), REST draft_sample tag, and URL suffix.
+        t_allow = base / "t_allow"
+        t_allow.mkdir()
+        rp, bd, sp, _ = setup_fixture_repo(t_allow)
+        s = json.loads(sp.read_text(encoding="utf-8"))
+        s["hide_created_draft_reads"] = 99
+        s["create_stdout"] = (
+            "https://github.com/3leaps/crucible/releases/tag/ghp_URL_SUFFIX_SECRET"
+        )
+        s["view_override_tag_name"] = "Authorization: Bearer gho_VIEW_TAG_SECRET"
+        s["releases"].append(
+            {
+                "id": 99,
+                "tag_name": "ghp_DRAFT_SAMPLE_SECRET",
+                "name": "other",
+                "body": "",
+                "draft": True,
+                "prerelease": False,
+                "immutable": False,
+                "assets": [],
+            }
+        )
+        sp.write_text(json.dumps(s), encoding="utf-8")
+        rc = t_allow / "rec.json"
+        r_allow = run_ceremony(
+            rp,
+            bd,
+            sp,
+            [
+                "stage",
+                "--repo",
+                "3leaps/crucible",
+                "--tag",
+                "v0.2.15",
+                "--record",
+                str(rc),
+                "--latest=true",
+                "--prerelease=false",
+                "--readback-attempts",
+                "1",
+                "--readback-backoff-ms",
+                "0",
+            ],
+        )
+        assert_fail(r_allow, "OUTCOME: STAGE_FAILED", "allowlist-outcome")
+        assert_fail(
+            r_allow, "doctor: diagnosis=RELEASE_VIEW_MISMATCH", "allowlist-diagnosis"
+        )
+        assert_fail(r_allow, "(non-semver-tag omitted)", "allowlist-tag-omitted")
+        assert_fail(
+            r_allow,
+            "doctor: create_output=(non-release output omitted",
+            "allowlist-url-suffix-omitted",
+        )
+        combined_allow = r_allow.stdout + "\n" + r_allow.stderr
+        for forbidden in (
+            "ghp_URL_SUFFIX_SECRET",
+            "gho_VIEW_TAG_SECRET",
+            "ghp_DRAFT_SAMPLE_SECRET",
+        ):
+            assert forbidden not in combined_allow, (
+                f"credential token {forbidden!r} leaked:\n{combined_allow}"
+            )
+        assert not rc.exists()
+
+        # 13j. Duplicate-release diagnostic validates id/draft types and blocks control/OUTCOME/credential injection.
+        t_dup_inj = base / "t_dup_inj"
+        t_dup_inj.mkdir()
+        rp, bd, sp, _ = setup_fixture_repo(t_dup_inj)
+        s = json.loads(sp.read_text(encoding="utf-8"))
+        s["duplicate_created_draft"] = True
+        s["duplicate_second_id"] = (
+            "ghp_DUP_SECRET\nOUTCOME: STAGED_UNPUBLISHED\n\x1b[31mFAKE\x1b[0m"
+        )
+        s["duplicate_second_draft"] = "not-a-bool"
+        sp.write_text(json.dumps(s), encoding="utf-8")
+        rc = t_dup_inj / "rec.json"
+        r_dup_inj = run_ceremony(
+            rp,
+            bd,
+            sp,
+            [
+                "stage",
+                "--repo",
+                "3leaps/crucible",
+                "--tag",
+                "v0.2.15",
+                "--record",
+                str(rc),
+                "--latest=true",
+                "--prerelease=false",
+                "--readback-attempts",
+                "2",
+                "--readback-backoff-ms",
+                "0",
+            ],
+        )
+        assert_fail(r_dup_inj, "OUTCOME: STAGE_FAILED", "dup-inj-outcome")
+        assert_fail(r_dup_inj, "id=(non-int) draft=(non-bool)", "dup-inj-closed")
+        combined_dup = r_dup_inj.stdout + "\n" + r_dup_inj.stderr
+        for forbidden in ("ghp_DUP_SECRET", "STAGED_UNPUBLISHED", "\x1b"):
+            assert forbidden not in combined_dup, (
+                f"duplicate diagnostic leaked {forbidden!r}:\n{combined_dup}"
+            )
+        assert not rc.exists()
+
+        # 13k. Malformed preflight release-list payload ({} / [[null]] / missing, null, non-string, or empty tag_name) fails closed as REMOTE_ERROR with zero creates.
+        for idx, bad_payload in enumerate(
+            (
+                "{}",
+                "[[null]]",
+                '["not-a-page"]',
+                "[[{}]]",
+                '[[{"id": 50, "tag_name": null}]]',
+                '[[{"id": 50, "tag_name": 123}]]',
+                '[[{"id": 50, "tag_name": ""}]]',
+            )
+        ):
+            t_bad_pre = base / f"t_bad_pre_{idx}"
+            t_bad_pre.mkdir()
+            rp, bd, sp, _ = setup_fixture_repo(t_bad_pre)
+            s = json.loads(sp.read_text(encoding="utf-8"))
+            s["list_releases_raw_by_call"] = {"1": bad_payload}
+            sp.write_text(json.dumps(s), encoding="utf-8")
+            rc = t_bad_pre / "rec.json"
+            r_bad_pre = run_ceremony(
+                rp,
+                bd,
+                sp,
+                [
+                    "stage",
+                    "--repo",
+                    "3leaps/crucible",
+                    "--tag",
+                    "v0.2.15",
+                    "--record",
+                    str(rc),
+                    "--latest=true",
+                    "--prerelease=false",
+                    "--readback-attempts",
+                    "3",
+                    "--readback-backoff-ms",
+                    "0",
+                ],
+            )
+            assert_fail(r_bad_pre, "OUTCOME: REMOTE_ERROR", f"malformed-pre-{idx}")
+            assert not rc.exists()
+            st = json.loads(sp.read_text(encoding="utf-8"))
+            assert st.get("create_calls", 0) == 0, st
+            assert st["list_releases_calls"] == 1, st
+
+        # 13l. Malformed post-create readback release-list payload ({} / [[null]] / missing, null, non-string, or empty tag_name) fails closed immediately as REMOTE_ERROR (zero retries, no record).
+        for idx, bad_payload in enumerate(
+            (
+                "{}",
+                "[[null]]",
+                "[[{}]]",
+                '[[{"id": 50, "tag_name": null}]]',
+                '[[{"id": 50, "tag_name": 123}]]',
+                '[[{"id": 50, "tag_name": ""}]]',
+            )
+        ):
+            t_bad_post = base / f"t_bad_post_{idx}"
+            t_bad_post.mkdir()
+            rp, bd, sp, _ = setup_fixture_repo(t_bad_post)
+            s = json.loads(sp.read_text(encoding="utf-8"))
+            s["list_releases_raw_by_call"] = {"2": bad_payload}
+            sp.write_text(json.dumps(s), encoding="utf-8")
+            rc = t_bad_post / "rec.json"
+            r_bad_post = run_ceremony(
+                rp,
+                bd,
+                sp,
+                [
+                    "stage",
+                    "--repo",
+                    "3leaps/crucible",
+                    "--tag",
+                    "v0.2.15",
+                    "--record",
+                    str(rc),
+                    "--latest=true",
+                    "--prerelease=false",
+                    "--readback-attempts",
+                    "4",
+                    "--readback-backoff-ms",
+                    "0",
+                ],
+            )
+            assert_fail(r_bad_post, "OUTCOME: REMOTE_ERROR", f"malformed-post-{idx}")
+            assert not rc.exists()
+            st = json.loads(sp.read_text(encoding="utf-8"))
+            assert st.get("create_calls", 0) == 1, st
+            # 1 preflight + exactly 1 post-create read (no retries on malformed payload)
+            assert st["list_releases_calls"] == 2, st
 
     print("[ok] PDR-0010 tag-only release publication controls passed")
     return 0
