@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add the proposed `identity-evidence-request/v0` envelope contract
+  (`docs/standards/identity-evidence-request-contract.md`, `DDR-0005`,
+  `schemas/identity-evidence-request/v0/` with closed Draft 2020-12
+  `request.schema.json`, digest-pinned `profile.json`, 3 synthetic examples,
+  contract-authored admission and derivation vectors, and
+  `scripts/test-identity-evidence-request-controls.py` wired into
+  `lint-contracts-1`) wrapping unmodified observation-only
+  `identity-evidence/v0` reports with issuer freshness, audience binding,
+  recomputed `bindings`, cycle-free `request_digest`, domain-separated
+  `public_key_digest`, outer/inner wire headroom (`320 KiB` / depth `18` vs.
+  `256 KiB` / depth `16`), and `EPR-0002` mutation witnesses without modifying
+  `schemas/identity-evidence/v0/report.schema.json`.
+
 ### Changed
 
 - Add bounded post-create draft readback retry/backoff
