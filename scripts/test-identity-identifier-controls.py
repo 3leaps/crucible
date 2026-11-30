@@ -56,6 +56,83 @@ START_LINUX_SCOPED = (
     "urn:3leaps:identity-evidence:start-identity:linux-procfs-stat-timens-scoped:v0"
 )
 START_MACOS = "urn:3leaps:identity-evidence:start-identity:macos-kinfo-starttime:v0"
+SHA256_TOKEN_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+BUILTIN_IE_PREFIX = "urn:3leaps:identity-evidence:"
+HOST_COMPOSITE_ID = "urn:3leaps:identity-evidence:host-composite:v0"
+HOST_SOURCE_PREFIX = "urn:3leaps:identity-evidence:host-source:"
+HOST_COMPOSITE_LIFECYCLE_BY_PLATFORM = {
+    "linux": ("installation", "copyable"),
+    "macos": ("device", "unknown"),
+}
+HOST_SOURCE_LIFECYCLE_BY_PLATFORM = {
+    "linux": {
+        "urn:3leaps:identity-evidence:host-source:machine-id:v0": (
+            "installation",
+            "copyable",
+        ),
+        "urn:3leaps:identity-evidence:host-source:dmi-product-uuid:v0": (
+            "device",
+            "unknown",
+        ),
+    },
+    "macos": {
+        "urn:3leaps:identity-evidence:host-source:io-platform-uuid:v0": (
+            "device",
+            "unknown",
+        ),
+    },
+}
+
+
+def validate_process_host_scope(
+    platform: str,
+    hs: dict,
+    *,
+    skip_normative_check: bool = False,
+) -> tuple[bool, str | None]:
+    """Validate process-identifier host_scope against established platform rules."""
+    if not isinstance(hs, dict):
+        return False, "unestablished-host-scope"
+    stability = hs.get("stability")
+    if stability not in ESTABLISHED_STABILITIES:
+        return False, "unestablished-host-scope"
+    if skip_normative_check:
+        return True, None
+    deriv = hs.get("derivation")
+    if not isinstance(deriv, dict):
+        return False, "unestablished-host-scope"
+    deriv_id = deriv.get("id")
+    value = hs.get("value")
+    if (
+        not isinstance(deriv_id, str)
+        or not deriv_id
+        or not isinstance(value, str)
+        or not value
+    ):
+        return False, "unestablished-host-scope"
+    lifecycle = (stability, hs.get("clone_behavior"))
+    if deriv_id == HOST_COMPOSITE_ID:
+        expected = HOST_COMPOSITE_LIFECYCLE_BY_PLATFORM.get(platform)
+        if (
+            expected is None
+            or lifecycle != expected
+            or not SHA256_TOKEN_RE.fullmatch(value)
+        ):
+            return False, "unestablished-host-scope"
+        return True, None
+    if deriv_id.startswith(HOST_SOURCE_PREFIX):
+        allowed = HOST_SOURCE_LIFECYCLE_BY_PLATFORM.get(platform, {})
+        expected = allowed.get(deriv_id)
+        if (
+            expected is None
+            or lifecycle != expected
+            or not SHA256_TOKEN_RE.fullmatch(value)
+        ):
+            return False, "unestablished-host-scope"
+        return True, None
+    if deriv_id.startswith(BUILTIN_IE_PREFIX):
+        return False, "unestablished-host-scope"
+    return True, None
 
 
 def _valid_ns_tuple(pattern: re.Pattern[str], value: str) -> bool:
@@ -270,14 +347,20 @@ def derive_host_declaration(
 
 
 def derive_process_identifier(
-    vec: dict, *, skip_timens_projection: bool = False
+    vec: dict,
+    *,
+    skip_timens_projection: bool = False,
+    skip_host_scope_normative: bool = False,
 ) -> tuple[bool, str]:
     platform = vec["platform_family"]
     if platform == "windows":
         return False, "windows-collector-not-qualified"
     hs = vec["host_scope"]
-    if hs["stability"] not in ESTABLISHED_STABILITIES:
-        return False, "unestablished-host-scope"
+    ok_hs, hs_reason = validate_process_host_scope(
+        platform, hs, skip_normative_check=skip_host_scope_normative
+    )
+    if not ok_hs:
+        return False, hs_reason or "unestablished-host-scope"
     if platform == "linux":
         st = vec["observer_time_namespace_status"]
         if st == "observed":
@@ -321,14 +404,15 @@ def admit_process_identifier_payload(
     """Semantic admission checks required before accepting identifier_ref."""
     if "identifier_ref" not in payload:
         return True, None
-    hs = payload["host_scope"]
-    if hs["stability"] not in ESTABLISHED_STABILITIES:
-        return False, "unestablished-host-scope"
     obs = payload["observer"]
     proc = payload["process"]
     platform = obs["platform_family"]
     if platform == "windows":
         return False, "windows-collector-not-qualified"
+    hs = payload["host_scope"]
+    ok_hs, hs_reason = validate_process_host_scope(platform, hs)
+    if not ok_hs:
+        return False, hs_reason
     if proc["boot_id"]["status"] != "observed":
         return False, "missing-boot-id"
     if proc["start_identity"]["status"] != "observed":
@@ -700,20 +784,51 @@ def main() -> int:
             == (False, "incompatible-start-identity-profile"),
             "wrong start_identity.profile.revision must be refused",
         )
-        macos_overflow = copy.deepcopy(pi_ex)
-        macos_overflow["observer"]["platform_family"] = "macos"
-        macos_overflow["observer"]["time_namespace"] = {
+        macos_valid = copy.deepcopy(pi_ex)
+        macos_valid["observer"]["platform_family"] = "macos"
+        macos_valid["host_scope"] = {
+            "namespace": "example.test/hosts",
+            "value": "sha256:6a9f51a05292b32eb1c50209793e72fd68e035d013d95e406dc45acd6f774178",
+            "derivation": {
+                "id": "urn:3leaps:identity-evidence:host-composite:v0",
+                "revision": "sha256:7639445217f76c2ffa1d0f4a48844279f891240750e2dc61b9b5740304c81076",
+            },
+            "stability": "device",
+            "clone_behavior": "unknown",
+        }
+        macos_valid["observer"]["time_namespace"] = {
             "status": "unsupported",
             "reason": "macos-no-timens",
         }
-        macos_overflow["process"]["pid_numbering_namespace"] = {
+        macos_valid["process"]["pid_numbering_namespace"] = {
             "status": "unsupported",
             "reason": "macos-no-pidns",
         }
-        macos_overflow["process"]["start_identity"]["profile"] = {
+        macos_valid["process"]["start_identity"]["profile"] = {
             "id": START_MACOS,
             "revision": pi_prof["reused_start_identity_profiles"]["macos"]["revision"],
         }
+        macos_valid["process"]["start_identity"]["value"] = "1732881600.123456"
+        require(
+            admit_process_identifier_payload(macos_valid, pi_prof) == (True, None),
+            "valid macOS process-identifier payload must pass semantic admission",
+        )
+        macos_io_src = copy.deepcopy(macos_valid)
+        macos_io_src["host_scope"]["derivation"]["id"] = (
+            "urn:3leaps:identity-evidence:host-source:io-platform-uuid:v0"
+        )
+        require(
+            admit_process_identifier_payload(macos_io_src, pi_prof) == (True, None),
+            "valid macOS io-platform-uuid host_scope must pass semantic admission",
+        )
+        macos_linux_hs = copy.deepcopy(macos_valid)
+        macos_linux_hs["host_scope"] = copy.deepcopy(pi_ex["host_scope"])
+        require(
+            admit_process_identifier_payload(macos_linux_hs, pi_prof)
+            == (False, "unestablished-host-scope"),
+            "macOS payload with Linux installation/copyable host_scope must be refused",
+        )
+        macos_overflow = copy.deepcopy(macos_valid)
         macos_overflow["process"]["start_identity"]["value"] = (
             "9223372036854775808.000000"
         )
@@ -722,6 +837,100 @@ def main() -> int:
             == (False, "invalid-start-identity"),
             "i64 max + 1 macOS start seconds must be refused",
         )
+        linux_dmi_src = copy.deepcopy(pi_ex)
+        linux_dmi_src["host_scope"]["derivation"]["id"] = (
+            "urn:3leaps:identity-evidence:host-source:dmi-product-uuid:v0"
+        )
+        linux_dmi_src["host_scope"]["stability"] = "device"
+        linux_dmi_src["host_scope"]["clone_behavior"] = "unknown"
+        require(
+            admit_process_identifier_payload(linux_dmi_src, pi_prof) == (True, None),
+            "valid Linux dmi-product-uuid host_scope must pass semantic admission",
+        )
+        linux_machine_src = copy.deepcopy(pi_ex)
+        linux_machine_src["host_scope"]["derivation"]["id"] = (
+            "urn:3leaps:identity-evidence:host-source:machine-id:v0"
+        )
+        require(
+            admit_process_identifier_payload(linux_machine_src, pi_prof)
+            == (True, None),
+            "valid Linux machine-id host_scope must pass semantic admission",
+        )
+        for bad_name, mut_fn in (
+            (
+                "linux-composite-wrong-lifecycle",
+                lambda p: p["host_scope"].update(
+                    {"stability": "device", "clone_behavior": "unknown"}
+                ),
+            ),
+            (
+                "linux-composite-non-sha256-value",
+                lambda p: p["host_scope"].update({"value": "not-a-sha256-token"}),
+            ),
+            (
+                "linux-cross-platform-io-platform-uuid",
+                lambda p: p["host_scope"].update(
+                    {
+                        "derivation": {
+                            "id": "urn:3leaps:identity-evidence:host-source:io-platform-uuid:v0",
+                            "revision": p["host_scope"]["derivation"]["revision"],
+                        },
+                        "stability": "device",
+                        "clone_behavior": "unknown",
+                    }
+                ),
+            ),
+            (
+                "linux-weak-container-id",
+                lambda p: p["host_scope"]["derivation"].update(
+                    {"id": "urn:3leaps:identity-evidence:host-source:container-id:v0"}
+                ),
+            ),
+            (
+                "linux-reserved-smbios-uuid",
+                lambda p: p["host_scope"].update(
+                    {
+                        "derivation": {
+                            "id": "urn:3leaps:identity-evidence:host-source:smbios-uuid:v0",
+                            "revision": p["host_scope"]["derivation"]["revision"],
+                        },
+                        "stability": "device",
+                        "clone_behavior": "unknown",
+                    }
+                ),
+            ),
+            (
+                "linux-reserved-machine-guid",
+                lambda p: p["host_scope"]["derivation"].update(
+                    {"id": "urn:3leaps:identity-evidence:host-source:machine-guid:v0"}
+                ),
+            ),
+            (
+                "linux-non-host-process-incarnation",
+                lambda p: p["host_scope"]["derivation"].update(
+                    {"id": "urn:3leaps:identity-evidence:process-incarnation:v0"}
+                ),
+            ),
+            (
+                "linux-non-host-host-declaration",
+                lambda p: p["host_scope"]["derivation"].update(
+                    {"id": "urn:3leaps:identity-evidence:host-declaration:v0"}
+                ),
+            ),
+            (
+                "linux-non-host-process-declaration",
+                lambda p: p["host_scope"]["derivation"].update(
+                    {"id": "urn:3leaps:identity-evidence:process-declaration:v0"}
+                ),
+            ),
+        ):
+            bad_hs = copy.deepcopy(pi_ex)
+            mut_fn(bad_hs)
+            require(
+                admit_process_identifier_payload(bad_hs, pi_prof)
+                == (False, "unestablished-host-scope"),
+                f"{bad_name} must be refused as unestablished-host-scope",
+            )
         inacc_pidns = copy.deepcopy(pi_ex)
         inacc_pidns["process"]["pid_numbering_namespace"] = {
             "status": "inaccessible",
@@ -1073,6 +1282,15 @@ def main() -> int:
     require(
         mut_t1 == mut_t2,
         "mutation check failed: skipping time-namespace projection did not cause collision",
+    )
+
+    mut_hs_ok, _ = derive_process_identifier(
+        pi_by_id["macos-kinfo-starttime-mismatched-host-scope"],
+        skip_host_scope_normative=True,
+    )
+    require(
+        mut_hs_ok,
+        "mutation check failed: skipping host_scope normative check did not flip mismatched macOS host_scope reject",
     )
 
     c_pol = cmp_by_id["insufficient-missing-policy"]

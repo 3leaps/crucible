@@ -31,6 +31,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   consistency and distinguish lag from a missing draft while remaining
   fail-closed.
 
+### Fixed
+
+- Update `schemas/identity-evidence/v0/profiles/process-identifier/vectors.json`
+  (`macos-kinfo-starttime`) to use the normative macOS `macos-base-composite`
+  `host_scope` (`device` / `unknown`) with recomputed `expected_value`, tighten
+  `process-identifier:v0` semantic admission and derivation rules for built-in
+  `host_scope` derivations and platform lifecycle metadata (rotating the
+  `process-identifier` specification/derivation revision pins), and add
+  positive/negative controls and mutation coverage in
+  `scripts/test-identity-identifier-controls.py`.
+
 ## [0.2.15] - 2026-11-29
 
 ### Added
