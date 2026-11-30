@@ -30,6 +30,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scripts/test-release-publish.py`) to handle GitHub `/releases` eventual
   consistency and distinguish lag from a missing draft while remaining
   fail-closed.
+- Extend `ADR-0018` (`docs/decisions/ADR-0018-prims-multi-language-commitment.md`)
+  and `docs/standards/repository-classes.md` (`0.1.3`) so pure-compute Profile B
+  prims may ship locked native Python (`native-python-implementation`, with
+  optional native wheel accelerators alongside an independently installable
+  `py3-none-any` wheel) and/or native TypeScript
+  (`native-typescript-implementation`) trees under baseline-graded `conformance/`
+  checks (`P3`), updated per-tree sibling compatibility (`P7`, §4.1), and
+  same-PR lockstep rules across all operating trees.
 
 ### Fixed
 
