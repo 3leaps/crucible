@@ -3,7 +3,7 @@ id: "ADR-0018"
 title: "Prims carry a multi-language commitment and may depend on sibling prims"
 status: "accepted"
 date: "2026-10-25"
-last_updated: "2026-11-28"
+last_updated: "2026-11-30"
 deciders:
   - "@3leapsdave"
   - "cxotech"
@@ -46,14 +46,23 @@ is Rust-core-only?
    `wasm-bindgen`) for pure-compute deterministic libraries, Python uses PyO3
    and maturin, and no binding re-implements logic. Profile B is locked parallel implementations in
    pure Go and Rust, in one repo, under one contract, one version and one tag,
-   passing one shared conformance suite; TypeScript and Python come from the
-   Rust tree using those same binding mechanisms. A hand-written second TypeScript
-   algorithm requires a declared extension. Profile A is the default. Profile B
-   is chosen when pure Go is a requirement. A Profile B prim bootstraps one tree at a time: it declares
-   which tree operates, grades only that tree against the shared vectors, and
-   authors vector expectations as data rather than snapshotting them from the
-   operating tree. The same-PR lockstep rule for both trees starts when the
-   repo declares both trees operating.
+   passing one shared conformance suite; by default TypeScript and Python come
+   from the Rust tree using those same binding mechanisms. For a pure-compute
+   prim where an independently installable pure-Python wheel (`py3-none-any`) or
+   WebAssembly-free JavaScript/TypeScript portability is required, Python and/or
+   TypeScript may instead be shipped as locked native implementations (with
+   optional native wheel accelerators permitted alongside the pure wheel when
+   both expose the same public API and pass the same vector suite), each
+   declared as its own implementation extension in `.fulmen/repo.yaml`
+   (independently of any language-only capability extension) and governed by the
+   same baseline-graded conformance and same-PR lockstep rules as Rust and Go
+   while keeping any diagnostic CLI in one canonical host tree. Profile A is the
+   default. Profile B is chosen when pure Go (or multi-tree native portability)
+   is a requirement. A Profile B prim bootstraps one tree at a time: it declares
+   which trees operate, grades normalized outputs, bytes and refusal codes from
+   every operating tree against independently authored expectations for the same
+   pinned inputs (never snapshotted from an operating tree), and applies the
+   same-PR lockstep rule across all operating native trees once `locked`.
 3. **Prims may depend on sibling prims** under four rules. The sibling is
    pinned at a tagged release and is public by the dependent's own first
    public release; before that, an exact-commit pin of a private sibling is
@@ -62,12 +71,17 @@ is Rust-core-only?
    algorithm, a neutral schema, or a byte-level expected result may be
    referenced), checked by an exported-API scan per tree. A Profile B pure-Go
    tree depends only on cgo-free Go modules, so a Profile A sibling serves the
-   Rust tree only; when the Go tree needs the same capability, the sibling
-   grows a pure-Go tree or the dependent declares the gap as a per-tree
-   capability difference in its repo declaration, tested as an explicit
-   unsupported refusal, advertised in its profile, and scoped out of the
-   cross-tree byte-identical requirement for that capability alone. The
-   dependent does not reimplement the sibling's logic to close it. The prim
+   Rust tree (and Rust-derived bindings) only; likewise, any declared native
+   Python or native TypeScript tree consumes only a compatible sibling package
+   under the same tagged-release rule (or pre-release exact-commit pin allowance
+   above) and never reimplements a sibling's logic. When an operating tree needs
+   a capability its sibling does not yet offer on that tree, either the sibling
+   adds a compatible implementation or the dependent declares the gap as a
+   per-tree capability difference in its repo declaration, tested as an explicit
+   `unsupported` refusal, advertised in its profile, and scoped out of the
+   cross-tree baseline parity requirement for that capability alone while
+   keeping common behavior in lockstep. The dependent does not reimplement the
+   sibling's logic to close it. The prim
    dependency graph is acyclic; a prim may declare itself a leaf, enforced by a
    dependency check, and foundation prims should be leaves.
 
@@ -99,9 +113,13 @@ is Rust-core-only?
 ## Consequences
 
 - A consumer can read a prim's profile and know whether cgo is required.
-- Profile B doubles implementation cost. The shared conformance suite, run
-  under both `go test` and `cargo test` with byte-identical normalised output,
-  is what makes the two trees one product rather than two.
+- Profile B multiplies implementation cost across each operating native tree
+  (two by default, up to four when pure-compute native Python and TypeScript
+  extensions are declared). Grading normalized outputs, bytes and refusal codes
+  from every operating tree (and any optional accelerator build) against one
+  independently authored expectation baseline for the same pinned inputs is what
+  keeps those trees one product rather than separate forks, without requiring
+  pairwise cross-matrix runs.
 - A Profile A prim that a Profile B prim's Go tree needs becomes a candidate
   for its own pure-Go tree. That decision belongs to the sibling's owners and
   is made when a Go consumer needs it, not speculatively.

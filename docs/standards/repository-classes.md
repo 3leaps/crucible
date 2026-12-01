@@ -3,8 +3,8 @@ title: "Repository Classes: prims, bolts, wits and voys"
 description: "Pick a repo's class by who calls it; per-class MUST characteristics with observable checks, a repo declaration and a new-repo template; pressers as an adjacent class"
 category: "standards"
 status: "draft"
-version: "0.1.2"
-lastUpdated: "2026-11-13"
+version: "0.1.3"
+lastUpdated: "2026-11-30"
 maintainer: "core-standards"
 reviewers: ["devlead", "entarch", "cxotech"]
 approvers: ["lead-maintainer"]
@@ -108,32 +108,39 @@ Python uses **PyO3/maturin**. All bindings come from the core and MUST NOT re-im
 implementation requires an explicit extension; choosing WebAssembly alone is not such an extension.
 Choose A whenever consumers can live with cgo.
 
-**Profile B: dual implementation.** Choose B when pure Go is required (no cgo). Use ONE repo with **locked parallel
-native implementations** in pure Go and Rust, under the same contract, docs and decision records, passing one shared
-conformance suite. A language-only capability is allowed only as a declared **extension** (§2), and it MUST NOT change
-shared behaviour. TypeScript (napi-rs or Rust-compiled WebAssembly as above) and Python (PyO3/maturin)
-come from the Rust implementation. Both implementations
-share **one version and one tag** (C6). Layout: root `go.mod` + Go packages, `crates/`, `conformance/`
-(language-neutral vectors) and `contract/` (pinned crucible schemas). Profile B applies to pure-compute and systems libraries alike; the choice follows consumer needs,
-not a particular subject area. Pure-Go builds and their dependency graph MUST work with `CGO_ENABLED=0`.
+**Profile B: multi-tree native implementation.** Choose B when pure Go is required (no cgo), or when a pure-compute
+prim also needs an independently installable pure-Python wheel (`py3-none-any`) or WebAssembly-free
+JavaScript/TypeScript. Use ONE repo with **locked parallel native implementations** in pure Go and Rust, under the same
+contract, docs and decision records, passing one shared conformance suite. By default, TypeScript (napi-rs or
+Rust-compiled WebAssembly as above) and Python (PyO3/maturin) come from the Rust implementation. A **pure-compute**
+Profile B prim MAY instead ship a locked native pure-Python implementation (`id: native-python-implementation` in
+`.fulmen/repo.yaml` `extensions`, optionally accompanied by native wheel accelerators that expose the same public API
+and pass the same vector suite as the independently installable pure wheel) and/or a locked native pure-TypeScript
+implementation (`id: native-typescript-implementation` in `extensions`). Each native-implementation extension is
+declared independently of any language-only capability **extension** (§2), and no extension may change shared
+behaviour. Any thin diagnostic CLI stays in one canonical host tree (such as Rust); extra native library trees do not
+add extra CLIs. All trees share **one version and one tag** (C6). Layout: root `go.mod` + Go packages, `crates/`,
+`conformance/` (language-neutral vectors) and `contract/` (pinned crucible schemas), plus native Python/TypeScript
+package directories when those extensions are declared. Profile B applies to pure-compute and systems libraries alike;
+pure-Go builds and their dependency graph MUST work with `CGO_ENABLED=0`.
 
-A Profile B prim bootstraps one tree at a time. Until both native trees pass the shared suite, the repo declares
-`profile_status: bootstrapping` with the operating tree named, and only the operating tree is graded against
+A Profile B prim bootstraps one tree at a time. Until all declared native trees pass the shared suite, the repo declares
+`profile_status: bootstrapping` with the operating trees named, and every operating tree is graded against
 `conformance/`. During bootstrap the contract pin and the vectors are still shared, vector expected outputs are
-authored as data (never snapshotted from the operating tree), and the second tree is scaffolded and marked planned.
-Once both trees operate, the repo flips to `profile_status: locked` and the lockstep rule applies: a contract or
-behaviour change lands only with both implementations and the shared tests changed **in the same PR**. The flip is a
-release-notes entry, not a silent change.
+authored as data (never snapshotted from an operating tree), and planned trees are scaffolded and marked planned.
+Once the declared native trees operate, the repo flips to `profile_status: locked` and the lockstep rule applies: a
+contract or behaviour change lands only with **every operating native implementation** and the shared tests changed **in
+the same PR**. The flip (or adding a new native tree via `extensions`) is a release-notes entry, not a silent change.
 
 | # | MUST | Observable check |
 |---|---|---|
 | P1 | Four-language commitment | `bindings` in repo.yaml lists rust, go, typescript and python as `shipped` or `planned`; each `planned` one has a reserved package name in the README. On npm the `@3leaps/` org scope is the reservation. PyPI cannot reserve a name without an upload, so the README names the intended distribution name and the roadmap entry suffices |
 | P2 | A: bindings generated from the core | `ffi/` has a C header; TS `package.json` builds from the Rust tree with napi-rs or wasm-pack/wasm-bindgen; `pyproject.toml` has `build-backend = "maturin"` |
-| P3 | B: shared conformance | `conformance/` exists; CI runs it under every operating tree; once `profile_status: locked`, CI runs both `go test` and `cargo test` and a PR changing `contract/` or `conformance/` touches both trees |
+| P3 | B: shared conformance | `conformance/` exists with independently authored baseline expectations for pinned inputs; CI grades normalized outputs, bytes and refusal codes from every operating native tree (and any optional native wheel accelerator alongside a pure wheel) against that baseline (comparing each tree to the baseline rather than pairwise); once `profile_status: locked`, CI runs `go test`, `cargo test`, and the test runner for every declared `native-python-implementation` / `native-typescript-implementation` extension, and a PR changing `contract/` or `conformance/` touches all operating native trees |
 | P4 | Contract pin | `contract/PIN` (or equivalent) names the crucible schema version when a crucible contract is implemented |
 | P5 | No daemon, no server | no `serve` verb; `surfaces` excludes daemon and http |
 | P6 | Permissive licence, gated deps | LICENSE is MIT and/or Apache-2.0; `deny.toml` (Rust) or equivalent licence gate is present |
-| P7 | Sibling prims as dependencies | at the first public release every prim dependency is a tagged version (exact-commit pins allowed before it); an exported-API scan per tree shows no sibling package or crate path (Go: exported identifiers and their import paths, e.g. `go doc -all` or `apidiff`; Rust: `cargo public-api`); a Profile B Go tree depends only on cgo-free Go modules; any per-tree gap is an `extensions` entry and an explicit `unsupported` vector; a `leaf: true` prim's dependency check passes; the prim graph has no cycle (§4.1) |
+| P7 | Sibling prims as dependencies | at the first public release every prim dependency is a tagged version (exact-commit pins allowed before it); an exported-API scan per tree shows no sibling package or crate path (Go: exported identifiers and their import paths, e.g. `go doc -all` or `apidiff`; Rust: `cargo public-api`); a Profile B Go tree depends only on cgo-free Go modules, and any declared native Python or TypeScript tree consumes only compatible sibling packages under §4.1 without reimplementing sibling logic; any per-tree gap is an `extensions` entry and an explicit `unsupported` vector; a `leaf: true` prim's dependency check passes (depends on no sibling prim across all trees); the prim graph has no cycle (§4.1) |
 
 MUST NOT (stated, not mechanically checked): hold application policy, recipes, scheduling or operations; expose backend
 or third-party types in the contract.
@@ -153,14 +160,19 @@ sibling already provides is the failure this class exists to prevent. Four rules
    under the §4 MUST NOT. Wrap it; do not re-export it. Referencing the sibling's public algorithm, a neutral schema it
    also implements, or a byte-level expected result in language-neutral vectors is fine; those are contract, not types.
 3. **Profile compatibility per tree.** A Profile B prim's pure-Go tree MAY depend only on Go modules that need no cgo.
-   A Profile A sibling therefore serves the Rust tree only. When the Go tree needs the same capability, either the
-   sibling grows a pure-Go tree (becomes Profile B) or the dependent declares the gap for Go consumers. The dependent
-   MUST NOT reimplement the sibling's logic in Go to close the gap. A declared gap is a per-tree capability
-   difference: the shared vectors test the common semantics in both trees and test the gap as an explicit
-   `unsupported` refusal on the tree that lacks it. They never grade one tree against behaviour only the other has, and
-   the prim's declared profile or capability report advertises the difference. The gap is listed in `.fulmen/repo.yaml`
-   `extensions` with the tree that has the capability (`scope: rust-only` or `go-only`), and that capability alone is
-   scoped out of the cross-tree byte-identical requirement in P3. The rest of the suite still holds for both trees.
+   A Profile A sibling therefore serves the Rust tree (and Rust-derived bindings) only; likewise, a declared native
+   Python or native TypeScript tree MAY consume a sibling only when that sibling publishes a compatible package for that
+   language (or an exact-commit pin before first public release under rule 1). When any operating tree needs a
+   capability that a sibling does not offer for that tree, either the sibling adds a compatible tree/package or the
+   dependent declares the gap for affected consumers. The dependent MUST NOT reimplement the sibling's logic in Go,
+   Python or TypeScript to close the gap. A declared gap is a per-tree capability difference: the shared vectors test
+   the common semantics across all operating trees that support it and test the gap as an explicit `unsupported` refusal
+   on each tree that lacks it. They never grade a tree against behaviour it declares unsupported, and the prim's
+   declared profile or capability report advertises the difference. The gap is listed in `.fulmen/repo.yaml`
+   `extensions` naming the tree subset that carries the capability (e.g. `scope: rust-only`, `scope: go-only`, or the
+   supported tree list), independently of any `native-*-implementation` extension, and that capability alone is scoped
+   out of the cross-tree baseline parity requirement in P3. The rest of the suite still holds across all operating
+   trees.
 4. **Leaves and no cycles.** The prim dependency graph MUST be acyclic. A prim MAY declare `leaf: true`: it depends on
    no other prim, and a dependency check in its CI fails on any prim import. Foundation prims (canonical bytes,
    identity, digests) SHOULD be leaves; a leaf is what makes depending on a prim safe. A non-leaf prim allow-lists the
