@@ -40,10 +40,13 @@ Required:
   `docs/security/release-signing-keys.asc` before signing.
 
 Required for publication steps (`release-stage`, `release-publish`,
-`release-verify-published` — not required by `release-tag`):
+`release-verify-published` — ephemeral per-release shell variables, not required
+by `release-tag`):
 
-- `THREELEAPS_CRUCIBLE_RELEASE_RECORD`: absolute path **outside** the repository
-  checkout for the external pre-publication verification record (non-symlink)
+- `THREELEAPS_CRUCIBLE_RELEASE_RECORD`: absolute **file path outside** the
+  repository checkout where `release-stage` writes the JSON pre-publication
+  verification receipt (non-symlink; a writable file path, not a git SHA) and
+  which `release-publish` and `release-verify-published` read back
   ([PDR-0010](docs/decisions/PDR-0010-verified-immutable-release-publication.md)).
 - `THREELEAPS_CRUCIBLE_RELEASE_LATEST`: explicit `true` or `false` (no default).
 - `THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE`: explicit `true` or `false` (no default;
@@ -329,10 +332,18 @@ and `conclusion: "success"`.
 Confirm `gh` is authenticated with the maintainer credential that holds
 release-write (`contents: write`) access to `github.com/3leaps/crucible`
 (`gh auth status`; ensure no conflicting `GH_HOST` or `GH_ENTERPRISE_TOKEN` is
-set). Set explicit intent and an external verification record path outside the
-repository checkout, then run `make release-stage`:
+set).
+
+Before running `make release-stage`, export the ephemeral per-release
+publication variables in the same shell (alongside
+`THREELEAPS_CRUCIBLE_RELEASE_TAG`). `THREELEAPS_CRUCIBLE_RELEASE_RECORD` is an
+absolute **output file path outside the repository checkout** where
+`release-stage` writes the JSON baseline receipt (not a git SHA); keep the
+exact same values exported for `make release-publish` and
+`make release-verify-published`:
 
 ```bash
+export THREELEAPS_CRUCIBLE_RELEASE_TAG="vX.Y.Z"
 export THREELEAPS_CRUCIBLE_RELEASE_RECORD="/absolute/path/outside/checkout/crucible-${THREELEAPS_CRUCIBLE_RELEASE_TAG}.record.json"
 export THREELEAPS_CRUCIBLE_RELEASE_LATEST="true"       # false for backport
 export THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE="false"  # tag_pattern admits vX.Y.Z only
