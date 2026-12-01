@@ -10,6 +10,38 @@ For detailed release content, see [docs/releases/](docs/releases/).
 
 ---
 
+## v0.2.16 (2026-11-30)
+
+**Adds the proposed `identity-evidence-request/v0` envelope contract and `DDR-0005`, extends `ADR-0018` and `repository-classes.md` (`0.1.3`) for pure-compute native Python and TypeScript trees under Profile B, tightens `process-identifier:v0` `host_scope` admission with the macOS vector erratum fix, and hardens `scripts/release-publish.py` with bounded post-create readback retry and doctor diagnostics.**
+
+- Adds the proposed `identity-evidence-request/v0` envelope contract
+  (`docs/standards/identity-evidence-request-contract.md`, `DDR-0005`,
+  `schemas/identity-evidence-request/v0/`, 3 synthetic examples, 62 admission
+  vectors and 2 derivation vectors, and
+  `scripts/test-identity-evidence-request-controls.py` with 33 `EPR-0002`
+  mutation gates, stateful atomic replay commit, and bounded provenance DAG /
+  source intake propagation) without modifying
+  `schemas/identity-evidence/v0/report.schema.json`.
+- Extends `ADR-0018` and `docs/standards/repository-classes.md` (`0.1.3`) so
+  pure-compute Profile B prims may ship locked native Python and/or native
+  TypeScript implementations under baseline-graded `conformance/` checks (`P3`),
+  updated per-tree sibling compatibility (`P7`, §4.1), and same-PR lockstep
+  rules across all operating native trees.
+- Fixes `schemas/identity-evidence/v0/profiles/process-identifier/vectors.json`
+  (`macos-kinfo-starttime`) to use normative macOS `macos-base-composite`
+  `host_scope` (`device` / `unknown`), tightens built-in `host_scope` admission
+  and derivation rules (rotating `process-identifier` revision pins), and adds
+  bounded post-create REST `/releases` readback retry and doctor diagnostics to
+  `scripts/release-publish.py stage`.
+
+`identity-evidence-request/v0` remains draft with
+`crypto_profile_status: "not-selected"`, and `repository-classes.md` (`0.1.3`)
+remains draft.
+
+See [docs/releases/v0.2.16.md](docs/releases/v0.2.16.md).
+
+---
+
 ## v0.2.15 (2026-11-29)
 
 **Adopts tag-only PDR-0010 release publication (first covered release) and PDR-0013 byte-exact CI verification, accepts ADR-0018 and PDR-0010, adds four additive `identity-evidence/v0` host/process identifier and declaration profiles with a reader guide, records `durable-record/v1` implementations, and adds per-tree capability-boundary guidance.**
@@ -62,28 +94,5 @@ and PDR-0013 remain proposed. Crucible stays on PDR-0004 for release publication
 and is not yet covered by PDR-0013.
 
 See [docs/releases/v0.2.14.md](docs/releases/v0.2.14.md).
-
----
-
-## v0.2.13 (2026-11-22)
-
-**Adds the proposed, experimental `durable-runner/v0` contract for portable task execution with journaled recovery, and proposed PDR-0012 on publishing presser qualification claims.**
-
-- Defines task identity, closed task and attempt transitions, retry and
-  backoff bounds, single-authority recovery with generation handles, supplied
-  schedules with catch-up, and independent durability properties. Modes
-  `basic`, `retrying`, `journaled` and `scheduled` are specified; `sealed` is
-  reserved and refused.
-- Adds six schemas, examples, schema and semantic rejects, 413 behavioral
-  vectors, a reference model and mutation, refusal-isolation, type-fuzz and
-  wire-record controls. Contract scripts also run on Python 3.15.
-- Adds proposed PDR-0012, a reporting practice for published presser results
-  (what ran, expectations and scope, conclusions with evidence, verifiable
-  claims), with provisional fuzz guidance and no new schema or runner.
-
-The contract remains proposed/experimental. The reference model is a fixture
-checker: it qualifies no runtime, storage, cloud or language implementation.
-
-See [docs/releases/v0.2.13.md](docs/releases/v0.2.13.md).
 
 ---
