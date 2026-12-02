@@ -89,6 +89,26 @@ def require(condition, reason):
         raise Refusal(reason)
 
 
+def _check_decoded_json(obj, max_depth=256):
+    """Iterative check for lone UTF-16 surrogates (U+D800..U+DFFF) and nesting depth."""
+    stack = [(obj, 0)]
+    while stack:
+        cur, depth = stack.pop()
+        if depth > max_depth:
+            raise ValueError("JSON nesting depth exceeded")
+        if isinstance(cur, str):
+            for ch in cur:
+                if 0xD800 <= ord(ch) <= 0xDFFF:
+                    raise ValueError("lone surrogate in decoded JSON")
+        elif isinstance(cur, dict):
+            for k, v in cur.items():
+                stack.append((k, depth + 1))
+                stack.append((v, depth + 1))
+        elif isinstance(cur, list):
+            for item in cur:
+                stack.append((item, depth + 1))
+
+
 def strict_load(raw):
     def pairs(items):
         keys = [k for k, _ in items]
@@ -98,7 +118,9 @@ def strict_load(raw):
     def reject_constant(_val):
         raise ValueError("non-JSON constant")
 
-    return json.loads(raw, object_pairs_hook=pairs, parse_constant=reject_constant)
+    parsed = json.loads(raw, object_pairs_hook=pairs, parse_constant=reject_constant)
+    _check_decoded_json(parsed)
+    return parsed
 
 
 def instant(value):
@@ -1013,12 +1035,19 @@ def positive_controls():
         resolve_json_pointer({"items": [[], []]}, "/items/0\n") == (False, None),
         "pointer_trailing_newline",
     )
-    # Unpaired surrogate or oversized integer in body_raw must abort cleanly with zero pages committed.
+    # Malformed body_raw (NaN, duplicate keys, oversized int, deep nesting, literal/escaped lone surrogates)
+    # must abort cleanly with zero pages committed; valid surrogate pairs must succeed.
     for bad_raw in (
         '{"items":[NaN],"next":null}',
         '{"items":[1],"next":"a","next":null}',
         '{"items":[],"next":null,"big":' + ("9" * 5000) + "}",
+        '{"next":null,"extra":' + ("[" * 10000) + ("]" * 10000) + "}",
         '{"items":["\ud800"],"next":null}',
+        '{"items":["\\ud800"],"next":null}',
+        '{"items":["\\udfff"],"next":null}',
+        '{"\\ud800":1,"items":[],"next":null}',
+        '{"items":[1],"next":"\\ud800"}',
+        '{"items":[1],"next":"\\udfff"}',
     ):
         res_bad = walk_pages(
             {
@@ -1041,6 +1070,29 @@ def positive_controls():
             and res_bad["page_digests"] == [],
             "bad_body_raw_not_aborted",
         )
+    res_pair = walk_pages(
+        {
+            "endpoint_uri": "https://example.invalid/api/v1/series",
+            "paging": {
+                "style": "cursor",
+                "completion_rule": "no_next_cursor",
+                "page_size_max": 10,
+                "cursor_param": "cursor",
+                "cursor_field": "/next",
+                "max_pages": 5,
+                "artifact_mode": "per_page",
+            },
+            "responses": [
+                {"status": 200, "body_raw": '{"items":["\\ud83d\\ude00"],"next":null}'}
+            ],
+        }
+    )
+    require(
+        res_pair["completion_state"] == "complete"
+        and res_pair["pages_fetched"] == 1
+        and len(res_pair["page_digests"]) == 1,
+        "valid_surrogate_pair_rejected",
+    )
     # secret_store credentials must resolve from trusted store, never from available_env.
     ss_policy = copy.deepcopy(policy)
     ss_policy["transport"]["credential_ref"] = {
@@ -1205,7 +1257,7 @@ def walk_pages(inp):
             try:
                 body_bytes = raw_text.encode("utf-8")
                 body = strict_load(body_bytes)
-            except (UnicodeEncodeError, ValueError, Refusal):
+            except (UnicodeEncodeError, ValueError, Refusal, RecursionError):
                 completion_state, stop_reason = evaluate_paging_completion(
                     pages_fetched, max_pages, True, False, True
                 )
