@@ -258,6 +258,53 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 256
+            },
+            "placement": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "in",
+                    "header_name"
+                  ],
+                  "properties": {
+                    "in": {
+                      "const": "header"
+                    },
+                    "header_name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "pattern": "^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$"
+                    },
+                    "scheme": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "in",
+                    "param_name"
+                  ],
+                  "properties": {
+                    "in": {
+                      "const": "query"
+                    },
+                    "param_name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  }
+                }
+              ]
             }
           },
           "allOf": [
@@ -271,8 +318,17 @@
               },
               "then": {
                 "not": {
-                  "required": [
-                    "name"
+                  "anyOf": [
+                    {
+                      "required": [
+                        "name"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "placement"
+                      ]
+                    }
                   ]
                 }
               },
@@ -418,7 +474,8 @@
                     "enum": [
                       "empty_page",
                       "no_next_cursor",
-                      "total_count"
+                      "total_count",
+                      "no_next_link"
                     ]
                   },
                   "page_size_max": {
@@ -435,6 +492,58 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 256
+                  },
+                  "items_pointer": {
+                    "type": "string",
+                    "minLength": 0,
+                    "maxLength": 256,
+                    "pattern": "^(|/.*)$"
+                  },
+                  "style": {
+                    "enum": [
+                      "offset_limit",
+                      "cursor",
+                      "link_next"
+                    ]
+                  },
+                  "max_pages": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000
+                  },
+                  "artifact_mode": {
+                    "enum": [
+                      "per_page"
+                    ]
+                  },
+                  "offset_param": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "limit_param": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "initial_offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "cursor_param": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "link_rel": {
+                    "const": "next"
+                  },
+                  "allowed_path_prefix": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "pattern": "^/"
                   }
                 },
                 "allOf": [
@@ -463,6 +572,122 @@
                     "then": {
                       "required": [
                         "total_field"
+                      ]
+                    }
+                  },
+                  {
+                    "if": {
+                      "required": [
+                        "style"
+                      ]
+                    },
+                    "then": {
+                      "required": [
+                        "max_pages",
+                        "artifact_mode"
+                      ],
+                      "properties": {
+                        "cursor_field": {
+                          "pattern": "^/.*$"
+                        },
+                        "total_field": {
+                          "pattern": "^/.*$"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "required": [
+                        "style"
+                      ],
+                      "properties": {
+                        "style": {
+                          "const": "offset_limit"
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "offset_param",
+                        "limit_param",
+                        "items_pointer"
+                      ],
+                      "properties": {
+                        "completion_rule": {
+                          "enum": [
+                            "empty_page",
+                            "total_count"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "required": [
+                        "style"
+                      ],
+                      "properties": {
+                        "style": {
+                          "const": "cursor"
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "cursor_param",
+                        "cursor_field"
+                      ],
+                      "properties": {
+                        "completion_rule": {
+                          "enum": [
+                            "no_next_cursor",
+                            "empty_page"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "required": [
+                        "style"
+                      ],
+                      "properties": {
+                        "style": {
+                          "const": "link_next"
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "link_rel"
+                      ],
+                      "properties": {
+                        "completion_rule": {
+                          "enum": [
+                            "no_next_link",
+                            "empty_page"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "required": [
+                        "style"
+                      ],
+                      "properties": {
+                        "completion_rule": {
+                          "const": "empty_page"
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "items_pointer"
                       ]
                     }
                   }

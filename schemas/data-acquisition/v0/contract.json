@@ -3,6 +3,7 @@
   "entry_schema": "source-policy.schema.json",
   "object_schemas": {
     "acquisition_plan": "acquisition-plan.schema.json",
+    "parameter_profile": "parameter-profile.schema.json",
     "registration_result": "registration-result.schema.json"
   },
   "status": "proposed"

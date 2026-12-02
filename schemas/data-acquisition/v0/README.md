@@ -8,7 +8,8 @@ define the boundary.
 
 | Artifact | Purpose |
 | --- | --- |
-| `source-policy.schema.json` | Entry: reviewed source policy, parent meters, transport and target vocabulary |
+| `source-policy.schema.json` | Entry: reviewed source policy, parent meters, transport (with optional `credential_ref.placement`), and target vocabulary (with optional `paging.style` execution profile) |
+| `parameter-profile.schema.json` | Digest-pinned ordered query-parameter profile with RFC 3986 canonical serialization |
 | `acquisition-plan.schema.json` | Policy/work pins, original/effective scope, cadence and attributed compromise |
 | `registration-result.schema.json` | Unavailable, rejected, indeterminate or persisted allocation result |
 | `examples/` | Synthetic policy, plans, registration outcomes, an allocation ledger and a planning-scope coverage declaration |

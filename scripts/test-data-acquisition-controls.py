@@ -25,7 +25,8 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
-from urllib.parse import urlsplit
+import posixpath
+from urllib.parse import parse_qsl, quote, urljoin, urlsplit, urlunsplit
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASE = ROOT / "schemas/data-acquisition/v0"
@@ -33,6 +34,27 @@ EXAMPLES = BASE / "examples"
 REJECTS = BASE / "rejects"
 STANDARD = ROOT / "docs/standards/data-acquisition-contract.md"
 KINDS = ("source-policy", "acquisition-plan", "registration-result")
+SCHEMA_KINDS = KINDS + ("parameter-profile",)
+FORBIDDEN_CREDENTIAL_HEADERS = frozenset(
+    {
+        "host",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "upgrade",
+        "proxy-authorization",
+        "te",
+        "trailer",
+        "keep-alive",
+        "range",
+        "if-range",
+        "if-none-match",
+        "accept-encoding",
+        "accept",
+        "user-agent",
+        "cookie",
+    }
+)
 _tspec = importlib.util.spec_from_file_location(
     "rfc3339", ROOT / "scripts/rfc3339-instant.py"
 )
@@ -116,8 +138,311 @@ def ceiling(meter, headroom_bps, interval):
     return usable * windows
 
 
+def rfc3986_encode(text):
+    return quote(text.encode("utf-8"), safe=b"-._~")
+
+
+def unsafe_param_char(c, allow_ascii_space=False):
+    if allow_ascii_space and c == " ":
+        return False
+    return invisible(c)
+
+
+def canonicalize_query(profile):
+    seen = set()
+    parts = []
+    for entry in profile["parameters"]:
+        name = entry["name"]
+        value = entry["value"]
+        require(
+            not any(unsafe_param_char(c, allow_ascii_space=False) for c in name)
+            and not any(unsafe_param_char(c, allow_ascii_space=True) for c in value),
+            "unsafe_parameter_value",
+        )
+        if profile["duplicate_names"] == "forbid":
+            require(name not in seen, "duplicate_parameter_name")
+        seen.add(name)
+        parts.append(rfc3986_encode(name) + "=" + rfc3986_encode(value))
+    return "&".join(parts)
+
+
+def normalized_host_port(u, reason="unsafe_next_page_url"):
+    """Deterministic ASCII-only case-insensitive host profile; refuses raw IDN and trailing dots."""
+    require(bool(u.netloc) and u.netloc.isascii(), reason)
+    host = u.hostname
+    require(bool(host), reason)
+    require(host.isascii() and not host.endswith("."), reason)
+    port = u.port if u.port is not None else 443
+    return host.lower(), port
+
+
+def _check_raw_path_hygiene(raw_path):
+    lowered = raw_path.lower()
+    require(
+        "\\" not in raw_path
+        and "//" not in raw_path
+        and "%2e" not in lowered
+        and "%2f" not in lowered
+        and "%5c" not in lowered,
+        "unsafe_next_page_url",
+    )
+    segments = raw_path.split("/")
+    require("." not in segments and ".." not in segments, "unsafe_next_page_url")
+
+
+def check_next_page_url(endpoint_uri, allowed_path_prefix, next_url, request_url=None):
+    require(
+        "#" not in next_url
+        and "\\" not in next_url
+        and not any(invisible(c) for c in next_url),
+        "unsafe_next_page_url",
+    )
+    try:
+        raw_next = urlsplit(next_url)
+    except ValueError:
+        raise Refusal("unsafe_next_page_url")
+    if raw_next.path:
+        _check_raw_path_hygiene(raw_next.path)
+    resolved = urljoin(request_url or endpoint_uri, next_url)
+    require(
+        "#" not in resolved
+        and "\\" not in resolved
+        and not any(invisible(c) for c in resolved),
+        "unsafe_next_page_url",
+    )
+    try:
+        base_u = urlsplit(endpoint_uri)
+        next_u = urlsplit(resolved)
+        base_origin = normalized_host_port(base_u)
+        next_origin = normalized_host_port(next_u)
+    except ValueError:
+        raise Refusal("unsafe_next_page_url")
+    require(
+        next_u.scheme == "https"
+        and not next_u.username
+        and not next_u.password
+        and "@" not in next_u.netloc
+        and not next_u.fragment
+        and next_origin == base_origin,
+        "unsafe_next_page_url",
+    )
+    raw_path = next_u.path or "/"
+    _check_raw_path_hygiene(raw_path)
+    norm_path = posixpath.normpath(raw_path)
+    prefix = allowed_path_prefix or (base_u.path or "/")
+    norm_prefix = posixpath.normpath(prefix)
+    require(
+        norm_path == norm_prefix or norm_path.startswith(norm_prefix.rstrip("/") + "/"),
+        "unsafe_next_page_url",
+    )
+    return resolved
+
+
+def _split_link_params(rest):
+    """Split RFC 8288 link parameters on ';' outside quoted strings (respecting backslash escapes)."""
+    params = []
+    buf = []
+    in_quotes = False
+    escaped = False
+    for ch in rest:
+        if escaped:
+            buf.append(ch)
+            escaped = False
+        elif ch == "\\" and in_quotes:
+            buf.append(ch)
+            escaped = True
+        elif ch == '"':
+            in_quotes = not in_quotes
+            buf.append(ch)
+        elif ch == ";" and not in_quotes:
+            params.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+    if buf:
+        params.append("".join(buf).strip())
+    return params
+
+
+def parse_rfc8288_link_next(link_headers):
+    """Extract RFC 8288 Link URI with rel token 'next'; refuse conflicting targets."""
+    found = []
+    for header in link_headers:
+        items = []
+        buf = []
+        in_quotes = False
+        in_angle = False
+        escaped = False
+        for ch in header:
+            if escaped:
+                buf.append(ch)
+                escaped = False
+            elif ch == "\\" and in_quotes:
+                buf.append(ch)
+                escaped = True
+            elif ch == "<" and not in_quotes:
+                in_angle = True
+                buf.append(ch)
+            elif ch == ">" and not in_quotes:
+                in_angle = False
+                buf.append(ch)
+            elif ch == '"' and not in_angle:
+                in_quotes = not in_quotes
+                buf.append(ch)
+            elif ch == "," and not in_quotes and not in_angle:
+                items.append("".join(buf).strip())
+                buf = []
+            else:
+                buf.append(ch)
+        if buf:
+            items.append("".join(buf).strip())
+        for item in items:
+            if not item.startswith("<") or ">" not in item:
+                continue
+            uri, _, rest = item[1:].partition(">")
+            for param in _split_link_params(rest):
+                k, sep, v = param.partition("=")
+                if not sep or k.strip().lower() != "rel":
+                    continue
+                val = v.strip()
+                if len(val) >= 2 and val[0] == '"' and val[-1] == '"':
+                    val = val[1:-1]
+                tokens = [t.lower() for t in val.split()]
+                if "next" in tokens:
+                    found.append(uri)
+    if not found:
+        return None
+    unique = list(dict.fromkeys(found))
+    require(len(unique) == 1, "unsafe_next_page_url")
+    return unique[0]
+
+
+def resolve_json_pointer(doc, pointer):
+    if pointer == "":
+        return True, doc
+    if not pointer.startswith("/"):
+        return False, None
+    cur = doc
+    for raw_tok in pointer[1:].split("/"):
+        tok = raw_tok.replace("~1", "/").replace("~0", "~")
+        if isinstance(cur, dict) and tok in cur:
+            cur = cur[tok]
+        elif isinstance(cur, list) and tok.isdigit() and int(tok) < len(cur):
+            cur = cur[int(tok)]
+        else:
+            return False, None
+    return True, cur
+
+
+def strip_query_param(url, param_name):
+    u = urlsplit(url)
+    if not u.query:
+        return url
+    kept = []
+    for part in u.query.split("&"):
+        if not part:
+            continue
+        k, _, _ = part.partition("=")
+        decoded_k = parse_qsl(k + "=", keep_blank_values=True)[0][0]
+        if decoded_k == param_name or k == rfc3986_encode(param_name):
+            continue
+        kept.append(part)
+    return urlunsplit((u.scheme, u.netloc, u.path, "&".join(kept), u.fragment))
+
+
+def check_resolved_secret(secret):
+    require(
+        isinstance(secret, str)
+        and "\r" not in secret
+        and "\n" not in secret
+        and "\x00" not in secret,
+        "credential_resolution_failed",
+    )
+
+
+def prepare_request(endpoint_uri, canonical_query, placement, resolved_secret):
+    """Build dispatch URL/headers, redacted URL, and credential-independent target identity."""
+    base_url = endpoint_uri + ("?" + canonical_query if canonical_query else "")
+    headers = {}
+    redacted_headers = {}
+    dispatch_url = base_url
+    redacted_url = base_url
+    if placement is not None:
+        check_resolved_secret(resolved_secret)
+        if placement["in"] == "header":
+            hname = placement["header_name"]
+            require(
+                hname.lower() not in FORBIDDEN_CREDENTIAL_HEADERS,
+                "unsafe_credential_placement",
+            )
+            scheme = placement.get("scheme")
+            headers[hname] = (
+                f"{scheme} {resolved_secret}" if scheme else resolved_secret
+            )
+            redacted_headers[hname] = f"{scheme} [REDACTED]" if scheme else "[REDACTED]"
+        elif placement["in"] == "query":
+            pname = placement["param_name"]
+            require(not any(invisible(c) for c in pname), "unsafe_credential_placement")
+            enc_name = rfc3986_encode(pname)
+            enc_secret = rfc3986_encode(resolved_secret)
+            sep = "&" if canonical_query else "?"
+            dispatch_url = f"{base_url}{sep}{enc_name}={enc_secret}"
+            redacted_url = f"{base_url}{sep}{enc_name}={rfc3986_encode('[REDACTED]')}"
+    identity_source = (
+        strip_query_param(dispatch_url, placement["param_name"])
+        if placement is not None and placement["in"] == "query"
+        else dispatch_url
+    )
+    return {
+        "dispatch_url": dispatch_url,
+        "dispatch_headers": headers,
+        "redacted_url": redacted_url,
+        "redacted_headers": redacted_headers,
+        "target_request_identity": digest(identity_source.encode("utf-8")),
+    }
+
+
+def redact_public_evidence(raw_cursor=None, next_url=None, cred_query_param=None):
+    public = {}
+    private = {}
+    if raw_cursor is not None:
+        public["cursor_digest"] = digest(raw_cursor.encode("utf-8"))
+        private["raw_cursor"] = raw_cursor
+    if next_url is not None:
+        stripped = (
+            strip_query_param(next_url, cred_query_param)
+            if cred_query_param
+            else next_url
+        )
+        public["next_url_digest"] = digest(stripped.encode("utf-8"))
+        private["next_url"] = stripped
+    return public, private
+
+
+def evaluate_paging_completion(
+    pages_fetched, max_pages, has_more, budget_exhausted, aborted
+):
+    if aborted:
+        return "aborted", None
+    if not has_more:
+        return "complete", None
+    if budget_exhausted:
+        return "truncated_budget", None
+    if max_pages is not None and pages_fetched >= max_pages:
+        return "truncated_max_pages", "paging_limit_exceeded"
+    return "in_progress", None
+
+
 def semantic(
-    policy, plan, result, policy_bytes, plan_bytes, byte_basis=PROFILE["byte_basis"]
+    policy,
+    plan,
+    result,
+    policy_bytes,
+    plan_bytes,
+    byte_basis=PROFILE["byte_basis"],
+    parameter_profile=None,
+    parameter_profile_bytes=None,
+    runtime_probe=None,
 ):
     start = instant(plan["start_at"])
     created = instant(plan["created_at"])
@@ -146,6 +471,22 @@ def semantic(
         "unsupported_meter_basis",
     )
     require(policy["transport"]["concurrency_limit"] > 0, "zero_concurrency")
+    cred_ref = policy["transport"]["credential_ref"]
+    cred_placement = cred_ref.get("placement")
+    cred_query_param = None
+    if cred_placement is not None:
+        if cred_placement["in"] == "header":
+            require(
+                cred_placement["header_name"].lower()
+                not in FORBIDDEN_CREDENTIAL_HEADERS,
+                "unsafe_credential_placement",
+            )
+        elif cred_placement["in"] == "query":
+            cred_query_param = cred_placement["param_name"]
+            require(
+                not any(invisible(c) for c in cred_query_param),
+                "unsafe_credential_placement",
+            )
     dimensions = policy["target_set"]["dimensions"]
     require(
         len({d["name"] for d in dimensions}) == len(dimensions), "duplicate_dimension"
@@ -166,6 +507,7 @@ def semantic(
         try:
             u = urlsplit(raw_url)
             _ = u.port
+            normalized_host_port(u, reason="unsafe_target_url")
             require(
                 u.scheme == "https"
                 and u.hostname
@@ -186,6 +528,68 @@ def semantic(
             if dimension["kind"] == "timestamp":
                 instant(value)
         require(set(target["variants"]) == set(dimensions), "missing_variant")
+        paging = target.get("paging") or {}
+        reserved_list = []
+        if cred_query_param is not None:
+            reserved_list.append(cred_query_param)
+        for key in ("offset_param", "limit_param", "cursor_param"):
+            if key in paging:
+                pname = paging[key]
+                require(
+                    not any(
+                        unsafe_param_char(c, allow_ascii_space=False) for c in pname
+                    ),
+                    "unsafe_parameter_value",
+                )
+                reserved_list.append(pname)
+        require(
+            len(reserved_list) == len(set(reserved_list)),
+            "parameter_name_collision",
+        )
+        pp_pin = target.get("parameter_profile")
+        if pp_pin is not None:
+            require(
+                parameter_profile is not None and parameter_profile_bytes is not None,
+                "parameter_profile_pin_mismatch",
+            )
+            expected_pp = {
+                "id": parameter_profile["profile_id"],
+                "digest": digest(parameter_profile_bytes),
+            }
+            require(pp_pin == expected_pp, "parameter_profile_pin_mismatch")
+            canonicalize_query(parameter_profile)
+            pp_names = {entry["name"] for entry in parameter_profile["parameters"]}
+            require(not (pp_names & set(reserved_list)), "parameter_name_collision")
+    if runtime_probe is not None:
+        pkind = runtime_probe["kind"]
+        if pkind == "credential_resolution":
+            if cred_ref["kind"] != "none":
+                require(
+                    cred_ref["name"] in runtime_probe.get("available_env", []),
+                    "credential_resolution_failed",
+                )
+                if "resolved_secret" in runtime_probe:
+                    check_resolved_secret(runtime_probe["resolved_secret"])
+        elif pkind == "next_page_url":
+            t0 = targets[0]
+            paging = t0.get("paging") or {}
+            check_next_page_url(
+                t0["endpoint_uri"],
+                paging.get("allowed_path_prefix"),
+                runtime_probe["next_url"],
+                request_url=runtime_probe.get("request_url"),
+            )
+        elif pkind == "paging_completion":
+            paging = targets[0].get("paging") or {}
+            _, stop_reason = evaluate_paging_completion(
+                runtime_probe["pages_fetched"],
+                paging.get("max_pages"),
+                runtime_probe["has_more"],
+                runtime_probe["budget_exhausted"],
+                runtime_probe["aborted"],
+            )
+            if stop_reason is not None:
+                raise Refusal(stop_reason)
     expected_policy = {"id": policy["policy_id"], "digest": digest(policy_bytes)}
     require(plan["policy"] == expected_policy, "policy_pin_mismatch")
     require(
@@ -378,6 +782,8 @@ def check_case(paths):
     except Refusal as error:
         return str(error)
     for kind, path in paths.items():
+        if kind == "runtime-probe":
+            continue
         if not shape_file(kind, path):
             return "shape:" + kind
     try:
@@ -387,6 +793,9 @@ def check_case(paths):
             objects.get("registration-result"),
             raw["source-policy"],
             raw["acquisition-plan"],
+            parameter_profile=objects.get("parameter-profile"),
+            parameter_profile_bytes=raw.get("parameter-profile"),
+            runtime_probe=objects.get("runtime-probe"),
         )
     except Refusal as error:
         return str(error)
@@ -395,7 +804,7 @@ def check_case(paths):
 
 def case_paths(directory):
     paths = dict(BASELINE)
-    for kind in KINDS:
+    for kind in SCHEMA_KINDS + ("runtime-probe",):
         candidate = directory / (kind + ".json")
         if candidate.exists():
             paths[kind] = candidate
@@ -576,16 +985,392 @@ def positive_controls():
     return result
 
 
+def _contains_sensitive_token(obj, tokens):
+    if isinstance(obj, str):
+        return any(tok in obj for tok in tokens)
+    if isinstance(obj, dict):
+        return any(
+            _contains_sensitive_token(k, tokens) or _contains_sensitive_token(v, tokens)
+            for k, v in obj.items()
+        )
+    if isinstance(obj, list):
+        return any(_contains_sensitive_token(item, tokens) for item in obj)
+    return False
+
+
+def walk_pages(inp):
+    """Scripted multi-page walk simulating request rendering, confinement, and completion."""
+    endpoint_uri = inp["endpoint_uri"]
+    profile = inp.get("parameter_profile")
+    base_query = canonicalize_query(profile) if profile is not None else ""
+    placement = inp.get("placement")
+    secret = inp.get("resolved_secret")
+    paging = inp["paging"]
+    style = paging["style"]
+    rule = paging["completion_rule"]
+    max_pages = paging["max_pages"]
+    page_size_max = paging["page_size_max"]
+    budget_requests = inp.get("budget_requests")
+    resume = inp.get("resume_from") or {}
+    cred_qparam = (
+        placement["param_name"]
+        if placement is not None and placement["in"] == "query"
+        else None
+    )
+
+    pages_fetched = resume.get("pages_fetched", 0)
+    offset = resume.get("offset", paging.get("initial_offset", 0))
+    cursor = resume.get("raw_cursor")
+    next_link_url = resume.get("next_url")
+    seen_cursors = {cursor} if cursor is not None else set()
+    seen_urls = {next_link_url} if next_link_url is not None else set()
+    expected_total = None
+    requests_sent = 0
+    redacted_requests = []
+    redacted_headers_seq = []
+    page_digests = []
+    private_journal = []
+    public_positions = []
+    completion_state = "in_progress"
+    stop_reason = None
+
+    for resp in inp["responses"]:
+        if budget_requests is not None and requests_sent >= budget_requests:
+            completion_state, stop_reason = evaluate_paging_completion(
+                pages_fetched, max_pages, True, True, False
+            )
+            break
+        if style == "link_next" and next_link_url is not None:
+            # Followed Link URLs are used as given (parameter_profile NOT re-applied)
+            u = urlsplit(next_link_url)
+            req = prepare_request(
+                urlunsplit((u.scheme, u.netloc, u.path, "", "")),
+                u.query,
+                placement,
+                secret,
+            )
+        else:
+            extra = []
+            if style == "offset_limit":
+                extra.append(f"{rfc3986_encode(paging['offset_param'])}={offset}")
+                extra.append(f"{rfc3986_encode(paging['limit_param'])}={page_size_max}")
+            elif style == "cursor" and cursor is not None:
+                extra.append(
+                    f"{rfc3986_encode(paging['cursor_param'])}={rfc3986_encode(cursor)}"
+                )
+            q = "&".join(p for p in ([base_query] + extra) if p)
+            req = prepare_request(endpoint_uri, q, placement, secret)
+
+        current_req_uncred = (
+            strip_query_param(req["dispatch_url"], cred_qparam)
+            if cred_qparam
+            else req["dispatch_url"]
+        )
+        seen_urls.add(current_req_uncred)
+
+        requests_sent += 1
+        redacted_url = req["redacted_url"]
+        if style == "cursor" and cursor is not None:
+            enc_cp = rfc3986_encode(paging["cursor_param"])
+            enc_cv = rfc3986_encode(cursor)
+            redacted_url = redacted_url.replace(
+                f"{enc_cp}={enc_cv}",
+                f"{enc_cp}={rfc3986_encode('[REDACTED]')}",
+            )
+        elif style == "link_next" and next_link_url is not None:
+            ru = urlsplit(redacted_url)
+            if ru.query:
+                redacted_url = urlunsplit(
+                    (ru.scheme, ru.netloc, ru.path, rfc3986_encode("[REDACTED]"), "")
+                )
+        redacted_requests.append(redacted_url)
+        redacted_headers_seq.append(req["redacted_headers"])
+        status = resp.get("status", 200)
+        if 300 <= status < 400:
+            completion_state, stop_reason = evaluate_paging_completion(
+                pages_fetched, max_pages, True, False, True
+            )
+            break
+        if status >= 500:
+            # Transient server error: retry same page index; request remains charged
+            continue
+
+        body = resp.get("body", {})
+        if not isinstance(body, (dict, list)):
+            completion_state, stop_reason = evaluate_paging_completion(
+                pages_fetched, max_pages, True, False, True
+            )
+            break
+        body_bytes = json.dumps(body, sort_keys=True, separators=(",", ":")).encode(
+            "utf-8"
+        )
+
+        items = None
+        if "items_pointer" in paging:
+            found, items = resolve_json_pointer(body, paging["items_pointer"])
+            if not found or not isinstance(items, list) or len(items) > page_size_max:
+                completion_state, stop_reason = evaluate_paging_completion(
+                    pages_fetched, max_pages, True, False, True
+                )
+                break
+
+        has_more = False
+        if style == "offset_limit":
+            next_offset = offset + len(items)
+            if rule == "empty_page":
+                has_more = len(items) > 0
+            elif rule == "total_count":
+                found_t, total = resolve_json_pointer(body, paging["total_field"])
+                if (
+                    not found_t
+                    or not isinstance(total, int)
+                    or isinstance(total, bool)
+                    or total < 0
+                    or (expected_total is not None and total != expected_total)
+                ):
+                    completion_state, stop_reason = evaluate_paging_completion(
+                        pages_fetched, max_pages, True, False, True
+                    )
+                    break
+                expected_total = total
+                if len(items) == 0 and next_offset < total:
+                    completion_state, stop_reason = evaluate_paging_completion(
+                        pages_fetched, max_pages, True, False, True
+                    )
+                    break
+                has_more = next_offset < total
+            offset = next_offset
+            pages_fetched += 1
+            page_digests.append(digest(body_bytes))
+            private_journal.append({"pages_fetched": pages_fetched, "offset": offset})
+            public_positions.append({"pages_fetched": pages_fetched, "offset": offset})
+        elif style == "cursor":
+            found_c, next_cur = resolve_json_pointer(body, paging["cursor_field"])
+            if found_c and next_cur is not None and not isinstance(next_cur, str):
+                completion_state, stop_reason = evaluate_paging_completion(
+                    pages_fetched, max_pages, True, False, True
+                )
+                break
+            cursor = (
+                next_cur
+                if (found_c and isinstance(next_cur, str) and next_cur != "")
+                else None
+            )
+            if cursor is not None and cursor in seen_cursors:
+                completion_state, stop_reason = evaluate_paging_completion(
+                    pages_fetched, max_pages, True, False, True
+                )
+                break
+            if rule == "empty_page" and len(items) > 0 and cursor is None:
+                completion_state, stop_reason = evaluate_paging_completion(
+                    pages_fetched, max_pages, True, False, True
+                )
+                break
+            if cursor is not None:
+                seen_cursors.add(cursor)
+            if rule == "no_next_cursor":
+                has_more = cursor is not None
+            elif rule == "empty_page":
+                has_more = len(items) > 0
+            pages_fetched += 1
+            page_digests.append(digest(body_bytes))
+            pub, priv = redact_public_evidence(raw_cursor=cursor)
+            private_journal.append({"pages_fetched": pages_fetched, **priv})
+            public_positions.append({"pages_fetched": pages_fetched, **pub})
+        elif style == "link_next":
+            link_headers = resp.get("headers", {}).get("Link", [])
+            if isinstance(link_headers, str):
+                link_headers = [link_headers]
+            raw_next = parse_rfc8288_link_next(link_headers)
+            if raw_next is not None:
+                resolved_next = check_next_page_url(
+                    endpoint_uri,
+                    paging.get("allowed_path_prefix"),
+                    raw_next,
+                    request_url=current_req_uncred,
+                )
+                # Strip echoed query credential before journaling and before next dispatch
+                next_link_url = (
+                    strip_query_param(resolved_next, cred_qparam)
+                    if cred_qparam
+                    else resolved_next
+                )
+                if next_link_url in seen_urls:
+                    completion_state, stop_reason = evaluate_paging_completion(
+                        pages_fetched, max_pages, True, False, True
+                    )
+                    break
+            else:
+                next_link_url = None
+            if rule == "empty_page" and len(items) > 0 and next_link_url is None:
+                completion_state, stop_reason = evaluate_paging_completion(
+                    pages_fetched, max_pages, True, False, True
+                )
+                break
+            if rule == "no_next_link":
+                has_more = next_link_url is not None
+            elif rule == "empty_page":
+                has_more = len(items) > 0
+            pages_fetched += 1
+            page_digests.append(digest(body_bytes))
+            pub, priv = redact_public_evidence(
+                next_url=next_link_url, cred_query_param=cred_qparam
+            )
+            private_journal.append({"pages_fetched": pages_fetched, **priv})
+            public_positions.append({"pages_fetched": pages_fetched, **pub})
+
+        budget_out = budget_requests is not None and requests_sent >= budget_requests
+        completion_state, stop_reason = evaluate_paging_completion(
+            pages_fetched, max_pages, has_more, budget_out, False
+        )
+        if completion_state != "in_progress":
+            break
+
+    public_surfaces = {
+        "redacted_requests": redacted_requests,
+        "redacted_headers": redacted_headers_seq,
+        "public_positions": public_positions,
+    }
+    sensitive_tokens = []
+    if secret is not None:
+        sensitive_tokens.extend([secret, rfc3986_encode(secret)])
+    for cval in seen_cursors:
+        if cval:
+            sensitive_tokens.extend([cval, rfc3986_encode(cval)])
+    cred_tokens = [secret, rfc3986_encode(secret)] if secret is not None else []
+    secret_leaked = _contains_sensitive_token(public_surfaces, sensitive_tokens) or (
+        bool(cred_tokens) and _contains_sensitive_token(private_journal, cred_tokens)
+    )
+
+    return {
+        "completion_state": completion_state,
+        "stop_reason": stop_reason,
+        "pages_fetched": pages_fetched,
+        "requests_sent": requests_sent,
+        "redacted_requests": redacted_requests,
+        "redacted_headers": redacted_headers_seq,
+        "private_journal_last": private_journal[-1] if private_journal else None,
+        "public_positions_count": len(public_positions),
+        "secret_leaked": secret_leaked,
+    }
+
+
+def run_query_auth_paging_vectors():
+    suite = strict_load((EXAMPLES / "query-auth-paging-vectors.json").read_bytes())
+    count = 0
+    for vec in suite["vectors"]:
+        count += 1
+        op = vec["operation"]
+        inp = vec["input"]
+        exp = vec["expected"]
+        if op == "canonicalize_query":
+            try:
+                got = {"ok": True, "canonical_query": canonicalize_query(inp)}
+            except Refusal as err:
+                got = {"ok": False, "reason": str(err)}
+        elif op == "target_request_identity":
+            req_a = prepare_request(
+                inp["endpoint_uri"],
+                inp["canonical_query"],
+                inp["placement"],
+                inp["credential_a"],
+            )
+            req_b = prepare_request(
+                inp["endpoint_uri"],
+                inp["canonical_query"],
+                inp["placement"],
+                inp["credential_b"],
+            )
+            req_diff = prepare_request(
+                inp["endpoint_uri"],
+                inp["different_canonical_query"],
+                inp["placement"],
+                inp["credential_a"],
+            )
+            got = {
+                "same_identity_across_credentials": (
+                    req_a["target_request_identity"] == req_b["target_request_identity"]
+                ),
+                "different_identity_across_query": (
+                    req_a["target_request_identity"]
+                    != req_diff["target_request_identity"]
+                ),
+                "target_request_identity": req_a["target_request_identity"],
+                "secret_leaked_in_redacted_url": (
+                    inp["credential_a"] in req_a["redacted_url"]
+                    or inp["credential_b"] in req_b["redacted_url"]
+                ),
+                "redacted_url": req_a["redacted_url"],
+            }
+        elif op == "redact_cursor":
+            pub, priv = redact_public_evidence(
+                raw_cursor=inp.get("raw_cursor"),
+                next_url=inp.get("next_url"),
+                cred_query_param=inp.get("cred_query_param"),
+            )
+            rendered_pub = json.dumps(pub)
+            got = {
+                "raw_cursor_present_in_public": (
+                    inp["raw_cursor"] in rendered_pub if "raw_cursor" in inp else False
+                ),
+                "public_keys": sorted(pub.keys()),
+                "private_journal_has_resume_token": bool(priv),
+                "cred_stripped_from_private_next_url": (
+                    inp["cred_query_param"] not in priv.get("next_url", "")
+                    if "cred_query_param" in inp
+                    else True
+                ),
+            }
+        elif op == "check_next_page_url":
+            try:
+                resolved = check_next_page_url(
+                    inp["endpoint_uri"],
+                    inp.get("allowed_path_prefix"),
+                    inp["next_url"],
+                    request_url=inp.get("request_url"),
+                )
+                got = {"ok": True, "resolved_url": resolved}
+            except Refusal as err:
+                got = {"ok": False, "reason": str(err)}
+        elif op == "parse_link_next":
+            try:
+                got = {
+                    "ok": True,
+                    "next_url": parse_rfc8288_link_next(inp["link_headers"]),
+                }
+            except Refusal as err:
+                got = {"ok": False, "reason": str(err)}
+        elif op == "evaluate_paging_completion":
+            state, reason = evaluate_paging_completion(
+                inp["pages_fetched"],
+                inp.get("max_pages"),
+                inp["has_more"],
+                inp["budget_exhausted"],
+                inp["aborted"],
+            )
+            got = {"completion_state": state, "reason": reason}
+        elif op == "walk_pages":
+            try:
+                got = walk_pages(inp)
+            except Refusal as err:
+                got = {"ok": False, "reason": str(err)}
+        else:
+            raise Refusal("unknown_vector_op:" + op)
+        require(got == exp, "vector_mismatch:" + vec["id"])
+    return count
+
+
 def schema_rejects():
     examples = {
-        "source-policy": [EXAMPLES / "source-policy.json"],
+        "source-policy": sorted(EXAMPLES.glob("source-policy*.json")),
         "acquisition-plan": sorted(EXAMPLES.glob("acquisition-plan*.json")),
         "registration-result": sorted(EXAMPLES.glob("registration-*.json")),
+        "parameter-profile": [EXAMPLES / "parameter-profile.json"],
     }
     names = []
     for path in sorted((REJECTS / "schema").glob("reject-*.json")):
         kind, _, name = path.stem[len("reject-") :].partition("--")
-        require(kind in KINDS and name, "schema_reject_name:" + path.name)
+        require(kind in SCHEMA_KINDS and name, "schema_reject_name:" + path.name)
         value = strict_load(path.read_bytes())
         require(not shape_file(kind, path), "schema_reject_accepted:" + path.name)
         require(
@@ -647,7 +1432,11 @@ def semantic_rejects(documented):
     for directory in sorted((REJECTS / "semantic").glob("reject-*")):
         reason, _, name = directory.name[len("reject-") :].partition("--")
         require(reason and name, "semantic_reject_name:" + directory.name)
-        present = [k for k in KINDS if (directory / (k + ".json")).exists()]
+        present = [
+            k
+            for k in SCHEMA_KINDS + ("runtime-probe",)
+            if (directory / (k + ".json")).exists()
+        ]
         extra = ["checker-profile.json"] if reason in PROFILE_REASONS else []
         require(
             present
@@ -727,6 +1516,32 @@ def multiple_fault_rejects(documented):
 def main():
     defaults = positive_controls()
     require(
+        shape_file("parameter-profile", EXAMPLES / "parameter-profile.json"),
+        "baseline:parameter-profile",
+    )
+    require(
+        shape_file("source-policy", EXAMPLES / "source-policy-keyed-paged.json"),
+        "baseline:source-policy-keyed-paged",
+    )
+    kp_policy_bytes = (EXAMPLES / "source-policy-keyed-paged.json").read_bytes()
+    kp_policy = strict_load(kp_policy_bytes)
+    kp_plan = copy.deepcopy(strict_load(BASELINE["acquisition-plan"].read_bytes()))
+    kp_plan["policy"] = {
+        "id": kp_policy["policy_id"],
+        "digest": digest(kp_policy_bytes),
+    }
+    pp_bytes = (EXAMPLES / "parameter-profile.json").read_bytes()
+    semantic(
+        kp_policy,
+        kp_plan,
+        None,
+        kp_policy_bytes,
+        encoded(kp_plan),
+        parameter_profile=strict_load(pp_bytes),
+        parameter_profile_bytes=pp_bytes,
+    )
+    qap_vectors = run_query_auth_paging_vectors()
+    require(
         check_ledger(EXAMPLES / "allocation-ledger.json") is None, "baseline:ledger"
     )
     schema = schema_rejects()
@@ -751,7 +1566,8 @@ def main():
     print(
         json.dumps(
             {
-                "positive_objects": 9,
+                "positive_objects": 11,
+                "query_auth_paging_vectors": qap_vectors,
                 "schema_rejects": len(schema),
                 "semantic_rejects": len(semantic_names),
                 "multiple_fault_rejects": len(multiple),

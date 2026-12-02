@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:data-acquisition/v0/parameter-profile.schema.json",
+  "title": "Data Acquisition Query Parameter Profile",
+  "description": "Proposed portable shape for digest-pinned structured query parameters bound by target.parameter_profile. Serializes canonically with RFC 3986 percent-encoding, preserving parameter order. Secret-bearing values are forbidden; use transport.credential_ref with placement instead.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "capabilities",
+    "v",
+    "profile_id",
+    "duplicate_names",
+    "parameters"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "contains": {
+        "const": "contract: data-acquisition/v0"
+      },
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    },
+    "v": {
+      "const": 0
+    },
+    "profile_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "duplicate_names": {
+      "enum": [
+        "forbid",
+        "preserve_order"
+      ]
+    },
+    "parameters": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "value"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "value": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        }
+      }
+    }
+  }
+}

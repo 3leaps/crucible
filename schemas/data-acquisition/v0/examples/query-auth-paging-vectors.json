@@ -1,0 +1,1217 @@
+{
+  "contract": "contract: data-acquisition/v0",
+  "profile": "query-auth-paging/v0",
+  "vectors": [
+    {
+      "id": "query.canonical-rfc3986-order-preserved",
+      "operation": "canonicalize_query",
+      "input": {
+        "duplicate_names": "forbid",
+        "parameters": [
+          {
+            "name": "series",
+            "value": "monthly-output"
+          },
+          {
+            "name": "region",
+            "value": "north/east"
+          },
+          {
+            "name": "unit",
+            "value": "metric tonnes"
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "canonical_query": "series=monthly-output&region=north%2Feast&unit=metric%20tonnes"
+      }
+    },
+    {
+      "id": "query.preserve-order-duplicates",
+      "operation": "canonicalize_query",
+      "input": {
+        "duplicate_names": "preserve_order",
+        "parameters": [
+          {
+            "name": "tag",
+            "value": "b~2"
+          },
+          {
+            "name": "tag",
+            "value": "a+1"
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "canonical_query": "tag=b~2&tag=a%2B1"
+      }
+    },
+    {
+      "id": "query.forbid-duplicates-refused",
+      "operation": "canonicalize_query",
+      "input": {
+        "duplicate_names": "forbid",
+        "parameters": [
+          {
+            "name": "tag",
+            "value": "a"
+          },
+          {
+            "name": "tag",
+            "value": "b"
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "duplicate_parameter_name"
+      }
+    },
+    {
+      "id": "query.ascii-space-in-name-refused",
+      "operation": "canonicalize_query",
+      "input": {
+        "duplicate_names": "forbid",
+        "parameters": [
+          {
+            "name": "bad name",
+            "value": "ok"
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_parameter_value"
+      }
+    },
+    {
+      "id": "query.unicode-whitespace-in-value-refused",
+      "operation": "canonicalize_query",
+      "input": {
+        "duplicate_names": "forbid",
+        "parameters": [
+          {
+            "name": "unit",
+            "value": "metric\u00a0tonnes"
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_parameter_value"
+      }
+    },
+    {
+      "id": "identity.excludes-credential-and-varies-with-query",
+      "operation": "target_request_identity",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "canonical_query": "series=monthly-output&region=north%2Feast",
+        "different_canonical_query": "series=quarterly-output&region=north%2Feast",
+        "credential_a": "example-secret-alpha",
+        "credential_b": "example-secret-beta",
+        "placement": {
+          "in": "query",
+          "param_name": "api_key"
+        }
+      },
+      "expected": {
+        "same_identity_across_credentials": true,
+        "different_identity_across_query": true,
+        "target_request_identity": "sha256:575d6b9567fa88cfa14a3f338b4ba45f7b84bc32360d903475c87279d16044a7",
+        "secret_leaked_in_redacted_url": false,
+        "redacted_url": "https://example.invalid/api/v1/series?series=monthly-output&region=north%2Feast&api_key=%5BREDACTED%5D"
+      }
+    },
+    {
+      "id": "cursor.public-redacted-private-resumable-cred-stripped",
+      "operation": "redact_cursor",
+      "input": {
+        "raw_cursor": "signed.opaque.cursor.token.9999",
+        "next_url": "https://example.invalid/api/v1/series?page=2&api_key=example-secret-alpha",
+        "cred_query_param": "api_key"
+      },
+      "expected": {
+        "raw_cursor_present_in_public": false,
+        "public_keys": [
+          "cursor_digest",
+          "next_url_digest"
+        ],
+        "private_journal_has_resume_token": true,
+        "cred_stripped_from_private_next_url": true
+      }
+    },
+    {
+      "id": "link.parse-multiple-headers-and-multitoken-rel",
+      "operation": "parse_link_next",
+      "input": {
+        "link_headers": [
+          "</api/v1/series?page=1>; rel=\"prev\"",
+          "</api/v1/series?page=3>; rel=\"first\", </api/v1/series?page=2>; rel=\"next last\""
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "next_url": "/api/v1/series?page=2"
+      }
+    },
+    {
+      "id": "link.same-origin-subpath-accepted",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://Example.INVALID/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://example.invalid:443/api/v1/series/page2?cursor=abc"
+      },
+      "expected": {
+        "ok": true,
+        "resolved_url": "https://example.invalid:443/api/v1/series/page2?cursor=abc"
+      }
+    },
+    {
+      "id": "link.relative-path-resolved-and-accepted",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "/api/v1/series?page=2"
+      },
+      "expected": {
+        "ok": true,
+        "resolved_url": "https://example.invalid/api/v1/series?page=2"
+      }
+    },
+    {
+      "id": "link.relative-query-resolved-against-request",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "request_url": "https://example.invalid/api/v1/series?page=1",
+        "next_url": "?page=2"
+      },
+      "expected": {
+        "ok": true,
+        "resolved_url": "https://example.invalid/api/v1/series?page=2"
+      }
+    },
+    {
+      "id": "link.punycode-same-origin-accepted",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://xn--fa-hia.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://XN--FA-HIA.INVALID/api/v1/series?page=2"
+      },
+      "expected": {
+        "ok": true,
+        "resolved_url": "https://XN--FA-HIA.INVALID/api/v1/series?page=2"
+      }
+    },
+    {
+      "id": "link.punycode-mismatch-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://fass.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://xn--fa-hia.invalid/api/v1/series?page=2"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.raw-idn-host-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://fass.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://fa\u00df.invalid/api/v1/series?page=2"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.trailing-dot-host-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://example.invalid./api/v1/series?page=2"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.scheme-downgrade-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "http://example.invalid/api/v1/series?page=2"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.cross-origin-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://other.invalid/api/v1/series?page=2"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.userinfo-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://user@example.invalid/api/v1/series?page=2"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.path-escape-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://example.invalid/api/v1/admin?page=2"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.prefix-segment-boundary-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "next_url": "https://example.invalid/api/v1/series-private?page=2"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.dotdot-traversal-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://example.invalid/api/v1/series/../secret?page=2"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.percent-encoded-dotdot-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://example.invalid/api/v1/series/%2e%2e/admin"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.mixed-encoded-dotdot-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://example.invalid/api/v1/series/.%2E/admin"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.encoded-slash-traversal-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://example.invalid/api/v1/series/..%2fsecret"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.backslash-traversal-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://example.invalid/api/v1/series/..\\secret"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "paging.in-progress-not-complete",
+      "operation": "evaluate_paging_completion",
+      "input": {
+        "pages_fetched": 1,
+        "max_pages": 50,
+        "has_more": true,
+        "budget_exhausted": false,
+        "aborted": false
+      },
+      "expected": {
+        "completion_state": "in_progress",
+        "reason": null
+      }
+    },
+    {
+      "id": "paging.complete-state",
+      "operation": "evaluate_paging_completion",
+      "input": {
+        "pages_fetched": 3,
+        "max_pages": 5,
+        "has_more": false,
+        "budget_exhausted": false,
+        "aborted": false
+      },
+      "expected": {
+        "completion_state": "complete",
+        "reason": null
+      }
+    },
+    {
+      "id": "paging.max-pages-truncation",
+      "operation": "evaluate_paging_completion",
+      "input": {
+        "pages_fetched": 5,
+        "max_pages": 5,
+        "has_more": true,
+        "budget_exhausted": false,
+        "aborted": false
+      },
+      "expected": {
+        "completion_state": "truncated_max_pages",
+        "reason": "paging_limit_exceeded"
+      }
+    },
+    {
+      "id": "paging.budget-truncation",
+      "operation": "evaluate_paging_completion",
+      "input": {
+        "pages_fetched": 2,
+        "max_pages": 5,
+        "has_more": true,
+        "budget_exhausted": true,
+        "aborted": false
+      },
+      "expected": {
+        "completion_state": "truncated_budget",
+        "reason": null
+      }
+    },
+    {
+      "id": "paging.aborted-state",
+      "operation": "evaluate_paging_completion",
+      "input": {
+        "pages_fetched": 2,
+        "max_pages": 5,
+        "has_more": true,
+        "budget_exhausted": false,
+        "aborted": true
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "reason": null
+      }
+    },
+    {
+      "id": "walk.offset-limit-total-count-header-with-scheme",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "parameter_profile": {
+          "duplicate_names": "forbid",
+          "parameters": [
+            {
+              "name": "series",
+              "value": "monthly"
+            }
+          ]
+        },
+        "placement": {
+          "in": "header",
+          "header_name": "Authorization",
+          "scheme": "Bearer"
+        },
+        "resolved_secret": "example-secret-alpha",
+        "paging": {
+          "style": "offset_limit",
+          "completion_rule": "total_count",
+          "page_size_max": 2,
+          "offset_param": "offset",
+          "limit_param": "limit",
+          "items_pointer": "/data/items",
+          "total_field": "/meta/total",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "meta": {
+                "total": 3
+              },
+              "data": {
+                "items": [
+                  1,
+                  2
+                ]
+              }
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "meta": {
+                "total": 3
+              },
+              "data": {
+                "items": [
+                  3
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "complete",
+        "stop_reason": null,
+        "pages_fetched": 2,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series?series=monthly&offset=0&limit=2",
+          "https://example.invalid/api/v1/series?series=monthly&offset=2&limit=2"
+        ],
+        "redacted_headers": [
+          {
+            "Authorization": "Bearer [REDACTED]"
+          },
+          {
+            "Authorization": "Bearer [REDACTED]"
+          }
+        ],
+        "private_journal_last": {
+          "pages_fetched": 2,
+          "offset": 3
+        },
+        "public_positions_count": 2,
+        "secret_leaked": false,
+        "requests_sent": 2
+      }
+    },
+    {
+      "id": "walk.cursor-resume-after-page-1-header-no-scheme",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "example-secret-beta",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next_token",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "resume_from": {
+          "pages_fetched": 1,
+          "raw_cursor": "tok-2"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "next_token": null,
+              "items": [
+                99
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "complete",
+        "stop_reason": null,
+        "pages_fetched": 2,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series?cursor=%5BREDACTED%5D"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": {
+          "pages_fetched": 2
+        },
+        "public_positions_count": 1,
+        "secret_leaked": false,
+        "requests_sent": 1
+      }
+    },
+    {
+      "id": "walk.link-next-relative-and-echoed-query-cred-stripped",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "parameter_profile": {
+          "duplicate_names": "forbid",
+          "parameters": [
+            {
+              "name": "series",
+              "value": "monthly"
+            }
+          ]
+        },
+        "placement": {
+          "in": "query",
+          "param_name": "api_key"
+        },
+        "resolved_secret": "example-secret-gamma",
+        "paging": {
+          "style": "link_next",
+          "completion_rule": "no_next_link",
+          "page_size_max": 10,
+          "link_rel": "next",
+          "allowed_path_prefix": "/api/v1/series",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "headers": {
+              "Link": [
+                "</api/v1/series?page=2&api_key=example-secret-gamma>; rel=\"next last\""
+              ]
+            },
+            "body": {
+              "items": [
+                1
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {},
+            "body": {
+              "items": [
+                2
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "complete",
+        "stop_reason": null,
+        "pages_fetched": 2,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series?series=monthly&api_key=%5BREDACTED%5D",
+          "https://example.invalid/api/v1/series?%5BREDACTED%5D"
+        ],
+        "redacted_headers": [
+          {},
+          {}
+        ],
+        "private_journal_last": {
+          "pages_fetched": 2
+        },
+        "public_positions_count": 2,
+        "secret_leaked": false,
+        "requests_sent": 2
+      }
+    },
+    {
+      "id": "walk.offset-limit-page-size-overflow-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "offset_limit",
+          "completion_rule": "empty_page",
+          "page_size_max": 2,
+          "offset_param": "offset",
+          "limit_param": "limit",
+          "items_pointer": "",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": [
+              1,
+              2,
+              3
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series?offset=0&limit=2"
+        ],
+        "redacted_headers": [
+          {}
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "secret_leaked": false,
+        "requests_sent": 1
+      }
+    },
+    {
+      "id": "link.parse-conflicting-rel-next-refused",
+      "operation": "parse_link_next",
+      "input": {
+        "link_headers": [
+          "</api/v1/series?page=2>; rel=\"next\", </api/v1/series?page=3>; rel=\"next\""
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.dotted-filename-segment-accepted",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://example.invalid/api/v1/series/file.v2.json?page=2"
+      },
+      "expected": {
+        "ok": true,
+        "resolved_url": "https://example.invalid/api/v1/series/file.v2.json?page=2"
+      }
+    },
+    {
+      "id": "link.empty-interior-segment-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://example.invalid/api//v1/series?page=2"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "cursor.percent-encoded-cred-name-stripped",
+      "operation": "redact_cursor",
+      "input": {
+        "next_url": "https://example.invalid/api/v1/series?page=2&api%5Fkey=example-secret-alpha",
+        "cred_query_param": "api_key"
+      },
+      "expected": {
+        "raw_cursor_present_in_public": false,
+        "public_keys": [
+          "next_url_digest"
+        ],
+        "private_journal_has_resume_token": true,
+        "cred_stripped_from_private_next_url": true
+      }
+    },
+    {
+      "id": "walk.transient-503-retry-same-page-charged",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "offset_limit",
+          "completion_rule": "total_count",
+          "page_size_max": 2,
+          "offset_param": "offset",
+          "limit_param": "limit",
+          "items_pointer": "/items",
+          "total_field": "/total",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "total": 3,
+              "items": [
+                1,
+                2
+              ]
+            }
+          },
+          {
+            "status": 503,
+            "body": {
+              "error": "temporarily unavailable"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "total": 3,
+              "items": [
+                3
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "complete",
+        "stop_reason": null,
+        "pages_fetched": 2,
+        "requests_sent": 3,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series?offset=0&limit=2",
+          "https://example.invalid/api/v1/series?offset=2&limit=2",
+          "https://example.invalid/api/v1/series?offset=2&limit=2"
+        ],
+        "redacted_headers": [
+          {},
+          {},
+          {}
+        ],
+        "private_journal_last": {
+          "pages_fetched": 2,
+          "offset": 3
+        },
+        "public_positions_count": 2,
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.repeated-cursor-no-progress-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "next": "tok-1",
+              "items": [
+                1
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "next": "tok-1",
+              "items": [
+                1
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 1,
+        "requests_sent": 2,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series",
+          "https://example.invalid/api/v1/series?cursor=%5BREDACTED%5D"
+        ],
+        "redacted_headers": [
+          {},
+          {}
+        ],
+        "private_journal_last": {
+          "pages_fetched": 1,
+          "raw_cursor": "tok-1"
+        },
+        "public_positions_count": 1,
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.changed-total-count-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "offset_limit",
+          "completion_rule": "total_count",
+          "page_size_max": 2,
+          "offset_param": "offset",
+          "limit_param": "limit",
+          "items_pointer": "/items",
+          "total_field": "/total",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "total": 4,
+              "items": [
+                1,
+                2
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "total": 5,
+              "items": [
+                3,
+                4
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 1,
+        "requests_sent": 2,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series?offset=0&limit=2",
+          "https://example.invalid/api/v1/series?offset=2&limit=2"
+        ],
+        "redacted_headers": [
+          {},
+          {}
+        ],
+        "private_journal_last": {
+          "pages_fetched": 1,
+          "offset": 2
+        },
+        "public_positions_count": 1,
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.non-string-cursor-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "next": 12345,
+              "items": [
+                1
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {}
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "link.unicode-kelvin-host-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://k.example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://\u212a.example.invalid/api/v1/series?page=2"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "link.parse-quoted-semicolon-in-title-ignored",
+      "operation": "parse_link_next",
+      "input": {
+        "link_headers": [
+          "</api/v1/series?page=2>; title=\"text; rel=next; x=y\""
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "next_url": null
+      }
+    },
+    {
+      "id": "walk.cursor-empty-page-missing-cursor-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "empty_page",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "items_pointer": "/items",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "next": null,
+              "items": [
+                1,
+                2
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {}
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.link-next-empty-page-missing-link-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "link_next",
+          "completion_rule": "empty_page",
+          "page_size_max": 10,
+          "link_rel": "next",
+          "items_pointer": "/items",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "headers": {},
+            "body": {
+              "items": [
+                1,
+                2
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {}
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.offset-limit-total-count-zero-items-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "offset_limit",
+          "completion_rule": "total_count",
+          "page_size_max": 2,
+          "offset_param": "offset",
+          "limit_param": "limit",
+          "items_pointer": "/items",
+          "total_field": "/total",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "total": 4,
+              "items": [
+                1,
+                2
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "total": 4,
+              "items": []
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 1,
+        "requests_sent": 2,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series?offset=0&limit=2",
+          "https://example.invalid/api/v1/series?offset=2&limit=2"
+        ],
+        "redacted_headers": [
+          {},
+          {}
+        ],
+        "private_journal_last": {
+          "pages_fetched": 1,
+          "offset": 2
+        },
+        "public_positions_count": 1,
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.cursor-quoted-secret-and-cursor-redacted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "sec\"ret\\1",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "resume_from": {
+          "pages_fetched": 1,
+          "raw_cursor": "cur\"sor\\2"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "next": null,
+              "items": [
+                1
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "complete",
+        "stop_reason": null,
+        "pages_fetched": 2,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series?cursor=%5BREDACTED%5D"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": {
+          "pages_fetched": 2
+        },
+        "public_positions_count": 1,
+        "secret_leaked": false
+      }
+    }
+  ]
+}

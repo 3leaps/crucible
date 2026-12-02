@@ -100,14 +100,98 @@ trusted secret store or environment. A name that carries secret material, such
 as a token, a password or a URL with userinfo, is non-conformant. Neither the
 schema nor the fixture checker can detect that; they constrain only shape.
 
+When `credential_ref.kind` is `environment` or `secret_store`, an optional
+`placement` object declares how the runner applies the resolved secret at
+request time (HTTPS-only):
+
+- `in: "header"`: sends the credential in `header_name` (RFC 9110 token,
+  forbidding hop-by-hop, framing, and runner-managed transport headers:
+  `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`,
+  `Proxy-Authorization`, `TE`, `Trailer`, `Keep-Alive`, `Range`, `If-Range`,
+  `If-None-Match`, `Accept-Encoding`, `Accept`, `User-Agent`, and `Cookie`,
+  matched case-insensitively). When `scheme` is present, the header value is
+  `<scheme> <resolved_secret>` (e.g. `Bearer <token>`); when `scheme` is
+  absent, the header value is `<resolved_secret>`.
+- `in: "query"`: RFC 3986 percent-encodes `param_name` and `<resolved_secret>`
+  (leaving only unreserved `ALPHA / DIGIT / "-" / "." / "_" / "~"` unescaped)
+  and appends `param_name=<encoded_secret>` to the request query string.
+  `param_name` MUST satisfy the same invisible/whitespace/control/format
+  prohibition as `endpoint_uri`. Query-string placement is **weaker** than
+  header placement because intermediate proxies, load balancers, and server
+  access logs commonly record request query strings; use header placement
+  whenever the provider supports it, and record `placement.in`
+  (`credential_placement_class`) in run evidence so downstream readers know
+  which exposure class applied.
+
+Normative credential-application rules:
+- The resolved secret value MUST NEVER appear in journals, manifests, ledgers,
+  artifact provenance, errors, or logs — including any rendered request URL or
+  `Link`-derived URL. Redaction MUST cover every surface where a URL is recorded
+  or emitted; for query-placed credentials, the redacted URL replaces the
+  credential value with `[REDACTED]` (percent-encoded as `%5BREDACTED%5D`).
+- **Target request identity** (distinct from registration `request_id` /
+  idempotency keys) is `sha256:` followed by lowercase hex over the UTF-8 bytes
+  of the canonical request URL as declared, excluding the resolved secret value
+  (for targets without `parameter_profile`, the endpoint URI alone; with
+  `parameter_profile`, `endpoint_uri + "?" + canonical_query`). Two runs with
+  different credentials against the same target and parameter profile produce
+  the same target request identity; targets without `parameter_profile` or
+  `placement` keep their existing identity unchanged.
+- Before dispatch, the runner MUST verify that the resolved secret value
+  contains no CR (`\r`), LF (`\n`), or NUL (`\0`) characters; any violation or
+  missing secret refuses before dispatch as `credential_resolution_failed` (not
+  started / permanent; zero requests charged) without echoing the secret value.
+- Runners MUST refuse HTTP 3xx redirects by default. A credential is ONLY ever
+  sent to the target's confined HTTPS origin; never forward it across redirects
+  or unconfined `Link` next-page origins.
+
 v0 target URLs are https and exclude userinfo, query strings and fragments. The
 `?` and `#` delimiters are refused even when the query or fragment is empty.
 No invisible character may appear anywhere in the URL: any Unicode whitespace
 (including U+00A0, U+0085 and U+2028), any C0 or C1 control or DEL, and any
 format character (Unicode category Cf, such as zero-width and bidirectional
-marks). Percent-escaped octets such as `%3F` are ordinary path content. Query parameters
-belong in a digest-pinned parameter profile, whose values must be inspected
-before use. This is not a general detector of secrets hidden in paths or
+marks). Target and `Link` hostnames use one deterministic host-normalization
+profile for both comparison and dispatch: ASCII-only hostnames compared
+case-insensitively after ASCII lowercasing (uppercase ASCII such as
+`XN--FA-HIA.INVALID` is accepted; internationalized domains MUST already be
+encoded as ASCII punycode `xn--...` labels; raw non-ASCII Unicode hosts and
+trailing-dot FQDNs such as `example.invalid.` are refused with
+`unsafe_target_url` on targets and `unsafe_next_page_url` on `Link` URLs so
+comparison and transport serialization never diverge). Percent-escaped octets
+such as `%3F` are ordinary path content. Query parameters belong in a
+digest-pinned parameter profile (`parameter-profile.schema.json`), referenced by
+`target.parameter_profile` (`{id, digest}` over exact UTF-8 bytes):
+
+- Every declared `target.parameter_profile` pin MUST be resolved and
+  byte-verified against the referenced profile bytes before semantic acceptance;
+  missing profile bytes or a digest/ID mismatch refuses with
+  `parameter_profile_pin_mismatch`.
+- Parameters are an ordered list of `{name, value}` pairs (at most 64 entries;
+  `name` 1–128 chars, `value` 0–1024 chars). Every `name` MUST satisfy the same
+  invisible/whitespace/control/format-character prohibition as `endpoint_uri`
+  (no ASCII space `U+0020` or any other whitespace). Every `value` MUST NOT
+  contain any C0 or C1 control, DEL, format (`Cf`), or non-space whitespace
+  character (`\t`, `\r`, `\n`, `U+00A0`, `U+0085`, `U+2028`, etc.); ordinary
+  printable ASCII space (`U+0020`) IS permitted in `value` and is canonically
+  percent-encoded as `%20`. Violations refuse with `unsafe_parameter_value`.
+  The same `name` hygiene rule applies to `credential_ref.placement.param_name`
+  and all paging query parameter names (`offset_param`, `limit_param`,
+  `cursor_param`).
+- `duplicate_names` declares whether repeated parameter names are forbidden
+  (`forbid`, refusing duplicates with `duplicate_parameter_name`) or preserved
+  in order (`preserve_order`).
+- **Canonical query serialization:** encode each `name` and `value` with
+  RFC 3986 percent-encoding (leaving only unreserved `ALPHA / DIGIT / "-" / "." / "_" / "~"`
+  unescaped; all other UTF-8 octets encoded as uppercase `%XX`), preserve the
+  declared order, and join `name=value` pairs with `&`. Target request identity
+  covers this canonical serialization.
+- Secret-bearing values are forbidden in parameter profiles (use
+  `credential_ref` with `placement`). All declared query parameter names across
+  a target's `parameter_profile` (when present), a query-placed
+  `credential_ref.placement.param_name`, and any declared paging query
+  parameters (`offset_param`, `limit_param`, `cursor_param`) MUST be pairwise
+  distinct — independently of whether `parameter_profile` is present. Any
+  collision refuses with `parameter_name_collision`. This is not a general detector of secrets hidden in paths or
 arbitrary text. Passing these checks is not a claim that a URL is safe to
 request: loopback, link-local, private and metadata destinations remain
 syntactically valid, and a qualified runner applies its own destination policy
@@ -172,6 +256,123 @@ total-count rules name their required fields. Successful HTTP status is not proo
 that a response is complete, valid or within the intended target grid. Required
 probe evidence and response validators belong to a digest-pinned adopter profile;
 absence of a qualified validator cannot become a completeness claim.
+
+When a paged endpoint declares `paging.style`, the runner executes page walking
+under these normative rules:
+
+- **Response format and field addressing:** `offset_limit`, `cursor`, and
+  `link_next` with `completion_rule: "empty_page"` operate on JSON response
+  bodies. `cursor_field` (string cursor or `null`/absent), `total_field`
+  (non-negative integer), and `items_pointer` (JSON array; `""` for a root array
+  or `/...` for a nested array) use RFC 6901 JSON Pointer syntax. Any
+  non-conforming response — invalid JSON when JSON is required, a `cursor_field`
+  value that is neither string nor `null`/absent, a missing or non-array
+  `items_pointer`, a missing/non-integer/negative `total_field`, a `total_field`
+  value that changes between pages, or more than `page_size_max` items returned
+  — is a response-validation failure and ends the walk as `aborted` without
+  committing that page.
+- **Query parameter ordering (non-`Link` paged requests):** serialize query
+  parameters in deterministic order: (1) `parameter_profile` parameters in
+  declared order (if present), (2) paging parameters (`offset_param` before
+  `limit_param` for `offset_limit`; `cursor_param` for `cursor`), and (3) a
+  query-placed credential `param_name` last.
+- **Valid `style × completion_rule` matrix and required bounds:** `max_pages`
+  and `artifact_mode` (`per_page` in v0; multi-page assembly belongs to
+  downstream consumers) are REQUIRED whenever `style` is declared.
+  - `offset_limit` (`completion_rule`: `empty_page` or `total_count`; requires
+    `offset_param`, `limit_param`, `items_pointer`, and `total_field` for
+    `total_count`): each request sends `limit_param=<page_size_max>` and
+    `offset_param=<current_offset>` starting at `initial_offset` (default `0`),
+    advancing `offset` by the number of items returned. For `total_count`, the
+    walk is `complete` once `offset` after advancing is `>= total`.
+  - `cursor` (`completion_rule`: `no_next_cursor` or `empty_page`; requires
+    `cursor_param`, `cursor_field`, and `items_pointer` for `empty_page`): page
+    1 omits `cursor_param`; subsequent pages pass the extracted string cursor
+    until the cursor is absent/`null`/`""` (`no_next_cursor`) or the items array
+    is empty (`empty_page`).
+  - `link_next` (`completion_rule`: `no_next_link` or `empty_page`; requires
+    `link_rel: "next"`, and `items_pointer` for `empty_page`): parses RFC 8288
+    `Link` response headers, supporting multiple `Link` headers, multiple
+    comma-separated link values per header, and multi-token `rel` attributes
+    (e.g. `rel="next last"`). If multiple `Link` entries declare `rel="next"`
+    with differing URI references, refuse with `unsafe_next_page_url` (identical
+    duplicate targets deduplicate to one URI).
+- **No-progress and incomplete-continuation protection:** if a provider returns
+  a cursor or resolved next URL that equals one already used in the current walk
+  (including an empty `Link` target resolving to the request just sent), or
+  returns zero items on an `offset_limit` + `total_count` page before
+  `offset >= total`, or omits continuation (`cursor` or `Link`) on an
+  `empty_page` walk while the page's items array is still non-empty, end the
+  walk as `aborted` rather than looping to `max_pages` or falsely reporting
+  `complete`. (Across a crash resume, a runner only knows the journaled
+  position, so duplicate-token detection across the crash boundary is
+  best-effort.)
+- **Per-page charging, retries, and crash resume:** every page request
+  atomically reserves and charges the parent authority's meters (`requests`,
+  `body_bytes` reserved at `response_body_cap_bytes` before dispatch, `errors`).
+  Transient page failures retry the same page index, with each retry charged.
+  Paged API requests are unconditional and MUST NOT use HTTP `Range` resume
+  across pages. A runner with a **local private crash-resume journal**
+  (protected at credential-class handling at rest) MAY store the raw cursor or
+  resolved next URL (with any echoed query credential `param_name` stripped) so
+  execution can resume after a crash without silent loss. A runner without a
+  private crash-resume journal cannot resume after a crash: that walk ends as
+  terminal `aborted`, and restarting from page 1 is a new walk/attempt.
+- **Cursor and next-page token hygiene:** provider cursors and `Link` next URLs
+  may embed signed tokens or credentials. Public surfaces (manifests, ledgers,
+  artifact provenance, evidence, errors, and logs) MUST NEVER echo raw cursor
+  values or raw next-page query strings; record only an opaque reference or
+  `sha256:` digest.
+- **Origin and path confinement (`link_next`):** relative `Link` URI references
+  (e.g. `/api/v1/series?page=2`, `?page=2`) are resolved against the request URL
+  just sent per RFC 3986 §5 BEFORE confinement checks. Followed `Link` URLs are
+  used as given — the runner MUST NOT re-apply `parameter_profile` to them. If a
+  provider echoes a query-placed credential's `param_name` in a followed `Link`
+  URL (matched after percent-decoding parameter names, e.g. `api%5Fkey` ==
+  `api_key`), the runner MUST strip all occurrences of `param_name` before
+  journaling or recording and re-apply the runner's resolved credential once at
+  dispatch without duplication. Before requesting ANY followed next-page URL,
+  the runner MUST verify on every page that:
+  1. The URL is `https`, carries no userinfo, fragment, backslash (`\`), or
+     invisible characters.
+  2. Its host satisfies the deterministic ASCII-only case-insensitive
+     normalization profile (no raw non-ASCII Unicode hosts, no trailing-dot
+     FQDNs) and matches the target's exact declared origin (scheme, normalized
+     host, explicit or default port `443`).
+  3. Its raw path contains no empty interior segments (`//`), no exact dot
+     segments (any path segment equal to `.` or `..`; dotted filenames such as
+     `file.v2.json` or `/.well-known/` are allowed), and no percent-encoded dot,
+     slash, or backslash sequences (`%2e`, `%2f`, `%5c`, case-insensitive);
+     after RFC 3986 §6.2.2 normalization, its path matches `allowed_path_prefix`
+     (defaulting to the target `endpoint_uri` path) on a segment boundary
+     (`path == prefix` or `path.startswith(prefix.rstrip("/") + "/")`).
+  Any violation refuses with `unsafe_next_page_url` before dispatch, and
+  credentials are never sent to an unconfined URL.
+- **Typed completion states and provenance:** paging that stops early MUST NEVER
+  look like a complete capture. Non-terminal continuation is `in_progress`. A
+  terminated walk MUST record one of four terminal states in both the journal
+  and artifact provenance:
+  - `complete`: the declared `completion_rule` was satisfied (not a
+    data-completeness claim; semantic completeness still requires a qualified
+    adopter validator).
+  - `truncated_max_pages`: stopped because `pages_fetched >= max_pages` while
+    more pages remained (stop reason `paging_limit_exceeded`).
+  - `truncated_budget`: parent budget exhausted before the completion rule was
+    satisfied.
+  - `aborted`: crash without resume, response-validation failure, or unrecovered
+    error; resume is impossible.
+
+  Truncated walks seal committed pages individually (`artifact_mode:
+  "per_page"`) with their typed partial state and MUST NOT count as complete
+  coverage for recurring cadence. Run provenance records:
+
+  | Field | Meaning |
+  | --- | --- |
+  | `completion_state` | `complete`, `truncated_max_pages`, `truncated_budget`, or `aborted` |
+  | `pages_fetched` | Count of committed pages (non-negative integer) |
+  | `page_digests` | Ordered list of `sha256:` digests, one per committed page |
+  | `credential_placement_class` | `none`, `header`, or `query` (exposure class applied) |
+  | `artifact_mode` | `per_page` |
 
 A declared source deletion window is a planning bound. Recurring effective
 cadence MUST be strictly shorter than that window. This does not prove that an
@@ -388,3 +589,11 @@ applicable reasons.
 | `duplicate_allocation` | Two distinct registered results reuse an allocation id |
 | `request_identity_mismatch` | A request id and idempotency key do not map one-to-one |
 | `replay_mismatch` | A key is reused for another proposal, or a replay differs from the original result |
+| `parameter_profile_pin_mismatch` | A target's `parameter_profile` pin is missing profile bytes or does not bind the profile's exact UTF-8 bytes |
+| `duplicate_parameter_name` | A parameter profile with `duplicate_names: "forbid"` repeats a parameter name |
+| `unsafe_parameter_value` | A parameter or paging parameter name contains whitespace/invisible/control/format characters, or a value contains non-space whitespace/control/format characters |
+| `parameter_name_collision` | Query parameter names across `parameter_profile`, query-placed credential, and paging parameters are not pairwise distinct |
+| `unsafe_credential_placement` | A credential placement uses a forbidden header name or unsafe query parameter name |
+| `credential_resolution_failed` | A configured credential cannot be resolved before dispatch or contains CR/LF/NUL (not started / permanent) |
+| `unsafe_next_page_url` | A followed `Link` next-page URL violates HTTPS, origin, ASCII-only host, trailing-dot, path-prefix, encoded/backslash traversal, or hygiene confinement |
+| `paging_limit_exceeded` | Paging reached `max_pages` before the completion rule was satisfied (`truncated_max_pages`) |

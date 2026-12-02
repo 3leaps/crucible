@@ -1,0 +1,7 @@
+{
+  "kind": "credential_resolution",
+  "available_env": [
+    "EXAMPLE_API_KEY"
+  ],
+  "resolved_secret": "bad\r\nsecret"
+}
