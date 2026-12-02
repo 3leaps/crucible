@@ -265,7 +265,8 @@ check-byte-exact: ## Verify byte-exact paths match committed blobs and effective
 		':(glob)keys/**' \
 		docs/security/release-signing-keys.asc \
 		docs/security/crucible-minisign.pub \
-		docs/security/fulmenhq-goneat-minisign.pub
+		docs/security/fulmenhq-goneat-minisign.pub \
+		scripts/gen-process-catalog.py
 
 test-release-identity: ## End-to-end release identity controls (needs gpg and THREELEAPS_CRUCIBLE_DECERNOR_BIN)
 	@./scripts/test-release-identity.sh
@@ -445,6 +446,8 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 		python3 scripts/test-data-acquisition-controls.py || exit 1; \
 		echo "    Recurrence controls..."; \
 		python3 scripts/test-recurrence-controls.py || exit 1; \
+		echo "    Process-catalog controls..."; \
+		python3 scripts/test-process-catalog-controls.py || exit 1; \
 		sh scripts/test-contract-manifest-controls.sh || exit 1; \
 		echo "    Validating contract manifests..."; \
 		sh scripts/validate-contract-manifests.sh \
@@ -468,7 +471,8 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 			schemas/seat-spheres/v0/contract.json \
 			schemas/inference-path-taxonomy/v0/contract.json \
 			schemas/forge-infra/v0/contract.json \
-			schemas/filesystem-access/v0/contract.json || exit 1; \
+			schemas/filesystem-access/v0/contract.json \
+			schemas/process-catalog/v0/contract.json || exit 1; \
 	else \
 		echo "[!!] goneat not found, skipping contract validation"; \
 	fi
