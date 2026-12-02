@@ -1,6 +1,6 @@
 {
   "name": "@3leaps/crucible",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "private": true,
   "description": "Lightweight standards and specifications for 3leaps open source projects",
   "type": "module",

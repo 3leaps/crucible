@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.17] - 2026-12-02
+
+### Added
+
+- Add the proposed `process-catalog/v0` contract family
+  (`schemas/process-catalog/v0/` with `contract.json`, `README.md`, four closed
+  Draft 2020-12 schemas, deterministic RFC 8785 canonical JSON exports
+  `signals.data.json`, `exit-codes.data.json`, and `MANIFEST.json` binding 31
+  artifacts and immutable upstream provenance, 36 curated conformance vectors,
+  21 fail-closed negative control fixtures, `scripts/gen-process-catalog.py`
+  marked byte-exact in `.gitattributes` and `Makefile`, and
+  `scripts/test-process-catalog-controls.py` wired into `lint-contracts-1` and
+  `validate-contract-manifests.sh`).
+
+### Changed
+
+- Clarify ephemeral publication environment variables in `RELEASE_CHECKLIST.md`.
+
 ## [0.2.16] - 2026-11-30
 
 ### Added
@@ -1995,7 +2013,8 @@ PDR, EPR}` — as a shared standard, with a thin mandate (type set + naming)
 - Getting started guide for multiple user personas (new repo, existing repo, adopting org)
 - Migration guidance for 3leaps and adopting ecosystems
 
-[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.16...HEAD
+[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.17...HEAD
+[0.2.17]: https://github.com/3leaps/crucible/compare/v0.2.16...v0.2.17
 [0.2.16]: https://github.com/3leaps/crucible/compare/v0.2.15...v0.2.16
 [0.2.15]: https://github.com/3leaps/crucible/compare/v0.2.14...v0.2.15
 [0.2.14]: https://github.com/3leaps/crucible/compare/v0.2.13...v0.2.14

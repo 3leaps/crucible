@@ -10,6 +10,29 @@ For detailed release content, see [docs/releases/](docs/releases/).
 
 ---
 
+## v0.2.17 (2026-12-02)
+
+**Adds the proposed `process-catalog/v0` contract family with deterministic RFC 8785 canonical JSON exports for process signals, exit-code profiles, directional BSD `sysexits.h` mappings, lossy `128 + N` shell presentation, integrity manifest, conformance vectors, and fail-closed CI controls, and clarifies ephemeral publication environment variables in `RELEASE_CHECKLIST.md`.**
+
+- Adds the proposed `process-catalog/v0` contract family
+  (`schemas/process-catalog/v0/`, 4 closed Draft 2020-12 schemas, RFC 8785
+  canonical JSON exports `signals.data.json`, `exit-codes.data.json`, and
+  `MANIFEST.json` binding 31 artifacts and immutable upstream provenance, 36
+  curated conformance vectors, 21 fail-closed negative control fixtures,
+  byte-exact `scripts/gen-process-catalog.py`, and
+  `scripts/test-process-catalog-controls.py` wired into `lint-contracts-1`).
+- Clarifies ephemeral publication environment variables in
+  `RELEASE_CHECKLIST.md`.
+
+`process-catalog/v0` is `proposed`; Linux signal numbers cover standard
+`amd64`/`arm64` ABIs only, Windows console-event mappings are labeled with
+`convention: "fulmen-v1"` (not native support), and `128 + N` shell
+presentation is strictly a lossy projection.
+
+See [docs/releases/v0.2.17.md](docs/releases/v0.2.17.md).
+
+---
+
 ## v0.2.16 (2026-11-30)
 
 **Adds the proposed `identity-evidence-request/v0` envelope contract and `DDR-0005`, extends `ADR-0018` and `repository-classes.md` (`0.1.3`) for pure-compute native Python and TypeScript trees under Profile B, tightens `process-identifier:v0` `host_scope` admission with the macOS vector erratum fix, and hardens `scripts/release-publish.py` with bounded post-create readback retry and doctor diagnostics.**
@@ -69,30 +92,3 @@ PDR-0013 CI (`PDR-0013` remains proposed). The new `identity-evidence/v0`
 profiles remain draft and `durable-record/v1` remains proposed/experimental.
 
 See [docs/releases/v0.2.15.md](docs/releases/v0.2.15.md).
-
----
-
-## v0.2.14 (2026-11-23)
-
-**Adds the proposed, experimental `record-collection/v0` contract family, files proposed PDR-0011 and PDR-0013, refines proposed PDR-0010, adds a non-normative timestamp source-precision adopter guide, and strengthens release-surface guards and checklist triage.**
-
-- Adds sibling contract family `schemas/record-collection/v0/` (`set` and `list`
-  of exact `durable-record/v1` revision pins, `member_count`, `append_only`,
-  `closure_claim`, body-backed evidence verification, 6 examples, 14 schema
-  reject pairs, 27 behavioral vectors, 7 semantic rejects, and offline controls)
-  with zero changes to `durable-record/v1` or `project-work/v0`.
-- Files proposed PDR-0011 (package registry publication against verified final
-  archive) and proposed PDR-0013 (byte-exact repository data declared in
-  `.gitattributes` and verified with Git, plus CI/Windows guidance updates), and
-  refines proposed PDR-0010 obligations.
-- Adds the non-normative adopter guide
-  `docs/guides/durable-record-timestamp-source-precision.md` and strengthens
-  `RELEASE_CHECKLIST.md`, `version-set`, and `release-guard-release-surfaces`.
-
-`record-collection/v0` remains proposed/experimental, and PDR-0010, PDR-0011,
-and PDR-0013 remain proposed. Crucible stays on PDR-0004 for release publication
-and is not yet covered by PDR-0013.
-
-See [docs/releases/v0.2.14.md](docs/releases/v0.2.14.md).
-
----
