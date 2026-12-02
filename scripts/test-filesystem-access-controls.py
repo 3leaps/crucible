@@ -207,7 +207,13 @@ def resolve(case, state=None):
         require(
             not any(
                 key in case
-                for key in ("request", "max_bytes", "max_entries", "max_symlink_hops")
+                for key in (
+                    "request",
+                    "max_bytes",
+                    "max_entries",
+                    "max_depth",
+                    "max_symlink_hops",
+                )
             ),
             "duplicate root/held request fields",
         )
@@ -298,6 +304,98 @@ def resolve(case, state=None):
             if len(entries) > case.get("max_entries", 65536):
                 raise Refusal("bound_exceeded")
         return {"outcome": "accepted", "resolved_path": path, "entries": entries}
+    if operation == "walk":
+        if node["kind"] not in DIRECTORIES:
+            raise Refusal("wrong_type")
+        max_entries = case["max_entries"]
+        max_depth = case["max_depth"]
+        require(
+            type(max_entries) is int and 0 <= max_entries <= 65536,
+            "invalid max_entries",
+        )
+        require(
+            type(max_depth) is int and 1 <= max_depth <= 256,
+            "invalid max_depth",
+        )
+        replace_map = {
+            item["path"]: item for item in runtime.get("replace_on_descent", [])
+        }
+        start_segments = path.split("/") if path else []
+        entries = []
+        depth_pruned = False
+
+        def descend(dir_path, depth, prefix_segments):
+            nonlocal depth_pruned
+            for key in sorted(tree):
+                if not key or parent(key) != dir_path or tree[key].get("outside_root"):
+                    continue
+                entry_name = key.rsplit("/", 1)[-1]
+                scalar(entry_name)
+                child = tree[key]
+                raw_kind = child["kind"]
+                obs_kind = (
+                    "directory"
+                    if raw_kind == "mount_boundary"
+                    else "other"
+                    if raw_kind == "fifo"
+                    else raw_kind
+                )
+                obs_segments = [*prefix_segments, entry_name]
+                if raw_kind in DIRECTORIES:
+                    if depth == max_depth:
+                        depth_pruned = True
+                        entries.append(
+                            {
+                                "observed_path": obs_segments,
+                                "kind": "directory",
+                                "depth": depth,
+                                "descent": "not_descended_depth_limit",
+                            }
+                        )
+                        if len(entries) > max_entries:
+                            raise Refusal("bound_exceeded")
+                    else:
+                        # Portable F1 admission applies to directories that must be descended.
+                        admitted_components(entry_name, "no-links/v0")
+                        replaced = replace_map.get(key)
+                        if replaced is not None:
+                            if replaced["kind"] == "symlink":
+                                raise Refusal("policy_denied", "link_refused")
+                            if replaced["kind"] == "fifo":
+                                raise Refusal("policy_denied", "special_file")
+                            raise Refusal("wrong_type")
+                        if capabilities.get("no_xdev") and raw_kind == "mount_boundary":
+                            raise Refusal("policy_denied", "cross_device")
+                        entries.append(
+                            {
+                                "observed_path": obs_segments,
+                                "kind": "directory",
+                                "depth": depth,
+                                "descent": "descended",
+                            }
+                        )
+                        if len(entries) > max_entries:
+                            raise Refusal("bound_exceeded")
+                        descend(key, depth + 1, obs_segments)
+                else:
+                    entries.append(
+                        {
+                            "observed_path": obs_segments,
+                            "kind": obs_kind,
+                            "depth": depth,
+                            "descent": "not_applicable",
+                        }
+                    )
+                    if len(entries) > max_entries:
+                        raise Refusal("bound_exceeded")
+
+        descend(path, 1, start_segments)
+        return {
+            "outcome": "accepted",
+            "resolved_path": path,
+            "depth_pruned": depth_pruned,
+            "entries": entries,
+        }
     require(operation == "open_read", "unknown modeled operation")
     if node["kind"] != "regular_file":
         raise Refusal("wrong_type")
@@ -332,8 +430,29 @@ def check_case(case, evaluator=resolve):
             actual["reason"] = refusal.reason
     expected = case["expected"]
     for key, value in expected.items():
-        if key != "preserves_nodes":
-            require(same_json(actual.get(key), value), case["id"] + ": " + key)
+        if key == "preserves_nodes":
+            continue
+        if key == "entries" and case["operation"] == "walk":
+            actual_entries = actual.get("entries")
+            require(isinstance(actual_entries, list), case["id"] + ": entries")
+
+            def entry_key(item):
+                return (
+                    tuple(item.get("observed_path", ())),
+                    item.get("kind", ""),
+                    item.get("depth", 0),
+                    item.get("descent", ""),
+                )
+
+            require(
+                same_json(
+                    sorted(actual_entries, key=entry_key),
+                    sorted(value, key=entry_key),
+                ),
+                case["id"] + ": entries",
+            )
+            continue
+        require(same_json(actual.get(key), value), case["id"] + ": " + key)
     # All reads/refusals preserve the entire graph, including contents and
     # targets. Only successful create and explicitly ambiguous create may mutate.
     mutating = case["operation"] == "create_exclusive" and (
@@ -448,6 +567,49 @@ def controls():
             raise Refusal("unsupported_capability")
         return resolve(value, state)
 
+    def walk_follows_links(value, state):
+        res = resolve(value, state)
+        if res["outcome"] == "accepted":
+            res = copy.deepcopy(res)
+            res["entries"].append(
+                {
+                    "observed_path": ["a", "link", "secret"],
+                    "kind": "regular_file",
+                    "depth": 2,
+                    "descent": "not_applicable",
+                }
+            )
+        return res
+
+    def walk_rejoins_from_root(value, state):
+        # Broken adapter joins observed segments and re-resolves from root instead of
+        # descending handle-relative no-follow, missing a start-link or replacement fault.
+        changed = copy.deepcopy(value)
+        changed.get("runtime", {}).pop("replace_on_descent", None)
+        return resolve(changed, state)
+
+    def walk_partial_on_overflow(value, state):
+        changed = copy.deepcopy(value)
+        limit = changed["max_entries"]
+        changed["max_entries"] = 65536
+        full = resolve(changed, state)
+        full["entries"] = full["entries"][:limit]
+        return full
+
+    def walk_duplicate_entry(value, state):
+        res = resolve(value, state)
+        if res["outcome"] == "accepted" and res["entries"]:
+            res = copy.deepcopy(res)
+            res["entries"].append(copy.deepcopy(res["entries"][0]))
+        return res
+
+    def walk_hides_depth_pruned(value, state):
+        res = resolve(value, state)
+        if res["outcome"] == "accepted":
+            res = copy.deepcopy(res)
+            res["depth_pruned"] = False
+        return res
+
     for name, broken in (
         ("containment-link-dotdot", collapsed),
         ("read-byte-bound", unbounded),
@@ -456,6 +618,12 @@ def controls():
         ("stat-stale-no-xdev", capabilities_before_references),
         ("same-stale-concurrent", capabilities_before_references),
         ("root-unmapped-no-xdev", capabilities_before_references),
+        ("walk-observes-outside-link-containment", walk_follows_links),
+        ("walk-observes-link-loop", walk_follows_links),
+        ("walk-dir-replaced-by-link", walk_rejoins_from_root),
+        ("walk-entry-overflow-second-branch", walk_partial_on_overflow),
+        ("walk-nested-tree", walk_duplicate_entry),
+        ("walk-depth-limit-pruned", walk_hides_depth_pruned),
     ):
         try:
             check_case(indexed[name], broken)
@@ -463,6 +631,17 @@ def controls():
             witnesses += 1
         else:
             raise AssertionError(name + ": broken evaluator survived")
+
+    # Reserved/aliasing observed_path entries must never be promoted to admitted inputs.
+    obs_reserved = check_case(indexed["walk-observes-reserved-file"])
+    reserved_joined = "/".join(obs_reserved["entries"][0]["observed_path"])
+    try:
+        admitted_components(reserved_joined, "no-links/v0")
+    except Refusal as refusal:
+        require(refusal.category == "invalid_name", "reserved observed promoted")
+        witnesses += 1
+    else:
+        raise AssertionError("observed reserved path promoted to admitted name")
 
     for bad in ("CON", "COM¹.txt", "a:stream", "a.", "a ", "a\\b", "a//b", "\ud800"):
         try:

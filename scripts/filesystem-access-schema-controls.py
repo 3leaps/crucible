@@ -106,6 +106,16 @@ def run_schema_controls():
             },
             {
                 **request_base,
+                "operation": "walk",
+                "root_handle": "handle:root",
+                "lifetime_generation": 1,
+                "profile": "no-links/v0",
+                "name": "dir",
+                "max_entries": 5,
+                "max_depth": 2,
+            },
+            {
+                **request_base,
                 "operation": "stat",
                 "handle": "handle:file",
                 "lifetime_generation": 1,
@@ -156,11 +166,32 @@ def run_schema_controls():
         for index, key in (
             (1, "max_bytes"),
             (3, "max_entries"),
-            (5, "right_generation"),
+            (4, "max_entries"),
+            (4, "max_depth"),
+            (6, "right_generation"),
         ):
             value = dict(requests[index])
             del value[key]
             check("access-request", value, False, "missing " + key)
+        for bad_depth in (0, -1, 257, True):
+            check(
+                "access-request",
+                {**requests[4], "max_depth": bad_depth},
+                False,
+                "walk invalid max_depth " + repr(bad_depth),
+            )
+        check(
+            "access-request",
+            {**requests[4], "max_bytes": 10},
+            False,
+            "walk forbids max_bytes",
+        )
+        check(
+            "access-request",
+            {**requests[3], "max_depth": 2},
+            False,
+            "read_dir forbids max_depth",
+        )
 
         for name in ("a", "dir/file.txt", "caf\u00e9", "cafe\u0301", "file-name"):
             check("root-relative-name", name, True, "admitted " + name)
@@ -194,6 +225,33 @@ def run_schema_controls():
             check("observed-name", name, True, "observed non-admitted name")
         for name in ("", ".", "..", "a/b", "a\u0000b"):
             check("observed-name", name, False, "invalid observed entry")
+        for path_parts in (
+            ["a"],
+            ["sub", "CON"],
+            ["sub", "file."],
+            ["a\\b", "caf\u00e9"],
+        ):
+            check(
+                "observed-relative-path",
+                path_parts,
+                True,
+                "observed relative path",
+            )
+        for bad_parts in (
+            [],
+            [""],
+            ["."],
+            [".."],
+            ["a/b"],
+            ["a", "b\u0000c"],
+            "a/b",
+        ):
+            check(
+                "observed-relative-path",
+                bad_parts,
+                False,
+                "invalid observed relative path",
+            )
 
         identity = {"kind": "unix", "device": "1", "inode": "23"}
         handle = {"handle": "handle:result", "lifetime_generation": 1}
@@ -221,9 +279,102 @@ def run_schema_controls():
                 "operation": "read_dir",
                 "entries": [{"name": "CON", "kind": "symlink"}],
             },
+            {
+                "outcome": "accepted",
+                "operation": "walk",
+                "depth_pruned": False,
+                "entries": [
+                    {
+                        "observed_path": ["dir", "sub"],
+                        "kind": "directory",
+                        "depth": 1,
+                        "descent": "descended",
+                    },
+                    {
+                        "observed_path": ["dir", "CON"],
+                        "kind": "symlink",
+                        "depth": 1,
+                        "descent": "not_applicable",
+                    },
+                ],
+            },
             {"outcome": "accepted", "operation": "stat", "identity": identity},
             {"outcome": "accepted", "operation": "same_object", "same_object": False},
         ]
+        walk_pruned_result = {
+            "outcome": "accepted",
+            "operation": "walk",
+            "depth_pruned": True,
+            "entries": [
+                {
+                    "observed_path": ["dir", "sub"],
+                    "kind": "directory",
+                    "depth": 1,
+                    "descent": "not_descended_depth_limit",
+                }
+            ],
+        }
+        check("access-result", walk_pruned_result, True, "walk pruned result")
+        for bad_walk, label in (
+            (
+                {**walk_pruned_result, "depth_pruned": False},
+                "walk depth_pruned false with pruned entry",
+            ),
+            (
+                {**results[4], "depth_pruned": True},
+                "walk depth_pruned true with no pruned entry",
+            ),
+            (
+                {
+                    "outcome": "accepted",
+                    "operation": "walk",
+                    "depth_pruned": False,
+                    "entries": [
+                        {
+                            "observed_path": ["dir", "sub"],
+                            "kind": "directory",
+                            "depth": 1,
+                            "descent": "not_applicable",
+                        }
+                    ],
+                },
+                "walk directory with not_applicable descent",
+            ),
+            (
+                {
+                    "outcome": "accepted",
+                    "operation": "walk",
+                    "depth_pruned": False,
+                    "entries": [
+                        {
+                            "observed_path": ["dir", "link"],
+                            "kind": "symlink",
+                            "depth": 1,
+                            "descent": "descended",
+                        }
+                    ],
+                },
+                "walk symlink with descended",
+            ),
+            (
+                {
+                    "outcome": "accepted",
+                    "operation": "walk",
+                    "depth_pruned": False,
+                    "entries": [
+                        {
+                            "observed_path": ["dir", "f"],
+                            "kind": "regular_file",
+                            "depth": 1,
+                            "descent": "not_applicable",
+                            "identity": identity,
+                        }
+                    ],
+                },
+                "walk entry forbids identity",
+            ),
+        ):
+            check("access-result", bad_walk, False, label)
         for result in results:
             op = result["operation"]
             check("access-result", result, True, op + " result")
@@ -326,13 +477,13 @@ def run_schema_controls():
         }
         check(
             "access-result",
-            {**results[4], "identity": windows_identity},
+            {**results[5], "identity": windows_identity},
             True,
             "full-width Windows identity",
         )
         check(
             "access-result",
-            {**results[4], "identity": {**windows_identity, "volume_serial": "A"}},
+            {**results[5], "identity": {**windows_identity, "volume_serial": "A"}},
             False,
             "noncanonical Windows serial",
         )
@@ -343,7 +494,7 @@ def run_schema_controls():
         ):
             check(
                 "access-result",
-                {**results[4], "identity": bad_identity},
+                {**results[5], "identity": bad_identity},
                 False,
                 "identity precision",
             )
@@ -403,6 +554,7 @@ def run_schema_controls():
         for operation, point in (
             ("create_exclusive", "parent_admission"),
             ("read_dir", "directory_enumeration"),
+            ("walk", "directory_enumeration"),
             ("stat", "held_handle_stat"),
             ("same_object", "identity_comparison"),
             ("open_root", "root_open"),
@@ -418,6 +570,36 @@ def run_schema_controls():
                 False,
                 "atomic backend cannot qualify " + operation + " at " + point,
             )
+        check(
+            "capability-report",
+            {
+                **report,
+                "cells": [
+                    {
+                        **cell,
+                        "operation": "walk",
+                        "observation_point": "directory_enumeration",
+                    }
+                ],
+            },
+            True,
+            "manual walk stable_tree shape",
+        )
+        check(
+            "capability-report",
+            {
+                **report,
+                "cells": [
+                    {
+                        **cell,
+                        "operation": "walk",
+                        "observation_point": "final_open",
+                    }
+                ],
+            },
+            False,
+            "walk observation mismatch",
+        )
         check(
             "capability-report",
             {

@@ -104,6 +104,111 @@
     {
       "type": "object",
       "additionalProperties": false,
+      "required": ["outcome", "operation", "entries", "depth_pruned"],
+      "properties": {
+        "outcome": {
+          "const": "accepted"
+        },
+        "operation": {
+          "const": "walk"
+        },
+        "depth_pruned": {
+          "type": "boolean"
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 65536,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["observed_path", "kind", "depth", "descent"],
+            "properties": {
+              "observed_path": {
+                "$ref": "contract:filesystem-access/v0/observed-relative-path.schema.json"
+              },
+              "kind": {
+                "enum": ["directory", "regular_file", "symlink", "reparse_point", "other"]
+              },
+              "depth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256
+              },
+              "descent": {
+                "enum": ["descended", "not_descended_depth_limit", "not_applicable"]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "directory"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "descent": {
+                      "enum": ["descended", "not_descended_depth_limit"]
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "descent": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "depth_pruned": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "entries": {
+                "contains": {
+                  "properties": {
+                    "descent": {
+                      "const": "not_descended_depth_limit"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "properties": {
+                "entries": {
+                  "contains": {
+                    "properties": {
+                      "descent": {
+                        "const": "not_descended_depth_limit"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
       "required": ["outcome", "operation", "identity"],
       "properties": {
         "outcome": {
