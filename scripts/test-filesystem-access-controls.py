@@ -429,6 +429,34 @@ def check_case(case, evaluator=resolve):
         if refusal.reason is not None:
             actual["reason"] = refusal.reason
     expected = case["expected"]
+    require(isinstance(actual, dict), case["id"] + ": non-object result")
+    actual_outcome = actual.get("outcome")
+    if actual_outcome == "refused":
+        allowed_keys = (
+            {"outcome", "category", "reason"}
+            if actual.get("category") == "policy_denied"
+            else {"outcome", "category"}
+        )
+        require(
+            set(actual.keys()) == allowed_keys,
+            case["id"] + ": refusal carries prohibited fields",
+        )
+    elif actual_outcome == "accepted":
+        op_keys = {
+            "open_root": {"outcome", "resolved_path"},
+            "open_read": {"outcome", "resolved_path", "byte_length"},
+            "create_exclusive": {"outcome", "resolved_path", "mutation"},
+            "read_dir": {"outcome", "resolved_path", "entries"},
+            "walk": {"outcome", "resolved_path", "depth_pruned", "entries"},
+            "stat": {"outcome", "identity"},
+            "same_object": {"outcome", "same_object"},
+        }
+        require(
+            set(actual.keys()) == op_keys[case["operation"]],
+            case["id"] + ": accepted result carries prohibited or missing fields",
+        )
+    else:
+        raise AssertionError(case["id"] + ": invalid outcome")
     for key, value in expected.items():
         if key == "preserves_nodes":
             continue
@@ -610,6 +638,26 @@ def controls():
             res["depth_pruned"] = False
         return res
 
+    def walk_refusal_with_partial_payload(value, state):
+        try:
+            return resolve(value, state)
+        except Refusal as refusal:
+            leaked = {
+                "outcome": "refused",
+                "category": refusal.category,
+                "entries": [],
+                "depth_pruned": False,
+            }
+            if refusal.reason is not None:
+                leaked["reason"] = refusal.reason
+            return leaked
+
+    def walk_accepted_with_extra_fields(value, state):
+        res = copy.deepcopy(resolve(value, state))
+        res["error"] = {"category": "io_error"}
+        res["host_path"] = "/outside"
+        return res
+
     for name, broken in (
         ("containment-link-dotdot", collapsed),
         ("read-byte-bound", unbounded),
@@ -622,7 +670,11 @@ def controls():
         ("walk-observes-link-loop", walk_follows_links),
         ("walk-dir-replaced-by-link", walk_rejoins_from_root),
         ("walk-entry-overflow-second-branch", walk_partial_on_overflow),
+        ("walk-entry-overflow-second-branch", walk_refusal_with_partial_payload),
+        ("walk-dir-replaced-by-link", walk_refusal_with_partial_payload),
+        ("walk-mount-refused-no-xdev", walk_refusal_with_partial_payload),
         ("walk-nested-tree", walk_duplicate_entry),
+        ("walk-nested-tree", walk_accepted_with_extra_fields),
         ("walk-depth-limit-pruned", walk_hides_depth_pruned),
     ):
         try:
@@ -631,6 +683,33 @@ def controls():
             witnesses += 1
         else:
             raise AssertionError(name + ": broken evaluator survived")
+
+    # Deep-start boundary control: 513-component admitted start name + 1 child = 514 components.
+    deep_parts = ["a"] * 513
+    deep_tree = {"": {"path": "", "kind": "directory"}}
+    cur = ""
+    for part in deep_parts:
+        cur = join(cur, part)
+        deep_tree[cur] = {"path": cur, "kind": "directory"}
+    deep_file = join(cur, "f")
+    deep_tree[deep_file] = {"path": deep_file, "kind": "regular_file", "byte_length": 1}
+    deep_case = {
+        "id": "walk-deep-start-boundary",
+        "operation": "walk",
+        "profile": "no-links/v0",
+        "name": "/".join(deep_parts),
+        "max_entries": 1,
+        "max_depth": 1,
+        "recipe": [],
+        "expected": {"outcome": "accepted"},
+    }
+    deep_res = resolve(deep_case, deep_tree)
+    require(
+        deep_res["outcome"] == "accepted"
+        and len(deep_res["entries"]) == 1
+        and len(deep_res["entries"][0]["observed_path"]) == 514,
+        "deep-start boundary walk failed",
+    )
 
     # Reserved/aliasing observed_path entries must never be promoted to admitted inputs.
     obs_reserved = check_case(indexed["walk-observes-reserved-file"])

@@ -230,6 +230,7 @@ def run_schema_controls():
             ["sub", "CON"],
             ["sub", "file."],
             ["a\\b", "caf\u00e9"],
+            ["a"] * 514,
         ):
             check(
                 "observed-relative-path",
