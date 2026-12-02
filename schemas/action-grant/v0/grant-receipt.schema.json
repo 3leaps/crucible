@@ -273,8 +273,17 @@
           "reason"
         ],
         "not": {
-          "required": [
-            "consumption_ref"
+          "anyOf": [
+            {
+              "required": [
+                "consumption_ref"
+              ]
+            },
+            {
+              "required": [
+                "issued_credential"
+              ]
+            }
           ]
         },
         "properties": {
@@ -282,6 +291,87 @@
             "properties": {
               "applied_count": {
                 "const": 0
+              },
+              "unknown_count": {
+                "const": 0
+              },
+              "applied_bytes": {
+                "const": "0"
+              },
+              "unknown_bytes": {
+                "const": "0"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "withheld"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "effect_summary": {
+            "properties": {
+              "applied_count": {
+                "const": 0
+              },
+              "applied_bytes": {
+                "const": "0"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "applied"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "consumption_ref"
+        ],
+        "properties": {
+          "effect_summary": {
+            "properties": {
+              "withheld_count": {
+                "const": 0
+              },
+              "unknown_count": {
+                "const": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "partially_applied"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "consumption_ref"
+        ],
+        "properties": {
+          "effect_summary": {
+            "properties": {
+              "applied_count": {
+                "minimum": 1
               }
             }
           }
@@ -296,20 +386,6 @@
               "applied",
               "partially_applied"
             ]
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "consumption_ref"
-        ]
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "outcome": {
-            "const": "applied"
           },
           "observed_operation": {
             "properties": {

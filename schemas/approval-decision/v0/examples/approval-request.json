@@ -11,7 +11,7 @@
   "subject": {
     "profile_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
     "profile_id": "write-ticket-profile/v1",
-    "subject_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "subject_digest": "sha256:847043d0ea6ddb540498763ebb0bb69b89abc1b20e0ec41bde01c34f249185d8",
     "summary": "Issue one bounded 60m write ticket for bucket-alpha/results"
   },
   "intended_approver": {
@@ -26,5 +26,5 @@
   "challenge": "chg-20261202-0001-abcdef1234567890",
   "issued_at": "2026-12-02T10:00:00Z",
   "expires_at": "2026-12-02T10:15:00Z",
-  "request_fingerprint": "sha256:4109b9530368b55e49dfc3e62eac36e66108a6945d317a91110b2f4f71b76118"
+  "request_fingerprint": "sha256:e14902f518928f39bd87cd095c685db168bb3ce78a08e89b0795818b33a87642"
 }
