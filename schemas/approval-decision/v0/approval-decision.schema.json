@@ -132,6 +132,7 @@
     "decision_intent": {
       "type": "object",
       "required": [
+        "decision_id",
         "decision_kind",
         "decision_version",
         "request_id",
@@ -144,7 +145,26 @@
         "issued_at",
         "expires_at"
       ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "decision_kind": {
+                "const": "action_grant_confirmation"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "policy_ref"
+            ]
+          }
+        }
+      ],
       "properties": {
+        "decision_id": {
+          "$ref": "#/$defs/token"
+        },
         "decision_kind": {
           "type": "string",
           "enum": [
@@ -189,11 +209,13 @@
         },
         "issued_at": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
         },
         "expires_at": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
         }
       },
       "additionalProperties": false
@@ -395,7 +417,8 @@
         },
         "assessed_at": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
         }
       },
       "additionalProperties": false

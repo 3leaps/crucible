@@ -63,10 +63,13 @@ Confirmation postures:
   `single_use + pre_authorized`, the issuer's signed grant is the sole required
   ceremony (verified under the shared signer-profile registry and assurance
   dimensions); no separate `approval-decision` record exists.
-- `confirm_each`: requires a fresh portable `approval-decision/v0` bound to the
-  grant, grantee, request fingerprint, resolved plan, policy, and run
-  challenge. That decision is consumed with the admitted run and cannot
-  authorize a second run (`approval_replayed`).
+- `confirm_each`: requires a fresh portable `approval-decision/v0` with
+  `outcome: "allow"` and `decision_kind: "action_grant_confirmation"` bound to
+  the grant, grantee, recomputed request fingerprint, resolved plan (and pinned
+  credential profile for issuance), policy, and receiver-issued challenge. A
+  signed `deny` never admits a run (`approval_missing`). That decision is
+  consumed with the admitted run and cannot authorize a second run
+  (`approval_replayed`).
 
 ### Destructive-Effect Floors
 

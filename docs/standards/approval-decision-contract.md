@@ -73,8 +73,13 @@ separate every signed record kind:
 
 Signing input is `<domain>\n` concatenated with the RFC 8785 canonical JSON
 bytes of the signed payload (`intent` for approval decisions, `payload` for
-action grants and policy exceptions). A record's own proof, signature, computed
-digest, and verifier-derived `assessment` sit outside the signed payload.
+action grants and policy exceptions). Object keys are sorted by UTF-16 code
+units per RFC 8785 §3.2.3. All timestamps in this family are UTC RFC 3339
+instants ending in `Z` (up to microsecond precision). A record's own proof,
+signature, computed digest, and verifier-derived `assessment` sit outside the
+signed payload; outer `decision_id`, `grant_id`, and `exception_id` fields MUST
+equal their signed counterparts, and replay/revocation tracking keys on signed
+content rather than unsigned envelope metadata.
 
 Verifiers MUST reject duplicate JSON object keys, invalid Unicode, and
 non-canonical numeric representations before verifying or checking a digest. A
@@ -90,8 +95,10 @@ The relying receiver seals the request and issues an audience-bound challenge
 over the request's immutable subject, purpose, intended approver, policy pin
 (when applicable), and validity bounds (`issued_at < expires_at`).
 
-- `request_fingerprint` is independently recomputed by the receiver from the
-  accepted request fields.
+- `request_fingerprint` is independently recomputed by the receiver as
+  `SHA-256("3leaps.approval-request.v0\n" || JCS({audience, challenge,
+  expires_at, intended_approver, issued_at, policy_ref, purpose, request_id,
+  subject}))` (omitting `policy_ref` only when absent).
 - `dedupe_key` may coalesce notifications; only the durable `idempotency_key`
   identifies an earlier attempt. Reusing an idempotency key for different
   content refuses with `request_conflict`.
@@ -136,6 +143,14 @@ and binds:
 - `review_id`, `round`, `seat`, `participant`, `gate`, `claim_scope`,
   `disposition`, and `evidence_digest`.
 
+The non-circular canonical disposition subject digest is computed over
+`3leaps.review-disposition.v0\n` concatenated with the RFC 8785 canonical JSON
+of `{base_commit, claim_scope, disposition, evidence_digest, gate, head_commit,
+participant, repository_id, review_id, round, seat, tree_digest}` (excluding
+`companion_id`, `journal_event_id`, `decision_ref`, and `countersignature_refs`).
+Both `decision_ref` and any `countersignature_refs` MUST match the exact SHA-256
+digests of the referenced decision bytes and bind that exact subject digest.
+
 A human countersignature is a second signed `approval-decision` by a separate
 principal over the same disposition subject (`countersignature_refs`). A
 successor commit or tree requires a new decision (`target_changed` /
@@ -149,9 +164,12 @@ floor is usable only with a signed, finite, revocable `policy-exception`
 policy authority, proved at the assurance level of the **original** floor.
 
 The exception binds `policy_ref`, `audience`, `effect_class`, `operation_id`,
-bounded `target_scope`, `original_floor`, exact `replacement_assurance_tuples`
-and/or `allowed_lifetime`, `issued_at < expires_at`, and optional positive
-`max_uses`. Verifiers check authority, scope, expiry, revocation, and remaining
+bounded `target_scope` (for `filesystem`: `root_id` and optional `path_prefix`;
+for `broker`: `scope_id` matching the resolved broker `resolved_identity`),
+`original_floor` (which MUST match the receiver's trusted policy floor — never
+self-weakened), exact `replacement_assurance_tuples` and/or `allowed_lifetime`,
+`issued_at < expires_at`, and optional positive `max_uses`. Verifiers check
+delegated policy-officer authority, scope, expiry, revocation, and remaining
 cap at admission and current eligibility at every effect boundary, serializing
 cap debit with admission.
 

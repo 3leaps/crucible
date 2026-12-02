@@ -8,6 +8,7 @@
   "intent": {
     "audience": "review-journal-service",
     "challenge": "chg-review-20261202-001-abcdef",
+    "decision_id": "dec-countersig-20261202-001",
     "decision_kind": "review_countersignature",
     "decision_version": 0,
     "expires_at": "2026-12-02T13:15:00Z",
@@ -39,7 +40,7 @@
     "kind": "sk_ssh",
     "namespace": "3leaps-approval-decision",
     "key_id": "sk-key-bob-01",
-    "signature_b64": "c2lnOnNoYTI1NjoxZjgzMjk5ZDU1M2M3ZjViYzAzM2Y0Nzk4MDE1MjY3MmNjYjVjNTI0ODYyZmE3ZGRlMGI0OTg0NmUwOTM0ZDlj",
+    "signature_b64": "isTfxvfz7HeNtMTEV/rFGMKtemT1iXtyKQCwPSyyR8s=",
     "flags_parsed": true,
     "user_present_flag": true,
     "user_verified_flag": false

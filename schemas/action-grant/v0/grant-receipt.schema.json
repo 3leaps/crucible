@@ -110,7 +110,48 @@
           "$ref": "#/$defs/token"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "shape": {
+                "const": "pinned_adapter"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "adapter_id",
+              "executable_sha256"
+            ],
+            "properties": {
+              "effect_class": {
+                "enum": [
+                  "reclaims-space-no-delete",
+                  "deletes-rebuildable",
+                  "deletes-possibly-unrecoverable"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "shape": {
+                "const": "typed_in_process"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "implementation_id",
+              "implementation_version"
+            ]
+          }
+        }
+      ]
     },
     "evidence_refs": {
       "type": "array",
@@ -199,7 +240,8 @@
     },
     "recorded_at": {
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
     }
   },
   "additionalProperties": false,
@@ -215,6 +257,72 @@
       "then": {
         "required": [
           "exception_ref"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "refused"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "reason"
+        ],
+        "not": {
+          "required": [
+            "consumption_ref"
+          ]
+        },
+        "properties": {
+          "effect_summary": {
+            "properties": {
+              "applied_count": {
+                "const": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "enum": [
+              "applied",
+              "partially_applied"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "consumption_ref"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "applied"
+          },
+          "observed_operation": {
+            "properties": {
+              "effect_class": {
+                "const": "issues-credential"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "issued_credential"
         ]
       }
     }

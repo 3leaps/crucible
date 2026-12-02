@@ -8,6 +8,7 @@
   "intent": {
     "audience": "review-journal-service",
     "challenge": "chg-review-20261202-001-abcdef",
+    "decision_id": "dec-seat-20261202-001",
     "decision_kind": "review_disposition",
     "decision_version": 0,
     "expires_at": "2026-12-02T13:15:00Z",
@@ -38,7 +39,7 @@
   "proof": {
     "kind": "machine_ed25519",
     "key_id": "seat-key-arch-01",
-    "signature_b64": "ZWQyNTUxOTpzaGEyNTY6N2M3ZGE0NzY3MDNhYzdkMzgxYzNjYjY4MzM0NGRiMTdiZWNhYjkxMGVmZWI3OWM3MzYzMWNmZTllMDY1ODRhZA=="
+    "signature_b64": "hU7BuTEn5aaGNhk+BFKnRXchDQIZ6Wksj3U/ldRO+KM="
   },
   "assessment": {
     "verified_actor": {

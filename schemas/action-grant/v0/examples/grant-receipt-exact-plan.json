@@ -6,7 +6,7 @@
   "receipt_id": "rcp-cleanup-20261202-001",
   "grant_ref": {
     "id": "grt-cleanup-20261202-001",
-    "digest": "sha256:018d9cbbb34366d3880622e48ba8192de04a4721bca511ceb74c4042dfbb6a73"
+    "digest": "sha256:77832993961d45544cc464d718d5cefe1ea68c297d18d024ba78c003a4d689f4"
   },
   "request_ref": {
     "id": "req-cleanup-20261202-001",
@@ -14,7 +14,7 @@
   },
   "consumption_ref": {
     "id": "cns-cleanup-20261202-001",
-    "digest": "sha256:6e12bf6b57ee107d0156ad6aa56305788e97dd211b5a717b1aa3b3e0465ce3d4"
+    "digest": "sha256:46b33107ccb3567f1e7ca4b450f1c0628ff3947791dd6499eaa2f7321e8e517e"
   },
   "run_id": "run-cleanup-20261202-001",
   "batch_ids": [

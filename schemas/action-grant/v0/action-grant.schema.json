@@ -239,6 +239,39 @@
       "type": "string",
       "pattern": "^sha256:[a-f0-9]{64}$"
     },
+    "utc_instant": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+    },
+    "bounded_scalar": {
+      "oneOf": [
+        {
+          "type": "string",
+          "maxLength": 512
+        },
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "boolean"
+        }
+      ]
+    },
+    "bounded_scalar_map": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/bounded_scalar"
+      }
+    },
     "unsigned_decimal_string": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,29})$",
@@ -377,15 +410,7 @@
           "$ref": "#/$defs/token"
         },
         "params": {
-          "type": "object",
-          "maxProperties": 16,
-          "additionalProperties": {
-            "type": [
-              "string",
-              "integer",
-              "boolean"
-            ]
-          }
+          "$ref": "#/$defs/bounded_scalar_map"
         },
         "resolved_identity": {
           "$ref": "#/$defs/token"
@@ -457,14 +482,59 @@
               "maxItems": 64,
               "uniqueItems": true,
               "items": {
-                "type": [
-                  "string",
-                  "integer",
-                  "boolean"
-                ]
+                "$ref": "#/$defs/bounded_scalar"
               }
             }
           },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "scalar_type": {
+                    "const": "string"
+                  }
+                }
+              },
+              "then": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "max_length"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "allowlist"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "scalar_type": {
+                    "const": "integer"
+                  }
+                }
+              },
+              "then": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "min_int",
+                      "max_int"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "allowlist"
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
           "additionalProperties": false
         }
       ]
@@ -578,15 +648,7 @@
           "description": "Required when effect_class is issues-credential: pinned reference to the issued credential's description profile."
         },
         "inputs": {
-          "type": "object",
-          "maxProperties": 32,
-          "additionalProperties": {
-            "type": [
-              "string",
-              "integer",
-              "boolean"
-            ]
-          }
+          "$ref": "#/$defs/bounded_scalar_map"
         },
         "target": {
           "$ref": "#/$defs/target_ref"
@@ -634,15 +696,7 @@
           "$ref": "#/$defs/token"
         },
         "predicate_params": {
-          "type": "object",
-          "maxProperties": 16,
-          "additionalProperties": {
-            "type": [
-              "string",
-              "integer",
-              "boolean"
-            ]
-          }
+          "$ref": "#/$defs/bounded_scalar_map"
         }
       },
       "additionalProperties": false
@@ -713,12 +767,10 @@
           ]
         },
         "expires_at": {
-          "type": "string",
-          "format": "date-time"
+          "$ref": "#/$defs/utc_instant"
         },
         "review_by": {
-          "type": "string",
-          "format": "date-time"
+          "$ref": "#/$defs/utc_instant"
         },
         "max_uses": {
           "type": "integer",
@@ -742,15 +794,7 @@
           "additionalProperties": false
         },
         "allowed_parameters": {
-          "type": "object",
-          "maxProperties": 32,
-          "additionalProperties": {
-            "type": [
-              "string",
-              "integer",
-              "boolean"
-            ]
-          }
+          "$ref": "#/$defs/bounded_scalar_map"
         },
         "required_evidence": {
           "type": "array",
@@ -865,8 +909,7 @@
           "$ref": "#/$defs/token"
         },
         "issued_at": {
-          "type": "string",
-          "format": "date-time"
+          "$ref": "#/$defs/utc_instant"
         },
         "operation": {
           "$ref": "#/$defs/operation_spec"

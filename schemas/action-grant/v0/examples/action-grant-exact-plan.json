@@ -98,7 +98,7 @@
     "kind": "sk_ssh",
     "namespace": "3leaps-action-grant",
     "key_id": "sk-key-alice-01",
-    "signature_b64": "c2lnOnNoYTI1Njo3MjU4NGU3ZTQxMDA2OWU0NmQzZDhmYTE0OGNjMGU3Y2RhMDU2OTQ4NDlhZmY5ZDEzN2EyYjBhYTE3NWFiYmI2",
+    "signature_b64": "J0vYDu/MmIqQdEF6p/tQAzzZEs4YP4i4E1Pcd4B2mGY=",
     "flags_parsed": true,
     "user_present_flag": true,
     "user_verified_flag": true

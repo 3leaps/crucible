@@ -23,12 +23,12 @@
   "journal_event_id": "evt-20261202-0042",
   "decision_ref": {
     "id": "dec-seat-20261202-001",
-    "digest": "sha256:4704f170608b39512e87de7666afe69f8e44b183eda0f44307db20918eef1eb8"
+    "digest": "sha256:b43c3f707b09715b06ecea1f3e8313f75c225556baf19b1a23830dc04aa2351d"
   },
   "countersignature_refs": [
     {
       "id": "dec-countersig-20261202-001",
-      "digest": "sha256:945720f3fa17a2f3364a8953bd721c1e795ba95555528986cee3d49aea931e44"
+      "digest": "sha256:1a962939005478a844067e54b72f1e59f82dff2d29005ab888ea405aa3940bfb"
     }
   ]
 }

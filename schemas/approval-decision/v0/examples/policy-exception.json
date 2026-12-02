@@ -18,7 +18,7 @@
       "scope": "example-org"
     },
     "max_uses": 5,
-    "operation_id": "cleanup.prune",
+    "operation_id": "cleanup.prune_permanent",
     "original_floor": {
       "acceptable_assurance_tuples": [
         {
@@ -55,7 +55,7 @@
     "kind": "sk_ssh",
     "namespace": "3leaps-policy-exception",
     "key_id": "sk-key-carol-policy-01",
-    "signature_b64": "c2lnOnNoYTI1Njo0NjI3YTg3Y2I1NmQ5MDVhYmQ1N2VjNzAyMDViNzdlNzQwMGFlMjEwY2IzMjE3ZmQwZWExMWYzZWUzNTUyMDY2",
+    "signature_b64": "0nt4qXXsPWMrmXfurTUrN7FSHD4Nz4IuoI17LrbmWV0=",
     "flags_parsed": true,
     "user_present_flag": true,
     "user_verified_flag": true
