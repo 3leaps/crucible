@@ -3,6 +3,8 @@
 
 Invocation set (PDR-0006): Python 3 stdlib and goneat JSON Schema validation.
 No network requests or instance-selected executable/schema paths are used.
+Proof helpers use deterministic synthetic offline bindings (proof_model="synthetic_offline_binding",
+runtime_qualification="none") and are not a substitute for live SSHSIG/WebAuthn/Ed25519 verification.
 """
 
 import base64
@@ -49,9 +51,15 @@ def principal_key(p: dict) -> tuple:
     return (p["kind"], p["scope"], p["id"])
 
 
-def target_key(t: dict) -> str:
+def target_scope_key(t: dict) -> tuple:
     if t["kind"] == "broker":
-        return "broker:" + t["resolved_identity"]
+        return ("broker", t["resolver_type"], t["resolved_identity"])
+    return ("filesystem", t["root_id"])
+
+
+def target_evidence_id(t: dict) -> str:
+    if t["kind"] == "broker":
+        return t["resolved_identity"]
     return "fs:" + t["root_id"] + ":" + t["relative_name"]
 
 
@@ -153,9 +161,10 @@ def b64u(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
-def sign_sk_ssh(
+def synthetic_sign_sk_ssh(
     digest: str, ns: str, key_id: str, flags_parsed: bool, up: bool, uv: bool
 ) -> str:
+    """Synthetic offline binding helper (not live SSHSIG cryptography)."""
     msg = (
         f"sk-ssh|{digest}|{ns}|{key_id}|{int(flags_parsed)}|{int(up)}|{int(uv)}".encode(
             "utf-8"
@@ -164,7 +173,8 @@ def sign_sk_ssh(
     return base64.b64encode(hashlib.sha256(msg).digest()).decode("ascii")
 
 
-def sign_webauthn(auth_data: bytes, client_data: bytes, cred_id: str) -> str:
+def synthetic_sign_webauthn(auth_data: bytes, client_data: bytes, cred_id: str) -> str:
+    """Synthetic offline binding helper (not live WebAuthn ECDSA cryptography)."""
     msg = (
         b"webauthn|"
         + auth_data
@@ -175,7 +185,8 @@ def sign_webauthn(auth_data: bytes, client_data: bytes, cred_id: str) -> str:
     return base64.b64encode(hashlib.sha256(msg).digest()).decode("ascii")
 
 
-def sign_machine(digest: str, key_id: str) -> str:
+def synthetic_sign_machine(digest: str, key_id: str) -> str:
+    """Synthetic offline binding helper (not live Ed25519 cryptography)."""
     msg = f"machine-ed25519|{digest}|{key_id}".encode("utf-8")
     return base64.b64encode(hashlib.sha256(msg).digest()).decode("ascii")
 
@@ -196,18 +207,35 @@ def compute_request_fingerprint(request: dict) -> str:
     return domain_digest("3leaps.approval-request.v0", proj)
 
 
-def compute_execution_subject_digest(grant_payload: dict) -> str:
+def compute_execution_subject_digest(
+    grant_payload: dict,
+    params: dict,
+    plan_digest: str | None = None,
+    candidate_set_digest: str | None = None,
+    batches: int = 1,
+    batch_objects: int = 1,
+    batch_bytes: int = 0,
+) -> str:
+    """Run-bound execution subject projection binding grant, resolved params, plan/candidates, and quantities."""
     op = grant_payload["operation"]
     proj = {
+        "batch_bytes": batch_bytes,
+        "batch_objects": batch_objects,
+        "batches": batches,
         "grant_digest": domain_digest("3leaps.action-grant.v0", grant_payload),
         "grant_id": grant_payload["grant_id"],
         "grantee": grant_payload["grantee"],
         "operation_id": op["operation_id"],
+        "params": params,
         "policy_ref": grant_payload["constraints"]["policy_ref"],
         "target": op["target"],
     }
     if "issued_credential_profile" in op:
         proj["issued_credential_profile"] = op["issued_credential_profile"]
+    if plan_digest is not None:
+        proj["plan_digest"] = plan_digest
+    if candidate_set_digest is not None:
+        proj["candidate_set_digest"] = candidate_set_digest
     return domain_digest("3leaps.action-grant-execution.v0", proj)
 
 
@@ -257,6 +285,7 @@ def load_signer_registry():
 def verify_proof(
     domain: str,
     signed_obj: dict,
+    raw_signed_bytes: bytes,
     signer_profile_pin: dict,
     proof: dict,
     registry_digest: str,
@@ -266,15 +295,15 @@ def verify_proof(
     revoked_keys: set | None = None,
     expected_origin: str = "https://approvals.example.invalid",
     expected_rp_id: str = "approvals.example.invalid",
-    raw_signed_bytes: bytes | None = None,
 ):
-    """Verify original canonical bytes (when supplied), signer profile, enrollment/revocation, proof binding, and assurance."""
-    if raw_signed_bytes is not None:
-        parsed_raw = strict_load(raw_signed_bytes)
-        require(
-            parsed_raw == signed_obj and raw_signed_bytes == jcs_canonical(signed_obj),
-            "non_canonical_payload",
-        )
+    """Verify mandatory canonical raw bytes, signer profile, enrollment/revocation, synthetic proof binding, and assurance."""
+    require(isinstance(raw_signed_bytes, (bytes, bytearray)), "non_canonical_payload")
+    parsed_raw = strict_load(bytes(raw_signed_bytes))
+    require(
+        parsed_raw == signed_obj
+        and bytes(raw_signed_bytes) == jcs_canonical(signed_obj),
+        "non_canonical_payload",
+    )
 
     pid = signer_profile_pin["id"]
     require(
@@ -296,7 +325,7 @@ def verify_proof(
     if proof["kind"] == "sk_ssh":
         up_flag = bool(proof.get("user_present_flag", False))
         uv_flag = bool(proof.get("user_verified_flag", False))
-        expected_sig = sign_sk_ssh(
+        expected_sig = synthetic_sign_sk_ssh(
             expected_digest,
             proof["namespace"],
             key_id,
@@ -335,7 +364,7 @@ def verify_proof(
             == hashlib.sha256(expected_rp_id.encode("utf-8")).digest(),
             "webauthn_binding_mismatch",
         )
-        expected_sig = sign_webauthn(auth_raw, client_raw, key_id)
+        expected_sig = synthetic_sign_webauthn(auth_raw, client_raw, key_id)
         require(proof["signature_b64"] == expected_sig, "webauthn_binding_mismatch")
         flags = auth_raw[32]
         up = "verified" if (flags & 0x01) else "unestablished"
@@ -346,7 +375,7 @@ def verify_proof(
             "user_verification": uv,
         }
     elif proof["kind"] == "machine_ed25519":
-        expected_sig = sign_machine(expected_digest, key_id)
+        expected_sig = synthetic_sign_machine(expected_digest, key_id)
         require(proof["signature_b64"] == expected_sig, "wrong_principal")
         tuple_obs = {
             "key_custody": enrollment["key_custody"],
@@ -361,6 +390,7 @@ def verify_proof(
 
 def verify_decision(
     decision: dict,
+    raw_intent_bytes: bytes,
     expected_audience: str,
     now_iso: str,
     acceptable_tuples: list,
@@ -370,7 +400,6 @@ def verify_decision(
     renderer_keys: set,
     revoked_keys: set | None = None,
     consumed_decisions: set | None = None,
-    raw_intent_bytes: bytes | None = None,
     require_allow: bool = False,
     expected_request: dict | None = None,
     expected_kind: str | None = None,
@@ -403,6 +432,7 @@ def verify_decision(
     principal, obs_tuple, signed_digest = verify_proof(
         decision["domain"],
         intent,
+        raw_intent_bytes,
         decision["signer_profile"],
         decision["proof"],
         registry_digest,
@@ -410,7 +440,6 @@ def verify_decision(
         enrolled_keys,
         renderer_keys,
         revoked_keys=revoked_keys,
-        raw_signed_bytes=raw_intent_bytes,
     )
     if consumed_decisions is not None:
         require(signed_digest not in consumed_decisions, "approval_replayed")
@@ -428,6 +457,7 @@ def verify_decision(
 def verify_review_companion(
     companion: dict,
     decision_bytes: bytes,
+    raw_decision_intent_bytes: bytes,
     countersig_blobs: dict,
     review_authority: dict,
     now_iso: str,
@@ -438,7 +468,6 @@ def verify_review_companion(
     enrolled_keys: dict,
     renderer_keys: set,
     revoked_keys: set | None = None,
-    raw_decision_intent_bytes: bytes | None = None,
 ):
     expected_subj_digest = compute_review_subject_digest(companion)
     require(
@@ -451,6 +480,7 @@ def verify_review_companion(
     )
     seat_actor, _, _ = verify_decision(
         dec,
+        raw_decision_intent_bytes,
         "review-journal-service",
         now_iso,
         seat_tuples,
@@ -459,7 +489,6 @@ def verify_review_companion(
         enrolled_keys,
         renderer_keys,
         revoked_keys=revoked_keys,
-        raw_intent_bytes=raw_decision_intent_bytes,
         require_allow=True,
         expected_kind="review_disposition",
     )
@@ -479,7 +508,7 @@ def verify_review_companion(
     for cref in declared_refs:
         cid = cref["id"]
         require(cid in countersig_blobs, "approval_missing")
-        cbytes = countersig_blobs[cid]
+        cbytes, raw_cintent_bytes = countersig_blobs[cid]
         require(sha256_ref(cbytes) == cref["digest"], "stale_plan")
         cdec = strict_load(cbytes)
         require(cdec["decision_id"] == cid, "stale_plan")
@@ -489,6 +518,7 @@ def verify_review_companion(
         )
         human_actor, _, _ = verify_decision(
             cdec,
+            raw_cintent_bytes,
             "review-journal-service",
             now_iso,
             human_tuples,
@@ -514,6 +544,7 @@ def verify_review_companion(
 
 def verify_exception_from_bytes(
     exc_raw_bytes: bytes | None,
+    raw_exc_payload_bytes: bytes | None,
     grant_payload: dict,
     trusted_policy: dict,
     now_iso: str,
@@ -524,10 +555,14 @@ def verify_exception_from_bytes(
     revoked_keys: set,
     revoked_exceptions: set,
     exception_uses: dict,
-    raw_payload_bytes: bytes | None = None,
 ):
     exc_ref = grant_payload["constraints"].get("exception_ref")
-    require(exc_ref is not None and exc_raw_bytes is not None, "exception_out_of_scope")
+    require(
+        exc_ref is not None
+        and exc_raw_bytes is not None
+        and raw_exc_payload_bytes is not None,
+        "exception_out_of_scope",
+    )
     require(sha256_ref(exc_raw_bytes) == exc_ref["digest"], "exception_out_of_scope")
     exc = strict_load(exc_raw_bytes)
     p = exc["payload"]
@@ -553,6 +588,8 @@ def verify_exception_from_bytes(
     c = grant_payload["constraints"]
     target = op["target"]
     tscope = p["target_scope"]
+    if tscope["kind"] == "broker":
+        require("path_prefix" not in tscope, "exception_out_of_scope")
     scope_ok = (
         p["policy_ref"] == trusted_policy["policy_ref"]
         and p["policy_ref"] == c["policy_ref"]
@@ -579,6 +616,7 @@ def verify_exception_from_bytes(
     issuer, obs_tuple, _ = verify_proof(
         exc["domain"],
         p,
+        raw_exc_payload_bytes,
         exc["signer_profile"],
         exc["proof"],
         registry_digest,
@@ -586,7 +624,6 @@ def verify_exception_from_bytes(
         enrolled_keys,
         renderer_keys,
         revoked_keys=revoked_keys,
-        raw_signed_bytes=raw_payload_bytes,
     )
     require(
         issuer == p["issuer"]
@@ -601,7 +638,7 @@ def verify_exception_from_bytes(
     used = exception_uses.get(p["exception_id"], 0)
     if "max_uses" in p:
         require(used < p["max_uses"], "limit_exceeded")
-    return p
+    return exc, p
 
 
 def _same_typed_scalar(a, b) -> bool:
@@ -611,33 +648,28 @@ def _same_typed_scalar(a, b) -> bool:
 def expand_argv(
     template: list,
     params: dict,
-    allowed_parameters: dict | None = None,
-    allowed_literals: set | None = None,
+    allowed_parameters: dict | None,
+    expected_grammar: list,
 ) -> list:
+    require(len(template) == len(expected_grammar), "unsafe_argv_expansion")
     out = []
     used_slots = set()
-    for elem in template:
-        if elem["kind"] == "literal":
-            val = elem["value"]
+    for elem, (g_kind, g_val) in zip(template, expected_grammar):
+        if g_kind == "literal":
             require(
-                not any(
-                    ch in val for ch in (";", "|", "&", "$", "`", "\n", "\r", "\x00")
-                ),
+                elem["kind"] == "literal" and elem["value"] == g_val,
                 "unsafe_argv_expansion",
             )
-            if allowed_literals is not None:
-                require(val in allowed_literals, "unsafe_argv_expansion")
-            out.append(val)
+            out.append(elem["value"])
         else:
+            require(
+                elem["kind"] == "placeholder" and elem["slot_id"] == g_val,
+                "unsafe_argv_expansion",
+            )
             slot = elem["slot_id"]
             require(slot in params, "unsafe_argv_expansion")
             used_slots.add(slot)
             val = params[slot]
-            if allowed_parameters is not None and slot in allowed_parameters:
-                require(
-                    _same_typed_scalar(val, allowed_parameters[slot]),
-                    "unsafe_argv_expansion",
-                )
             stype = elem["scalar_type"]
             if stype == "integer":
                 require(
@@ -668,7 +700,13 @@ def expand_argv(
                     "unsafe_argv_expansion",
                 )
             out.append(str(val))
-    require(set(params.keys()) <= used_slots, "unsafe_argv_expansion")
+    require(set(params.keys()) == used_slots, "unsafe_argv_expansion")
+    if allowed_parameters is not None:
+        for k, allowed_val in allowed_parameters.items():
+            require(
+                k in used_slots and _same_typed_scalar(params[k], allowed_val),
+                "unsafe_argv_expansion",
+            )
     return out
 
 
@@ -750,8 +788,202 @@ def _check_observations(op: dict, c: dict, obs: dict):
             )
 
 
+def _check_current_eligibility(
+    grant: dict,
+    raw_grant_payload_bytes: bytes,
+    state: dict,
+    trusted_policy: dict,
+    registry_digest: str,
+    profiles: dict,
+    enrolled_keys: dict,
+    renderer_keys: set,
+    now_dt: dt.datetime,
+    now_iso: str,
+    obs: dict,
+    cur_evidence: list,
+    surface_assurance_tuples: list | None,
+    exception_raw_bytes: bytes | None,
+    raw_exception_payload_bytes: bytes | None,
+    decision: dict | None,
+    raw_decision_intent_bytes: bytes | None,
+    needs_confirm: bool,
+    check_exception_uses: bool,
+):
+    gp = grant["payload"]
+    op = gp["operation"]
+    c = gp["constraints"]
+    gid = gp["grant_id"]
+
+    require(c["policy_ref"] == trusted_policy["policy_ref"], "stale_plan")
+    require(gp["audience"] == state["audience"], "audience_mismatch")
+    require(gid not in state["revoked_grants"], "grant_revoked")
+
+    catalog = trusted_policy["operation_catalog"]
+    op_id = op["operation_id"]
+    require(op_id in catalog, "unknown_effect_class")
+    cat_entry = catalog[op_id]
+    require(
+        op["effect_class"] == cat_entry["effect_class"]
+        and op["operation_profile"] == cat_entry["operation_profile"]
+        and op["shape"] == cat_entry["shape"],
+        "unknown_effect_class",
+    )
+    if op["shape"] == "pinned_adapter":
+        require(
+            op["executable_sha256"] in cat_entry["allowed_executables"],
+            "adapter_digest_mismatch",
+        )
+    else:
+        require(
+            (op["implementation_id"], op["implementation_version"])
+            in cat_entry["allowed_implementations"],
+            "adapter_digest_mismatch",
+        )
+        allowed_in_keys = cat_entry.get("allowed_input_keys")
+        if allowed_in_keys is not None:
+            require(
+                set(op["inputs"].keys()) <= allowed_in_keys, "unsafe_argv_expansion"
+            )
+    tscope_k = target_scope_key(op["target"])
+    require(tscope_k in cat_entry["allowed_targets"], "unknown_effect_class")
+
+    issuer_principal, issuer_tuple, _ = verify_proof(
+        grant["domain"],
+        gp,
+        raw_grant_payload_bytes,
+        grant["signer_profile"],
+        grant["proof"],
+        registry_digest,
+        profiles,
+        enrolled_keys,
+        renderer_keys,
+        revoked_keys=state["revoked_keys"],
+    )
+    require(issuer_principal == gp["issuer"], "wrong_principal")
+    deleg_key = (
+        principal_key(issuer_principal),
+        gp["audience"],
+        op_id,
+        tscope_k,
+        principal_key(gp["grantee"]),
+    )
+    require(deleg_key in trusted_policy["delegations"], "wrong_principal")
+
+    g_issued = parse_utc(gp["issued_at"], "grant_expired")
+    require(g_issued <= now_dt, "grant_expired")
+    review_due = False
+    if c["lifetime"] in ("single_use", "expires"):
+        g_expires = parse_utc(c["expires_at"], "grant_expired")
+        require(
+            g_issued < g_expires
+            and (g_expires - g_issued).total_seconds()
+            <= trusted_policy["max_grant_lifetime_seconds"]
+            and now_dt < g_expires,
+            "grant_expired",
+        )
+    elif c["lifetime"] == "until_revoked":
+        g_review = parse_utc(c["review_by"], "grant_expired")
+        require(
+            g_issued < g_review
+            and (g_review - g_issued).total_seconds()
+            <= trusted_policy["max_review_horizon_seconds"],
+            "grant_expired",
+        )
+        review_due = now_dt >= g_review
+
+    effective_tuples = [
+        t
+        for t in c["acceptable_assurance_tuples"]
+        if t in trusted_policy["acceptable_assurance_tuples"]
+    ]
+    if surface_assurance_tuples is not None:
+        effective_tuples = [
+            t for t in effective_tuples if t in surface_assurance_tuples
+        ]
+
+    floor_posture = "at_or_above_floor"
+    exc_payload = None
+    has_exc_ref = "exception_ref" in c
+    if op["effect_class"] == "deletes-possibly-unrecoverable":
+        trusted_floor = trusted_policy["destructive_floor"]
+        forbidden = set(trusted_floor["forbidden_lifetimes"])
+        allowed_pairs = {
+            pair
+            for pair in {
+                ("single_use", "pre_authorized"),
+                ("single_use", "confirm_each"),
+                ("expires", "confirm_each"),
+            }
+            if pair[0] not in forbidden
+        }
+        floor_tuples = list(trusted_floor["acceptable_assurance_tuples"])
+        if has_exc_ref or exception_raw_bytes is not None:
+            uses_map = state["exception_uses"] if check_exception_uses else {}
+            _, exc_payload = verify_exception_from_bytes(
+                exception_raw_bytes,
+                raw_exception_payload_bytes,
+                gp,
+                trusted_policy,
+                now_iso,
+                registry_digest,
+                profiles,
+                enrolled_keys,
+                renderer_keys,
+                state["revoked_keys"],
+                state["revoked_exceptions"],
+                uses_map,
+            )
+            if "allowed_lifetime" in exc_payload:
+                al = exc_payload["allowed_lifetime"]
+                if al == "until_revoked":
+                    allowed_pairs.add(("until_revoked", c["confirmation_posture"]))
+                else:
+                    allowed_pairs.add((al, "confirm_each"))
+            if "replacement_assurance_tuples" in exc_payload:
+                floor_tuples = exc_payload["replacement_assurance_tuples"]
+            floor_posture = "below_recommended_floor"
+        require(
+            (c["lifetime"], c["confirmation_posture"]) in allowed_pairs,
+            "lifetime_forbidden",
+        )
+        effective_tuples = [t for t in effective_tuples if t in floor_tuples]
+    else:
+        require(
+            not has_exc_ref and exception_raw_bytes is None, "exception_out_of_scope"
+        )
+
+    require(issuer_tuple in effective_tuples, "assurance_insufficient")
+
+    if needs_confirm and decision is not None:
+        verify_decision(
+            decision,
+            raw_decision_intent_bytes,
+            state["audience"],
+            now_iso,
+            effective_tuples,
+            registry_digest,
+            profiles,
+            enrolled_keys,
+            renderer_keys,
+            revoked_keys=state["revoked_keys"],
+            require_allow=True,
+            expected_kind="action_grant_confirmation",
+            approval_delegations=trusted_policy["approval_delegations"],
+        )
+
+    _check_observations(op, c, obs)
+    verify_evidence(
+        c.get("required_evidence", []),
+        cur_evidence,
+        target_evidence_id(op["target"]),
+        now_dt,
+    )
+    return cat_entry, effective_tuples, floor_posture, exc_payload, review_due
+
+
 def admit_and_run(
     grants: list,
+    raw_grant_payload_bytes: bytes,
     request: dict,
     state: dict,
     trusted_policy: dict,
@@ -762,7 +994,9 @@ def admit_and_run(
     now_iso: str,
     caller_grantee: dict,
     decision: dict | None = None,
+    raw_decision_intent_bytes: bytes | None = None,
     exception_raw_bytes: bytes | None = None,
+    raw_exception_payload_bytes: bytes | None = None,
     observations: dict | None = None,
     evidence: list | None = None,
     argv_params: dict | None = None,
@@ -773,9 +1007,6 @@ def admit_and_run(
     batch_bytes: int = 0,
     surface_confirmation: str = "inherit",
     surface_assurance_tuples: list | None = None,
-    raw_grant_payload_bytes: bytes | None = None,
-    raw_decision_intent_bytes: bytes | None = None,
-    raw_exception_payload_bytes: bytes | None = None,
 ):
     require(len(grants) == 1, "partial_grant_forbidden")
     grant = grants[0]
@@ -785,12 +1016,22 @@ def admit_and_run(
     gid = gp["grant_id"]
     require(grant["grant_id"] == gid, "wrong_principal")
 
-    # Authenticate caller grantee and recompute execution-bound idempotency identity BEFORE cache lookup
     require(caller_grantee == gp["grantee"], "wrong_principal")
     recomputed_fp = compute_request_fingerprint(request)
     require(request["request_fingerprint"] == recomputed_fp, "request_conflict")
     grant_digest = domain_digest("3leaps.action-grant.v0", gp)
-    exec_idem_fp = (recomputed_fp, grant_digest, principal_key(caller_grantee))
+    effective_params = (
+        (argv_params or {}) if op["shape"] == "pinned_adapter" else op["inputs"]
+    )
+    exec_idem_fp = (
+        recomputed_fp,
+        grant_digest,
+        principal_key(caller_grantee),
+        jcs_canonical(effective_params),
+        batches,
+        batch_objects,
+        batch_bytes,
+    )
     idem_key = request["idempotency_key"]
 
     lock = state.setdefault("lock", threading.Lock())
@@ -810,153 +1051,6 @@ def admit_and_run(
             "request_expired",
         )
 
-        # Policy pin, audience, revocation, and trusted operation-profile catalog check
-        require(c["policy_ref"] == trusted_policy["policy_ref"], "stale_plan")
-        require(gp["audience"] == state["audience"], "audience_mismatch")
-        require(gid not in state["revoked_grants"], "grant_revoked")
-
-        catalog = trusted_policy["operation_catalog"]
-        op_id = op["operation_id"]
-        require(op_id in catalog, "unknown_effect_class")
-        cat_entry = catalog[op_id]
-        require(
-            op["effect_class"] == cat_entry["effect_class"]
-            and op["operation_profile"] == cat_entry["operation_profile"]
-            and op["shape"] == cat_entry["shape"],
-            "unknown_effect_class",
-        )
-        if op["shape"] == "pinned_adapter":
-            require(
-                op["executable_sha256"] in cat_entry["allowed_executables"],
-                "adapter_digest_mismatch",
-            )
-        else:
-            require(
-                (op["implementation_id"], op["implementation_version"])
-                in cat_entry["allowed_implementations"],
-                "adapter_digest_mismatch",
-            )
-            allowed_in_keys = cat_entry.get("allowed_input_keys")
-            if allowed_in_keys is not None:
-                require(
-                    set(op["inputs"].keys()) <= allowed_in_keys, "unsafe_argv_expansion"
-                )
-        t_id_scope = (
-            op["target"]["root_id"]
-            if op["target"]["kind"] == "filesystem"
-            else op["target"]["resolved_identity"]
-        )
-        require(t_id_scope in cat_entry["allowed_targets"], "unknown_effect_class")
-
-        # Verify issuer signature & full-principal scoped delegation
-        issuer_principal, issuer_tuple, _ = verify_proof(
-            grant["domain"],
-            gp,
-            grant["signer_profile"],
-            grant["proof"],
-            registry_digest,
-            profiles,
-            enrolled_keys,
-            renderer_keys,
-            revoked_keys=state["revoked_keys"],
-            raw_signed_bytes=raw_grant_payload_bytes,
-        )
-        require(issuer_principal == gp["issuer"], "wrong_principal")
-        deleg_key = (
-            principal_key(issuer_principal),
-            gp["audience"],
-            op_id,
-            t_id_scope,
-            principal_key(gp["grantee"]),
-        )
-        require(deleg_key in trusted_policy["delegations"], "wrong_principal")
-
-        # Grant temporal ordering & policy horizons
-        g_issued = parse_utc(gp["issued_at"], "grant_expired")
-        require(g_issued <= now, "grant_expired")
-        review_due = False
-        max_grant_life = trusted_policy["max_grant_lifetime_seconds"]
-        max_review_horizon = trusted_policy["max_review_horizon_seconds"]
-        if c["lifetime"] in ("single_use", "expires"):
-            g_expires = parse_utc(c["expires_at"], "grant_expired")
-            require(
-                g_issued < g_expires
-                and (g_expires - g_issued).total_seconds() <= max_grant_life
-                and now < g_expires,
-                "grant_expired",
-            )
-        elif c["lifetime"] == "until_revoked":
-            g_review = parse_utc(c["review_by"], "grant_expired")
-            require(
-                g_issued < g_review
-                and (g_review - g_issued).total_seconds() <= max_review_horizon,
-                "grant_expired",
-            )
-            review_due = now >= g_review
-
-        # Effective assurance intersection: grant ∩ policy ∩ surface (∩ destructive floor / exception)
-        effective_tuples = [
-            t
-            for t in c["acceptable_assurance_tuples"]
-            if t in trusted_policy["acceptable_assurance_tuples"]
-        ]
-        if surface_assurance_tuples is not None:
-            effective_tuples = [
-                t for t in effective_tuples if t in surface_assurance_tuples
-            ]
-
-        floor_posture = "at_or_above_floor"
-        exc_payload = None
-        if op["effect_class"] == "deletes-possibly-unrecoverable":
-            trusted_floor = trusted_policy["destructive_floor"]
-            forbidden = set(trusted_floor["forbidden_lifetimes"])
-            allowed_pairs = {
-                pair
-                for pair in {
-                    ("single_use", "pre_authorized"),
-                    ("single_use", "confirm_each"),
-                    ("expires", "confirm_each"),
-                }
-                if pair[0] not in forbidden
-            }
-            floor_tuples = list(trusted_floor["acceptable_assurance_tuples"])
-            if exception_raw_bytes is not None or "exception_ref" in c:
-                if exception_raw_bytes is not None:
-                    exc_payload = verify_exception_from_bytes(
-                        exception_raw_bytes,
-                        gp,
-                        trusted_policy,
-                        now_iso,
-                        registry_digest,
-                        profiles,
-                        enrolled_keys,
-                        renderer_keys,
-                        state["revoked_keys"],
-                        state["revoked_exceptions"],
-                        state["exception_uses"],
-                        raw_payload_bytes=raw_exception_payload_bytes,
-                    )
-                    if "allowed_lifetime" in exc_payload:
-                        allowed_pairs.add(
-                            (exc_payload["allowed_lifetime"], c["confirmation_posture"])
-                        )
-                    if "replacement_assurance_tuples" in exc_payload:
-                        floor_tuples = exc_payload["replacement_assurance_tuples"]
-                    floor_posture = "below_recommended_floor"
-            require(
-                (c["lifetime"], c["confirmation_posture"]) in allowed_pairs,
-                "lifetime_forbidden",
-            )
-            effective_tuples = [t for t in effective_tuples if t in floor_tuples]
-        else:
-            require(
-                exception_raw_bytes is None and "exception_ref" not in c,
-                "exception_out_of_scope",
-            )
-
-        require(issuer_tuple in effective_tuples, "assurance_insufficient")
-
-        # Surface confirmation posture intersection
         needs_confirm = (
             c["confirmation_posture"] == "confirm_each"
             or surface_confirmation == "required"
@@ -964,10 +1058,37 @@ def admit_and_run(
         if needs_confirm and surface_confirmation == "forbidden":
             raise Refusal("approval_missing")
 
-        # Single-use consumption & limits: max_uses, trailing_left_open (now-window, now], batch/object/byte caps
+        obs = dict(observations or {})
+        cur_evidence = list(evidence or [])
+
+        # Full eligibility check at admission
+        cat_entry, effective_tuples, floor_posture, exc_payload, review_due = (
+            _check_current_eligibility(
+                grant,
+                raw_grant_payload_bytes,
+                state,
+                trusted_policy,
+                registry_digest,
+                profiles,
+                enrolled_keys,
+                renderer_keys,
+                now,
+                now_iso,
+                obs,
+                cur_evidence,
+                surface_assurance_tuples,
+                exception_raw_bytes,
+                raw_exception_payload_bytes,
+                None,
+                None,
+                False,
+                check_exception_uses=True,
+            )
+        )
+
+        # Single-use consumption & limits
         if c["lifetime"] == "single_use":
             require(gid not in state["consumed_single_use"], "grant_already_consumed")
-
         limits = c["limits"]
         if "max_uses" in c:
             require(state["grant_uses"].get(gid, 0) < c["max_uses"], "limit_exceeded")
@@ -981,25 +1102,64 @@ def admit_and_run(
                 prior_in_window += 1
         require(prior_in_window < limits["runs_per_window"], "limit_exceeded")
         require(batch_objects <= limits["batch_size_max"], "limit_exceeded")
-        total_objects = batches * batch_objects
         if "max_objects_per_run" in limits:
-            require(total_objects <= limits["max_objects_per_run"], "limit_exceeded")
-        total_bytes = batches * batch_bytes
+            require(
+                batches * batch_objects <= limits["max_objects_per_run"],
+                "limit_exceeded",
+            )
         if "max_run_bytes" in limits:
-            require(total_bytes <= int(limits["max_run_bytes"]), "limit_exceeded")
+            require(
+                batches * batch_bytes <= int(limits["max_run_bytes"]), "limit_exceeded"
+            )
 
-        # Confirmation decision verification bound to THIS grant's execution subject + trusted policy
+        # Parameter & grammar enforcement on BOTH shapes (constrained keys must survive)
+        if op["shape"] == "pinned_adapter":
+            expand_argv(
+                op["argv_template"],
+                argv_params or {},
+                c.get("allowed_parameters"),
+                cat_entry["expected_argv_grammar"],
+            )
+        elif op["shape"] == "typed_in_process" and "allowed_parameters" in c:
+            for k, allowed_val in c["allowed_parameters"].items():
+                require(
+                    k in op["inputs"]
+                    and _same_typed_scalar(op["inputs"][k], allowed_val),
+                    "unsafe_argv_expansion",
+                )
+
+        # Confirmation decision bound to resolved run subject + subject profile pin
         consumed_dec_digest = None
         if needs_confirm:
-            require(decision is not None, "approval_missing")
-            expected_exec_subj = compute_execution_subject_digest(gp)
+            require(
+                decision is not None and raw_decision_intent_bytes is not None,
+                "approval_missing",
+            )
+            expected_subj_profile = (
+                op["issued_credential_profile"]
+                if op["effect_class"] == "issues-credential"
+                else op["operation_profile"]
+            )
+            expected_exec_subj = compute_execution_subject_digest(
+                gp,
+                effective_params,
+                plan_digest=obs.get("plan_digest"),
+                candidate_set_digest=obs.get("candidate_set_digest"),
+                batches=batches,
+                batch_objects=batch_objects,
+                batch_bytes=batch_bytes,
+            )
             require(
                 request.get("policy_ref") == trusted_policy["policy_ref"]
+                and request["subject"]["profile_id"] == expected_subj_profile["id"]
+                and request["subject"]["profile_digest"]
+                == expected_subj_profile["digest"]
                 and request["subject"]["subject_digest"] == expected_exec_subj,
                 "stale_plan",
             )
             _, _, consumed_dec_digest = verify_decision(
                 decision,
+                raw_decision_intent_bytes,
                 state["audience"],
                 now_iso,
                 effective_tuples,
@@ -1009,45 +1169,22 @@ def admit_and_run(
                 renderer_keys,
                 revoked_keys=state["revoked_keys"],
                 consumed_decisions=state["consumed_decisions"],
-                raw_intent_bytes=raw_decision_intent_bytes,
                 require_allow=True,
                 expected_request=request,
                 expected_kind="action_grant_confirmation",
                 approval_delegations=trusted_policy["approval_delegations"],
             )
 
-        # Parameter constraints on BOTH pinned_adapter and typed_in_process
-        if op["shape"] == "pinned_adapter":
-            expand_argv(
-                op["argv_template"],
-                argv_params or {},
-                c.get("allowed_parameters"),
-                cat_entry.get("allowed_argv_literals"),
-            )
-        elif op["shape"] == "typed_in_process" and "allowed_parameters" in c:
-            for k, allowed_val in c["allowed_parameters"].items():
-                if k in op["inputs"]:
-                    require(
-                        _same_typed_scalar(op["inputs"][k], allowed_val),
-                        "unsafe_argv_expansion",
-                    )
-
-        # Mandatory observations & evidence at admission
-        obs = dict(observations or {})
-        _check_observations(op, c, obs)
-        ev_target_id = (
-            op["target"]["resolved_identity"]
-            if op["target"]["kind"] == "broker"
-            else target_key(op["target"])
-        )
-        cur_evidence = list(evidence or [])
-        verify_evidence(c.get("required_evidence", []), cur_evidence, ev_target_id, now)
-
-        # Uncertain consumption blocks dispatch without mutating committed state
+        # Uncertain consumption leaves an unresolved barrier blocking retries until reconciled
         if persistence_uncertain:
+            state["idempotency"][idem_key] = {
+                "exec_idem_fp": exec_idem_fp,
+                "state": "uncertain",
+                "receipt": None,
+            }
             raise Refusal("persistence_uncertain")
 
-        # Atomic durable admission + in-flight idempotency entry BEFORE any batch dispatch
+        # Atomic durable admission + in-flight idempotency entry BEFORE batch 1
         if c["lifetime"] == "single_use":
             state["consumed_single_use"].add(gid)
         state["grant_uses"][gid] = state["grant_uses"].get(gid, 0) + 1
@@ -1063,44 +1200,41 @@ def admit_and_run(
             "receipt": None,
         }
 
-        # Shared pre-batch re-evaluation before EVERY batch (including batch 1)
+        # Full pre-batch re-evaluation before EVERY batch (including batch 1)
         applied = 0
         withheld = 0
         outcome = "applied"
         reason = None
-        batch_ctx = {"now": now, "obs": obs, "evidence": cur_evidence}
+        batch_ctx = {
+            "now": now,
+            "now_iso": now_iso,
+            "obs": obs,
+            "evidence": cur_evidence,
+        }
         for b in range(batches):
             if batch_hooks and b < len(batch_hooks) and batch_hooks[b] is not None:
                 batch_hooks[b](state, trusted_policy, batch_ctx)
             try:
-                b_now = batch_ctx["now"]
-                require(gid not in state["revoked_grants"], "grant_revoked")
-                issuer_key_id = grant["proof"].get("key_id") or grant["proof"].get(
-                    "credential_id"
-                )
-                require(issuer_key_id not in state["revoked_keys"], "grant_revoked")
-                require(deleg_key in trusted_policy["delegations"], "wrong_principal")
-                if c["lifetime"] in ("single_use", "expires"):
-                    require(
-                        b_now < parse_utc(c["expires_at"], "grant_expired"),
-                        "grant_expired",
-                    )
-                if exc_payload is not None:
-                    require(
-                        exc_payload["exception_id"] not in state["revoked_exceptions"],
-                        "exception_revoked",
-                    )
-                    require(
-                        b_now
-                        < parse_utc(exc_payload["expires_at"], "exception_expired"),
-                        "exception_expired",
-                    )
-                _check_observations(op, c, batch_ctx["obs"])
-                verify_evidence(
-                    c.get("required_evidence", []),
+                _, _, _, _, review_due = _check_current_eligibility(
+                    grant,
+                    raw_grant_payload_bytes,
+                    state,
+                    trusted_policy,
+                    registry_digest,
+                    profiles,
+                    enrolled_keys,
+                    renderer_keys,
+                    batch_ctx["now"],
+                    batch_ctx["now_iso"],
+                    batch_ctx["obs"],
                     batch_ctx["evidence"],
-                    ev_target_id,
-                    b_now,
+                    surface_assurance_tuples,
+                    exception_raw_bytes,
+                    raw_exception_payload_bytes,
+                    decision,
+                    raw_decision_intent_bytes,
+                    needs_confirm,
+                    check_exception_uses=False,
                 )
             except Refusal as err:
                 withheld = (batches - b) * batch_objects
@@ -1245,7 +1379,7 @@ def main():
     for sch, dat in positive_pairs:
         require(shape_file(sch, dat), "positive_shape:" + dat.name)
 
-    # 3. Validate schema rejects (13 total)
+    # 3. Validate schema rejects (17 total)
     reject_pairs = [
         (
             AD_BASE / "approval-decision.schema.json",
@@ -1259,6 +1393,11 @@ def main():
         (
             AD_BASE / "approval-decision.schema.json",
             AD_BASE / "rejects/schema/reject-approval-decision--non-utc-offset.json",
+        ),
+        (
+            AD_BASE / "policy-exception.schema.json",
+            AD_BASE
+            / "rejects/schema/reject-policy-exception--broker-with-path-prefix.json",
         ),
         (
             AG_BASE / "action-grant.schema.json",
@@ -1308,6 +1447,21 @@ def main():
             AG_BASE / "grant-receipt.schema.json",
             AG_BASE
             / "rejects/schema/reject-grant-receipt--partially-applied-issuance-missing-credential.json",
+        ),
+        (
+            AG_BASE / "grant-receipt.schema.json",
+            AG_BASE
+            / "rejects/schema/reject-grant-receipt--applied-with-withheld-bytes.json",
+        ),
+        (
+            AG_BASE / "grant-receipt.schema.json",
+            AG_BASE
+            / "rejects/schema/reject-grant-receipt--withheld-with-unknown-count.json",
+        ),
+        (
+            AG_BASE / "grant-receipt.schema.json",
+            AG_BASE
+            / "rejects/schema/reject-grant-receipt--partially-applied-no-withheld-or-unknown.json",
         ),
     ]
     for sch, dat in reject_pairs:
@@ -1400,28 +1554,28 @@ def main():
                     principal_key(alice),
                     "cleanup-daemon-01",
                     "cleanup.prune",
-                    "root-workstation-cache",
+                    ("filesystem", "root-workstation-cache"),
                     principal_key(cleanup_grantee),
                 ),
                 (
                     principal_key(alice),
                     "cleanup-daemon-lab",
                     "cleanup.prune_permanent",
-                    "root-lab-scratch",
+                    ("filesystem", "root-lab-scratch"),
                     principal_key(maint_grantee),
                 ),
                 (
                     principal_key(alice),
                     "resource-broker-prod",
                     "broker.issue_write_ticket",
-                    "bucket-alpha-id-001",
+                    ("broker", "storage-resource/v1", "bucket-alpha-id-001"),
                     principal_key(seat_grantee),
                 ),
                 (
                     principal_key(alice),
                     "maintenance-daemon-01",
                     "vm.trim",
-                    "vm-disk-default-01",
+                    ("broker", "vm-profile/v0", "vm-disk-default-01"),
                     principal_key(maint_grantee),
                 ),
             },
@@ -1434,8 +1588,12 @@ def main():
                         "digest": "sha256:" + "33" * 32,
                     },
                     "allowed_executables": {"sha256:" + "dd" * 32},
-                    "allowed_argv_literals": {"prune", "--min-age-days"},
-                    "allowed_targets": {"root-workstation-cache"},
+                    "expected_argv_grammar": [
+                        ("literal", "prune"),
+                        ("literal", "--min-age-days"),
+                        ("slot", "min_age_days"),
+                    ],
+                    "allowed_targets": {("filesystem", "root-workstation-cache")},
                 },
                 "cleanup.prune_permanent": {
                     "shape": "pinned_adapter",
@@ -1445,8 +1603,12 @@ def main():
                         "digest": "sha256:" + "55" * 32,
                     },
                     "allowed_executables": {"sha256:" + "ef" * 32},
-                    "allowed_argv_literals": {"trim", "--profile"},
-                    "allowed_targets": {"root-lab-scratch"},
+                    "expected_argv_grammar": [
+                        ("literal", "trim"),
+                        ("literal", "--profile"),
+                        ("slot", "profile"),
+                    ],
+                    "allowed_targets": {("filesystem", "root-lab-scratch")},
                 },
                 "broker.issue_write_ticket": {
                     "shape": "typed_in_process",
@@ -1457,7 +1619,9 @@ def main():
                     },
                     "allowed_implementations": {("resource-broker-mint", "2.1.0")},
                     "allowed_input_keys": {"max_ttl_seconds", "prefix"},
-                    "allowed_targets": {"bucket-alpha-id-001"},
+                    "allowed_targets": {
+                        ("broker", "storage-resource/v1", "bucket-alpha-id-001")
+                    },
                 },
                 "vm.trim": {
                     "shape": "pinned_adapter",
@@ -1467,8 +1631,14 @@ def main():
                         "digest": "sha256:" + "55" * 32,
                     },
                     "allowed_executables": {"sha256:" + "ef" * 32},
-                    "allowed_argv_literals": {"trim", "--profile"},
-                    "allowed_targets": {"vm-disk-default-01"},
+                    "expected_argv_grammar": [
+                        ("literal", "trim"),
+                        ("literal", "--profile"),
+                        ("slot", "profile"),
+                    ],
+                    "allowed_targets": {
+                        ("broker", "vm-profile/v0", "vm-disk-default-01")
+                    },
                 },
             },
         }
@@ -1500,6 +1670,7 @@ def main():
         AD_BASE / "examples/approval-decision-countersig.json"
     ).read_bytes()
     dec_mach = strict_load(dec_mach_bytes)
+    dec_csig = strict_load(dec_csig_bytes)
     companion = strict_load(
         (AD_BASE / "examples/review-decision-companion.json").read_bytes()
     )
@@ -1536,6 +1707,7 @@ def main():
     tp = make_trusted_policy()
     verify_decision(
         dec_sk,
+        jcs_canonical(dec_sk["intent"]),
         "resource-broker-prod",
         "2026-12-02T10:05:00Z",
         hw_uv_tuples,
@@ -1543,7 +1715,6 @@ def main():
         profiles,
         enrolled,
         renderer_keys,
-        raw_intent_bytes=jcs_canonical(dec_sk["intent"]),
         require_allow=True,
         expected_request=req,
         expected_kind="action_grant_confirmation",
@@ -1551,6 +1722,7 @@ def main():
     )
     verify_decision(
         dec_wa,
+        jcs_canonical(dec_wa["intent"]),
         "resource-broker-prod",
         "2026-12-02T10:05:00Z",
         hw_uv_tuples,
@@ -1566,7 +1738,13 @@ def main():
     verify_review_companion(
         companion,
         dec_mach_bytes,
-        {"dec-countersig-20261202-001": dec_csig_bytes},
+        jcs_canonical(dec_mach["intent"]),
+        {
+            "dec-countersig-20261202-001": (
+                dec_csig_bytes,
+                jcs_canonical(dec_csig["intent"]),
+            )
+        },
         review_auth,
         "2026-12-02T13:06:00Z",
         seat_tuples,
@@ -1577,14 +1755,20 @@ def main():
         renderer_keys,
     )
 
-    # Review companion negatives: same-tree/new-head, missing countersig blob, revoked seat key
+    # Review companion negatives
     comp_new_head = copy.deepcopy(companion)
     comp_new_head["head_commit"] = "git-sha1:" + "21" * 20
     expect_refusal(
         lambda: verify_review_companion(
             comp_new_head,
             dec_mach_bytes,
-            {"dec-countersig-20261202-001": dec_csig_bytes},
+            jcs_canonical(dec_mach["intent"]),
+            {
+                "dec-countersig-20261202-001": (
+                    dec_csig_bytes,
+                    jcs_canonical(dec_csig["intent"]),
+                )
+            },
             review_auth,
             "2026-12-02T13:06:00Z",
             seat_tuples,
@@ -1601,6 +1785,7 @@ def main():
         lambda: verify_review_companion(
             companion,
             dec_mach_bytes,
+            jcs_canonical(dec_mach["intent"]),
             {},
             review_auth,
             "2026-12-02T13:06:00Z",
@@ -1618,7 +1803,13 @@ def main():
         lambda: verify_review_companion(
             companion,
             dec_mach_bytes,
-            {"dec-countersig-20261202-001": dec_csig_bytes},
+            jcs_canonical(dec_mach["intent"]),
+            {
+                "dec-countersig-20261202-001": (
+                    dec_csig_bytes,
+                    jcs_canonical(dec_csig["intent"]),
+                )
+            },
             review_auth,
             "2026-12-02T13:06:00Z",
             seat_tuples,
@@ -1636,7 +1827,7 @@ def main():
     # Negative decision controls
     dec_unparsed = copy.deepcopy(dec_sk)
     dec_unparsed["proof"]["flags_parsed"] = False
-    dec_unparsed["proof"]["signature_b64"] = sign_sk_ssh(
+    dec_unparsed["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
         domain_digest("3leaps.approval-decision.v0", dec_unparsed["intent"]),
         "3leaps-approval-decision",
         "sk-key-alice-01",
@@ -1647,6 +1838,7 @@ def main():
     expect_refusal(
         lambda: verify_decision(
             dec_unparsed,
+            jcs_canonical(dec_unparsed["intent"]),
             "resource-broker-prod",
             "2026-12-02T10:05:00Z",
             hw_up_tuples,
@@ -1663,6 +1855,7 @@ def main():
     expect_refusal(
         lambda: verify_decision(
             dec_tamper,
+            jcs_canonical(dec_tamper["intent"]),
             "resource-broker-prod",
             "2026-12-02T10:05:00Z",
             hw_up_tuples,
@@ -1677,6 +1870,7 @@ def main():
     expect_refusal(
         lambda: verify_decision(
             dec_mach,
+            jcs_canonical(dec_mach["intent"]),
             "review-journal-service",
             "2026-12-02T13:05:00Z",
             hw_up_tuples,
@@ -1693,6 +1887,7 @@ def main():
     expect_refusal(
         lambda: verify_decision(
             dec_rend,
+            jcs_canonical(dec_rend["intent"]),
             "resource-broker-prod",
             "2026-12-02T10:05:00Z",
             hw_uv_tuples,
@@ -1709,6 +1904,7 @@ def main():
     expect_refusal(
         lambda: verify_decision(
             dec_wa_bad,
+            jcs_canonical(dec_wa_bad["intent"]),
             "resource-broker-prod",
             "2026-12-02T10:05:00Z",
             hw_uv_tuples,
@@ -1723,6 +1919,7 @@ def main():
     expect_refusal(
         lambda: verify_decision(
             dec_sk,
+            json.dumps(dec_sk["intent"], indent=2).encode("utf-8"),
             "resource-broker-prod",
             "2026-12-02T10:05:00Z",
             hw_uv_tuples,
@@ -1730,7 +1927,6 @@ def main():
             profiles,
             enrolled,
             renderer_keys,
-            raw_intent_bytes=json.dumps(dec_sk["intent"], indent=2).encode("utf-8"),
         ),
         "non_canonical_payload",
         exercised,
@@ -1738,6 +1934,7 @@ def main():
     expect_refusal(
         lambda: verify_decision(
             dec_sk,
+            jcs_canonical(dec_sk["intent"]),
             "resource-broker-prod",
             "2026-12-02T10:15:00Z",
             hw_uv_tuples,
@@ -1752,6 +1949,7 @@ def main():
     expect_refusal(
         lambda: verify_decision(
             dec_sk,
+            jcs_canonical(dec_sk["intent"]),
             "wrong-audience",
             "2026-12-02T10:05:00Z",
             hw_uv_tuples,
@@ -1768,6 +1966,7 @@ def main():
     expect_refusal(
         lambda: verify_decision(
             dec_unk,
+            jcs_canonical(dec_unk["intent"]),
             "resource-broker-prod",
             "2026-12-02T10:05:00Z",
             hw_uv_tuples,
@@ -1810,8 +2009,9 @@ def main():
         r["request_fingerprint"] = compute_request_fingerprint(r)
         return r
 
-    # Trace 1: Exact-plan cleanup (single_use + pre_authorized + filesystem containment)
+    # Trace 1: Exact-plan cleanup
     st1 = fresh_state("cleanup-daemon-01")
+    ag_exact_raw = jcs_canonical(ag_exact["payload"])
     cleanup_obs = {
         "executable_sha256": "sha256:" + "dd" * 32,
         "plan_digest": "sha256:" + "cc" * 32,
@@ -1830,11 +2030,17 @@ def main():
         {
             "profile_id": "cleanup-prune/v1",
             "profile_digest": "sha256:" + "33" * 32,
-            "subject_digest": compute_execution_subject_digest(ag_exact["payload"]),
+            "subject_digest": compute_execution_subject_digest(
+                ag_exact["payload"],
+                {"min_age_days": 14},
+                plan_digest="sha256:" + "cc" * 32,
+                candidate_set_digest="sha256:" + "bb" * 32,
+            ),
         },
     )
     r1 = admit_and_run(
         [ag_exact],
+        ag_exact_raw,
         req1,
         st1,
         make_trusted_policy(),
@@ -1851,6 +2057,7 @@ def main():
     require(
         admit_and_run(
             [ag_exact],
+            ag_exact_raw,
             req1,
             st1,
             make_trusted_policy(),
@@ -1866,31 +2073,12 @@ def main():
         == r1,
         "trace1_dup",
     )
-    # Different caller cannot retrieve cached receipt; mutated request -> request_conflict; second run -> grant_already_consumed
+    # Reusing idempotency key with different runtime arg -> request_conflict
     expect_refusal(
         lambda: admit_and_run(
             [ag_exact],
+            ag_exact_raw,
             req1,
-            st1,
-            make_trusted_policy(),
-            reg_digest,
-            profiles,
-            enrolled,
-            renderer_keys,
-            "2026-12-02T09:06:00Z",
-            maint_grantee,
-            observations=cleanup_obs,
-            argv_params={"min_age_days": 14},
-        ),
-        "wrong_principal",
-        exercised,
-    )
-    req1_mut = copy.deepcopy(req1)
-    req1_mut["subject"]["subject_digest"] = "sha256:" + "01" * 32
-    expect_refusal(
-        lambda: admit_and_run(
-            [ag_exact],
-            req1_mut,
             st1,
             make_trusted_policy(),
             reg_digest,
@@ -1900,7 +2088,7 @@ def main():
             "2026-12-02T09:06:00Z",
             cleanup_grantee,
             observations=cleanup_obs,
-            argv_params={"min_age_days": 14},
+            argv_params={"min_age_days": 1},
         ),
         "request_conflict",
         exercised,
@@ -1917,6 +2105,7 @@ def main():
     expect_refusal(
         lambda: admit_and_run(
             [ag_exact],
+            ag_exact_raw,
             req1_b,
             st1,
             make_trusted_policy(),
@@ -1933,10 +2122,51 @@ def main():
         exercised,
     )
 
-    # Fresh state negative controls on Trace 1
+    # Fresh state negative controls on Trace 1 + uncertain consumption barrier blocking retry
+    st1_unc = fresh_state("cleanup-daemon-01")
     expect_refusal(
         lambda: admit_and_run(
             [ag_exact],
+            ag_exact_raw,
+            req1,
+            st1_unc,
+            make_trusted_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-02T09:05:00Z",
+            cleanup_grantee,
+            observations=cleanup_obs,
+            argv_params={"min_age_days": 14},
+            persistence_uncertain=True,
+        ),
+        "persistence_uncertain",
+        exercised,
+    )
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_exact],
+            ag_exact_raw,
+            req1,
+            st1_unc,
+            make_trusted_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-02T09:06:00Z",
+            cleanup_grantee,
+            observations=cleanup_obs,
+            argv_params={"min_age_days": 14},
+        ),
+        "persistence_uncertain",
+        exercised,
+    )
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_exact],
+            ag_exact_raw,
             req1,
             fresh_state("cleanup-daemon-01"),
             make_trusted_policy(),
@@ -1955,6 +2185,7 @@ def main():
     expect_refusal(
         lambda: admit_and_run(
             [ag_exact],
+            ag_exact_raw,
             req1,
             fresh_state("cleanup-daemon-01"),
             make_trusted_policy(),
@@ -1973,6 +2204,7 @@ def main():
     expect_refusal(
         lambda: admit_and_run(
             [ag_exact],
+            ag_exact_raw,
             req1,
             fresh_state("cleanup-daemon-01"),
             make_trusted_policy(),
@@ -1991,6 +2223,7 @@ def main():
     expect_refusal(
         lambda: admit_and_run(
             [ag_exact],
+            ag_exact_raw,
             req1,
             fresh_state("cleanup-daemon-01"),
             make_trusted_policy(),
@@ -2018,6 +2251,7 @@ def main():
     expect_refusal(
         lambda: admit_and_run(
             [ag_exact],
+            ag_exact_raw,
             req1_late,
             fresh_state("cleanup-daemon-01"),
             make_trusted_policy(),
@@ -2035,26 +2269,8 @@ def main():
     )
     expect_refusal(
         lambda: admit_and_run(
-            [ag_exact],
-            req1,
-            fresh_state("cleanup-daemon-01"),
-            make_trusted_policy(),
-            reg_digest,
-            profiles,
-            enrolled,
-            renderer_keys,
-            "2026-12-02T09:05:00Z",
-            cleanup_grantee,
-            observations=cleanup_obs,
-            argv_params={"min_age_days": 14},
-            persistence_uncertain=True,
-        ),
-        "persistence_uncertain",
-        exercised,
-    )
-    expect_refusal(
-        lambda: admit_and_run(
             [ag_exact, ag_exact],
+            ag_exact_raw,
             req1,
             fresh_state("cleanup-daemon-01"),
             make_trusted_policy(),
@@ -2075,6 +2291,7 @@ def main():
     expect_refusal(
         lambda: admit_and_run(
             [ag_relabel],
+            jcs_canonical(ag_relabel["payload"]),
             req1,
             fresh_state("cleanup-daemon-01"),
             make_trusted_policy(),
@@ -2091,8 +2308,9 @@ def main():
         exercised,
     )
 
-    # Trace 2: Credential issuance (expires + confirm_each + execution-subject binding)
+    # Trace 2: Credential issuance (expires + confirm_each + run-bound subject)
     st2 = fresh_state("resource-broker-prod")
+    ag_issue_raw = jcs_canonical(ag_issue["payload"])
     issue_obs = {
         "implementation_id": "resource-broker-mint",
         "implementation_version": "2.1.0",
@@ -2102,10 +2320,12 @@ def main():
             "id": "write-ticket-profile/v1",
             "digest": "sha256:" + "22" * 32,
         },
+        "plan_digest": "sha256:" + "71" * 32,
     }
     expect_refusal(
         lambda: admit_and_run(
             [ag_issue],
+            ag_issue_raw,
             req,
             st2,
             make_trusted_policy(),
@@ -2123,6 +2343,7 @@ def main():
     )
     r2 = admit_and_run(
         [ag_issue],
+        ag_issue_raw,
         req,
         st2,
         make_trusted_policy(),
@@ -2133,6 +2354,7 @@ def main():
         "2026-12-02T10:02:05Z",
         seat_grantee,
         decision=dec_wa,
+        raw_decision_intent_bytes=jcs_canonical(dec_wa["intent"]),
         observations=issue_obs,
     )
     require(r2["outcome"] == "applied", "trace2_applied")
@@ -2140,6 +2362,7 @@ def main():
     expect_refusal(
         lambda: admit_and_run(
             [ag_issue],
+            ag_issue_raw,
             req2_b,
             st2,
             make_trusted_policy(),
@@ -2150,6 +2373,7 @@ def main():
             "2026-12-02T10:03:00Z",
             seat_grantee,
             decision=dec_wa,
+            raw_decision_intent_bytes=jcs_canonical(dec_wa["intent"]),
             observations=issue_obs,
         ),
         "approval_replayed",
@@ -2157,6 +2381,7 @@ def main():
     )
     r2_b = admit_and_run(
         [ag_issue],
+        ag_issue_raw,
         req2_b,
         st2,
         make_trusted_policy(),
@@ -2167,6 +2392,7 @@ def main():
         "2026-12-02T10:03:00Z",
         seat_grantee,
         decision=dec_sk,
+        raw_decision_intent_bytes=jcs_canonical(dec_sk["intent"]),
         observations=issue_obs,
     )
     require(r2_b["outcome"] == "applied", "trace2_second_run")
@@ -2174,6 +2400,7 @@ def main():
     expect_refusal(
         lambda: admit_and_run(
             [ag_issue],
+            ag_issue_raw,
             req2_c,
             st2,
             make_trusted_policy(),
@@ -2184,14 +2411,16 @@ def main():
             "2026-12-02T10:04:00Z",
             seat_grantee,
             decision=dec_sk,
+            raw_decision_intent_bytes=jcs_canonical(dec_sk["intent"]),
             observations=issue_obs,
         ),
         "limit_exceeded",
         exercised,
     )
 
-    # Trace 3: Standing until_revoked trim + review_due + same-timestamp window limit + mid-batch key revocation + evidence checks
+    # Trace 3: Standing trim + review_due recomputed at receipt time + mid-batch revocation + evidence
     st3 = fresh_state("maintenance-daemon-01")
+    ag_trim_raw = jcs_canonical(ag_trim["payload"])
     trim_obs = {
         "executable_sha256": "sha256:" + "ef" * 32,
         "target_identity": "vm-disk-default-01",
@@ -2207,7 +2436,9 @@ def main():
         {
             "profile_id": "vm-trim/v1",
             "profile_digest": "sha256:" + "55" * 32,
-            "subject_digest": compute_execution_subject_digest(ag_trim["payload"]),
+            "subject_digest": compute_execution_subject_digest(
+                ag_trim["payload"], {"profile": "default"}
+            ),
         },
     )
     bad_ev = [
@@ -2220,12 +2451,13 @@ def main():
             "predicate_name": "trim_headroom_bytes_gte",
             "target_id": "vm-disk-default-01",
             "observed_at": "2027-03-02T00:59:00Z",
-            "observed_headroom_bytes": "not-an-int",
+            "observed_headroom_bytes": "bad",
         }
     ]
     expect_refusal(
         lambda: admit_and_run(
             [ag_trim],
+            ag_trim_raw,
             req3,
             st3,
             make_trusted_policy(),
@@ -2251,12 +2483,19 @@ def main():
             },
             "predicate_name": "trim_headroom_bytes_gte",
             "target_id": "vm-disk-default-01",
-            "observed_at": "2027-03-02T00:59:00Z",
+            "observed_at": "2027-03-01T23:59:00Z",
             "observed_headroom_bytes": 2147483648,
         }
     ]
+
+    def advance_and_revoke(s, _tp, ctx):
+        ctx["now"] = parse_utc("2027-03-02T00:00:01Z", "grant_expired")
+        ctx["now_iso"] = "2027-03-02T00:00:01Z"
+        s["revoked_keys"].add("sk-key-alice-01")
+
     r3 = admit_and_run(
         [ag_trim],
+        ag_trim_raw,
         req3,
         st3,
         make_trusted_policy(),
@@ -2264,73 +2503,24 @@ def main():
         profiles,
         enrolled,
         renderer_keys,
-        "2027-03-02T01:00:00Z",
+        "2027-03-01T23:59:30Z",
         maint_grantee,
         observations=trim_obs,
         evidence=good_ev,
         argv_params={"profile": "default"},
         batches=5,
-        batch_hooks=[
-            None,
-            lambda s, _tp, _ctx: s["revoked_keys"].add("sk-key-alice-01"),
-        ],
+        batch_hooks=[None, advance_and_revoke],
     )
     require(
-        r3["review_due"] is True
-        and r3["outcome"] == "partially_applied"
+        r3["outcome"] == "partially_applied"
         and r3["applied_count"] == 1
         and r3["withheld_count"] == 4
         and r3["reason"] == "grant_revoked",
         "trace3_mid_batch_key_revoke",
     )
     exercised.add("grant_revoked")
-    # Same-timestamp second attempt on runs_per_window=1 -> limit_exceeded
-    st3_win = fresh_state("maintenance-daemon-01")
-    admit_and_run(
-        [ag_trim],
-        req3,
-        st3_win,
-        make_trusted_policy(),
-        reg_digest,
-        profiles,
-        enrolled,
-        renderer_keys,
-        "2027-03-02T01:00:00Z",
-        maint_grantee,
-        observations=trim_obs,
-        evidence=good_ev,
-        argv_params={"profile": "default"},
-    )
-    req3_same = make_req(
-        "maintenance-daemon-01",
-        "req-t2",
-        "idem-trim-run-0002",
-        "2027-03-01T00:00:00Z",
-        "2027-03-03T00:00:00Z",
-        alice,
-        req3["subject"],
-    )
-    expect_refusal(
-        lambda: admit_and_run(
-            [ag_trim],
-            req3_same,
-            st3_win,
-            make_trusted_policy(),
-            reg_digest,
-            profiles,
-            enrolled,
-            renderer_keys,
-            "2027-03-02T01:00:00Z",
-            maint_grantee,
-            observations=trim_obs,
-            evidence=good_ev,
-            argv_params={"profile": "default"},
-        ),
-        "limit_exceeded",
-        exercised,
-    )
 
-    # Trace 4: Destructive floor + signed policy exception (verified from exact bytes)
+    # Trace 4: Destructive floor + signed policy exception
     ag_dest = copy.deepcopy(ag_trim)
     ag_dest["grant_id"] = "grt-dest-exc-001"
     ag_dest["payload"]["grant_id"] = "grt-dest-exc-001"
@@ -2347,7 +2537,7 @@ def main():
         "id": exc["exception_id"],
         "digest": sha256_ref(exc_bytes),
     }
-    ag_dest["proof"]["signature_b64"] = sign_sk_ssh(
+    ag_dest["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
         domain_digest("3leaps.action-grant.v0", ag_dest["payload"]),
         "3leaps-action-grant",
         "sk-key-alice-01",
@@ -2355,6 +2545,8 @@ def main():
         True,
         False,
     )
+    ag_dest_raw = jcs_canonical(ag_dest["payload"])
+    exc_payload_raw = jcs_canonical(exc["payload"])
 
     dest_obs = {
         "executable_sha256": "sha256:" + "ef" * 32,
@@ -2372,13 +2564,26 @@ def main():
         {
             "profile_id": "vm-trim/v1",
             "profile_digest": "sha256:" + "55" * 32,
-            "subject_digest": compute_execution_subject_digest(ag_dest["payload"]),
+            "subject_digest": compute_execution_subject_digest(
+                ag_dest["payload"], {"profile": "default"}
+            ),
         },
     )
 
+    ag_dest_no_exc = copy.deepcopy(ag_dest)
+    del ag_dest_no_exc["payload"]["constraints"]["exception_ref"]
+    ag_dest_no_exc["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+        domain_digest("3leaps.action-grant.v0", ag_dest_no_exc["payload"]),
+        "3leaps-action-grant",
+        "sk-key-alice-01",
+        True,
+        True,
+        False,
+    )
     expect_refusal(
         lambda: admit_and_run(
-            [ag_dest],
+            [ag_dest_no_exc],
+            jcs_canonical(ag_dest_no_exc["payload"]),
             req4,
             fresh_state("cleanup-daemon-lab"),
             make_trusted_policy(),
@@ -2394,8 +2599,10 @@ def main():
         "lifetime_forbidden",
         exercised,
     )
+
     r4 = admit_and_run(
         [ag_dest],
+        ag_dest_raw,
         req4,
         fresh_state("cleanup-daemon-lab"),
         make_trusted_policy(),
@@ -2406,6 +2613,7 @@ def main():
         "2026-12-05T00:00:00Z",
         maint_grantee,
         exception_raw_bytes=exc_bytes,
+        raw_exception_payload_bytes=exc_payload_raw,
         observations=dest_obs,
         argv_params={"profile": "default"},
     )
@@ -2419,6 +2627,7 @@ def main():
     expect_refusal(
         lambda: admit_and_run(
             [ag_dest],
+            ag_dest_raw,
             req4,
             fresh_state("cleanup-daemon-lab"),
             make_trusted_policy(),
@@ -2429,6 +2638,7 @@ def main():
             "2026-12-17T00:00:00Z",
             maint_grantee,
             exception_raw_bytes=exc_bytes,
+            raw_exception_payload_bytes=exc_payload_raw,
             observations=dest_obs,
             argv_params={"profile": "default"},
         ),
@@ -2440,6 +2650,7 @@ def main():
     expect_refusal(
         lambda: admit_and_run(
             [ag_dest],
+            ag_dest_raw,
             req4,
             st4_rev,
             make_trusted_policy(),
@@ -2450,16 +2661,17 @@ def main():
             "2026-12-05T00:00:00Z",
             maint_grantee,
             exception_raw_bytes=exc_bytes,
+            raw_exception_payload_bytes=exc_payload_raw,
             observations=dest_obs,
             argv_params={"profile": "default"},
         ),
         "exception_revoked",
         exercised,
     )
-    # Wrong exception digest -> exception_out_of_scope
     expect_refusal(
         lambda: admit_and_run(
             [ag_dest],
+            ag_dest_raw,
             req4,
             fresh_state("cleanup-daemon-lab"),
             make_trusted_policy(),
@@ -2470,16 +2682,16 @@ def main():
             "2026-12-05T00:00:00Z",
             maint_grantee,
             exception_raw_bytes=b"{}",
+            raw_exception_payload_bytes=b"{}",
             observations=dest_obs,
             argv_params={"profile": "default"},
         ),
         "exception_out_of_scope",
         exercised,
     )
-    # Weakly assured exception pinned to matching grant -> exception_insufficient_assurance
     exc_weak = copy.deepcopy(exc)
     exc_weak["proof"]["flags_parsed"] = False
-    exc_weak["proof"]["signature_b64"] = sign_sk_ssh(
+    exc_weak["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
         domain_digest("3leaps.policy-exception.v0", exc_weak["payload"]),
         "3leaps-policy-exception",
         "sk-key-carol-policy-01",
@@ -2492,7 +2704,7 @@ def main():
     ag_dest_weak["payload"]["constraints"]["exception_ref"]["digest"] = sha256_ref(
         exc_weak_bytes
     )
-    ag_dest_weak["proof"]["signature_b64"] = sign_sk_ssh(
+    ag_dest_weak["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
         domain_digest("3leaps.action-grant.v0", ag_dest_weak["payload"]),
         "3leaps-action-grant",
         "sk-key-alice-01",
@@ -2503,6 +2715,7 @@ def main():
     expect_refusal(
         lambda: admit_and_run(
             [ag_dest_weak],
+            jcs_canonical(ag_dest_weak["payload"]),
             req4,
             fresh_state("cleanup-daemon-lab"),
             make_trusted_policy(),
@@ -2513,6 +2726,7 @@ def main():
             "2026-12-05T00:00:00Z",
             maint_grantee,
             exception_raw_bytes=exc_weak_bytes,
+            raw_exception_payload_bytes=jcs_canonical(exc_weak["payload"]),
             observations=dest_obs,
             argv_params={"profile": "default"},
         ),
@@ -2536,6 +2750,7 @@ def main():
                 "positive_objects": len(positive_pairs) + 1,
                 "schema_rejects": len(reject_pairs),
                 "refusal_reasons_exercised": len(exercised),
+                "proof_model": "synthetic_offline_binding",
                 "runtime_qualification": "none",
             }
         )

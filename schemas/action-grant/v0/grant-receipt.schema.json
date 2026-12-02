@@ -315,13 +315,24 @@
         }
       },
       "then": {
+        "not": {
+          "required": [
+            "issued_credential"
+          ]
+        },
         "properties": {
           "effect_summary": {
             "properties": {
               "applied_count": {
                 "const": 0
               },
+              "unknown_count": {
+                "const": 0
+              },
               "applied_bytes": {
+                "const": "0"
+              },
+              "unknown_bytes": {
                 "const": "0"
               }
             }
@@ -349,6 +360,12 @@
               },
               "unknown_count": {
                 "const": 0
+              },
+              "withheld_bytes": {
+                "const": "0"
+              },
+              "unknown_bytes": {
+                "const": "0"
               }
             }
           }
@@ -373,9 +390,39 @@
               "applied_count": {
                 "minimum": 1
               }
-            }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "withheld_count": {
+                    "minimum": 1
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "unknown_count": {
+                    "minimum": 1
+                  }
+                }
+              }
+            ]
           }
         }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "uncertain"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "consumption_ref"
+        ]
       }
     },
     {

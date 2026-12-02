@@ -368,6 +368,24 @@
               "maxLength": 512
             }
           },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "broker"
+                  }
+                }
+              },
+              "then": {
+                "not": {
+                  "required": [
+                    "path_prefix"
+                  ]
+                }
+              }
+            }
+          ],
           "additionalProperties": false
         },
         "original_floor": {
