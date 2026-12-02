@@ -2909,23 +2909,62 @@ def main():
         exercised,
     )
     require(
-        st1_unc["grant_uses"].get(ag_exact["grant_id"], 0) == 1,
+        st1_unc["grant_uses"].get(ag_exact["grant_id"], 0) == 1
+        and len(st1_unc["run_timestamps"].get(ag_exact["grant_id"], [])) == 1,
         "uncertain_reservation_kept",
     )
+    st4_unc = fresh_state("cleanup-daemon-lab")
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_dest],
+            ag_dest_raw,
+            req4,
+            st4_unc,
+            make_trusted_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-05T00:00:00Z",
+            maint_grantee,
+            decision=dec4,
+            raw_decision_intent_bytes=dec4_raw,
+            exception_raw_bytes=exc_bytes,
+            raw_exception_payload_bytes=exc_payload_raw,
+            observations=dest_obs,
+            argv_params={"profile": "default"},
+            persistence_uncertain=True,
+        ),
+        "persistence_uncertain",
+        exercised,
+    )
+    require(
+        st4_unc["exception_uses"].get(exc["exception_id"], 0) == 1
+        and len(st4_unc["uncertain_decisions"]) == 1,
+        "uncertain_exception_and_decision_barrier_kept",
+    )
 
-    # 2. Invalid batch quantities (zero, negative, boolean) refuse before admission
+    # 2. Invalid batch quantities (zero, negative, boolean, fractional) refuse before admission
     for bad_q in (
         {"batches": 0},
-        {"batch_objects": -1},
-        {"batch_bytes": -1},
+        {"batches": -1},
         {"batches": True},
+        {"batches": 1.5},
+        {"batch_objects": 0},
+        {"batch_objects": -1},
+        {"batch_objects": True},
+        {"batch_objects": 1.5},
+        {"batch_bytes": -1},
+        {"batch_bytes": True},
+        {"batch_bytes": 1.5},
     ):
+        st_bad_q = fresh_state("cleanup-daemon-01")
         expect_refusal(
-            lambda bq=bad_q: admit_and_run(
+            lambda bq=bad_q, st_q=st_bad_q: admit_and_run(
                 [ag_exact],
                 ag_exact_raw,
                 req1,
-                fresh_state("cleanup-daemon-01"),
+                st_q,
                 make_trusted_policy(),
                 reg_digest,
                 profiles,
@@ -2940,6 +2979,7 @@ def main():
             "limit_exceeded",
             exercised,
         )
+        require(st_bad_q["grant_uses"] == {}, "bad_quantity_must_not_admit")
 
     # 3. Pre-batch execution-subject drift on confirmed issuance withholds with stale_plan
     r2_drift = admit_and_run(
@@ -3005,40 +3045,46 @@ def main():
         "pre_batch_grammar_drift_not_withheld",
     )
 
-    # 5. Evidence from wrong broker generation or resolver fails evidence_unsatisfied
-    wrong_gen_ev = [
-        {
-            "provider_id": "host-storage-monitor",
-            "contract_ref": {
-                "id": "disk-headroom-sample/v0",
-                "digest": "sha256:" + "ab" * 32,
-            },
-            "predicate_name": "trim_headroom_bytes_gte",
-            "target_id": ("broker", "vm-profile/v0", "vm-disk-default-01", "vm-gen-99"),
-            "observed_at": "2027-03-01T23:59:00Z",
-            "observed_headroom_bytes": 2147483648,
-        }
-    ]
-    expect_refusal(
-        lambda: admit_and_run(
-            [ag_trim],
-            ag_trim_raw,
-            req3,
-            fresh_state("maintenance-daemon-01"),
-            make_trusted_policy(),
-            reg_digest,
-            profiles,
-            enrolled,
-            renderer_keys,
-            "2027-03-01T23:59:30Z",
-            maint_grantee,
-            observations=trim_obs,
-            evidence=wrong_gen_ev,
-            argv_params={"profile": "default"},
-        ),
-        "evidence_unsatisfied",
-        exercised,
-    )
+    # 5. Evidence from wrong kind, resolver, identity, or generation fails evidence_unsatisfied
+    for bad_tid in (
+        ("filesystem", "vm-profile/v0", "vm-disk-default-01", "vm-gen-3"),
+        ("broker", "other-profile/v0", "vm-disk-default-01", "vm-gen-3"),
+        ("broker", "vm-profile/v0", "other-disk-01", "vm-gen-3"),
+        ("broker", "vm-profile/v0", "vm-disk-default-01", "vm-gen-99"),
+    ):
+        wrong_ev = [
+            {
+                "provider_id": "host-storage-monitor",
+                "contract_ref": {
+                    "id": "disk-headroom-sample/v0",
+                    "digest": "sha256:" + "ab" * 32,
+                },
+                "predicate_name": "trim_headroom_bytes_gte",
+                "target_id": bad_tid,
+                "observed_at": "2027-03-01T23:59:00Z",
+                "observed_headroom_bytes": 2147483648,
+            }
+        ]
+        expect_refusal(
+            lambda ev=wrong_ev: admit_and_run(
+                [ag_trim],
+                ag_trim_raw,
+                req3,
+                fresh_state("maintenance-daemon-01"),
+                make_trusted_policy(),
+                reg_digest,
+                profiles,
+                enrolled,
+                renderer_keys,
+                "2027-03-01T23:59:30Z",
+                maint_grantee,
+                observations=trim_obs,
+                evidence=ev,
+                argv_params={"profile": "default"},
+            ),
+            "evidence_unsatisfied",
+            exercised,
+        )
 
     # 6. Lifetime exception must NOT waive confirm_each (destructive until_revoked + pre_authorized -> lifetime_forbidden)
     ag_dest_pre = copy.deepcopy(ag_dest)
