@@ -1,0 +1,26 @@
+{
+  "capabilities": [
+    "contract: data-acquisition/v0"
+  ],
+  "v": 0,
+  "profile_id": "example-series-params-v1",
+  "duplicate_names": "forbid",
+  "parameters": [
+    {
+      "name": "series",
+      "value": "monthly-output"
+    },
+    {
+      "name": "region",
+      "value": "north/east"
+    },
+    {
+      "name": "unit",
+      "value": "metric tonnes"
+    },
+    {
+      "name": "series",
+      "value": "quarterly-output"
+    }
+  ]
+}

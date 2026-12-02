@@ -26,6 +26,10 @@ passing example in exactly one field.
 | `registration-result--indeterminate-without-key` | `indeterminate` requires `reconcile_key` |
 | `registration-result--registered-execution-claim` | even a registered result grants no execution |
 | `acquisition-plan--scope-over-256-targets` | one plan scope selects at most 256 targets |
+| `parameter-profile--unknown-field` | parameter profiles are closed objects (`additionalProperties: false`) |
+| `source-policy--credential-none-with-placement` | `credential_ref.kind: none` forbids `placement` |
+| `source-policy--paging-cursor-missing-param` | `paging.style: cursor` requires `cursor_param` |
+| `source-policy--paging-style-rule-mismatch` | `paging.style: offset_limit` forbids `completion_rule: no_next_cursor` |
 
 ## semantic/
 
@@ -84,6 +88,8 @@ checker must refuse with the reason before `--`; see the
 | `unsafe_target_url--plain-http` | acquisition-plan, source-policy |
 | `unsafe_target_url--query-string-key` | acquisition-plan, source-policy |
 | `unsafe_target_url--trailing-space` | acquisition-plan, source-policy |
+| `unsafe_target_url--trailing-dot-host` | acquisition-plan, source-policy |
+| `unsafe_target_url--unicode-kelvin-host` | acquisition-plan, source-policy |
 | `unsupported_meter_basis--transfer-basis-unqualified` | acquisition-plan, source-policy (profile-labelled) |
 | `utc_required--timestamp-variant-offset` | acquisition-plan, source-policy |
 | `variant_outside_vocabulary--enum-value-undeclared` | acquisition-plan, source-policy |
@@ -91,6 +97,19 @@ checker must refuse with the reason before `--`; see the
 | `zero_concurrency--concurrency-zero` | acquisition-plan, source-policy |
 | `zero_meter--body-byte-limit-zero` | acquisition-plan, source-policy |
 | `zero_meter--request-limit-zero` | acquisition-plan, source-policy |
+| `credential_resolution_failed--missing-env` | acquisition-plan, parameter-profile, runtime-probe, source-policy |
+| `credential_resolution_failed--secret-crlf` | acquisition-plan, parameter-profile, runtime-probe, source-policy |
+| `duplicate_parameter_name--forbid-repeated` | acquisition-plan, parameter-profile, source-policy |
+| `paging_limit_exceeded--max-pages-reached` | acquisition-plan, parameter-profile, runtime-probe, source-policy |
+| `parameter_name_collision--credential-query-param` | acquisition-plan, parameter-profile, source-policy |
+| `parameter_name_collision--credential-vs-paging-no-profile` | acquisition-plan, source-policy |
+| `parameter_name_collision--paging-cursor-param` | acquisition-plan, parameter-profile, source-policy |
+| `parameter_profile_pin_mismatch--missing-profile-bytes` | acquisition-plan, source-policy |
+| `parameter_profile_pin_mismatch--wrong-digest` | acquisition-plan, parameter-profile, source-policy |
+| `unsafe_credential_placement--forbidden-host-header` | acquisition-plan, parameter-profile, source-policy |
+| `unsafe_next_page_url--cross-origin-link` | acquisition-plan, parameter-profile, runtime-probe, source-policy |
+| `unsafe_parameter_value--control-char` | acquisition-plan, parameter-profile, source-policy |
+| `unsafe_parameter_value--paging-cursor-invisible-char` | acquisition-plan, parameter-profile, source-policy |
 
 ## multiple/
 
