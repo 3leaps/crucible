@@ -44,7 +44,8 @@
     "target_scope": {
       "kind": "broker",
       "scope_id": "bucket-alpha-id-001",
-      "path_prefix": "inside/"
+      "path_prefix": "inside/",
+      "resolver_type": "storage-resource/v1"
     }
   },
   "signer_profile": {

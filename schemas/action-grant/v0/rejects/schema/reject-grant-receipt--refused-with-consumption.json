@@ -36,10 +36,10 @@
     "executable_sha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
   },
   "effect_summary": {
-    "applied_count": 24,
+    "applied_count": 0,
     "withheld_count": 0,
     "unknown_count": 0,
-    "applied_bytes": "2147483648",
+    "applied_bytes": "0",
     "withheld_bytes": "0",
     "unknown_bytes": "0"
   },

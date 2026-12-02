@@ -1526,6 +1526,11 @@ def main():
         (
             AG_BASE / "grant-receipt.schema.json",
             AG_BASE
+            / "rejects/schema/reject-grant-receipt--withheld-with-applied-bytes.json",
+        ),
+        (
+            AG_BASE / "grant-receipt.schema.json",
+            AG_BASE
             / "rejects/schema/reject-grant-receipt--partially-applied-issuance-missing-credential.json",
         ),
         (
@@ -2870,6 +2875,201 @@ def main():
             argv_params={"profile": "default"},
         ),
         "exception_insufficient_assurance",
+        exercised,
+    )
+
+    # Regression coverage (R5-01 / GR-01):
+    # 1. Fresh-key retry after uncertain consumption stays blocked and preserves reservations
+    req1_fresh_after_unc = make_req(
+        "cleanup-daemon-01",
+        "req-c-unc-fresh",
+        "idem-cleanup-unc-fresh-key",
+        "2026-12-02T09:00:00Z",
+        "2026-12-02T10:00:00Z",
+        alice,
+        req1["subject"],
+    )
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_exact],
+            ag_exact_raw,
+            req1_fresh_after_unc,
+            st1_unc,
+            make_trusted_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-02T09:06:00Z",
+            cleanup_grantee,
+            observations=cleanup_obs,
+            argv_params={"min_age_days": 14},
+        ),
+        "persistence_uncertain",
+        exercised,
+    )
+    require(
+        st1_unc["grant_uses"].get(ag_exact["grant_id"], 0) == 1,
+        "uncertain_reservation_kept",
+    )
+
+    # 2. Invalid batch quantities (zero, negative, boolean) refuse before admission
+    for bad_q in (
+        {"batches": 0},
+        {"batch_objects": -1},
+        {"batch_bytes": -1},
+        {"batches": True},
+    ):
+        expect_refusal(
+            lambda bq=bad_q: admit_and_run(
+                [ag_exact],
+                ag_exact_raw,
+                req1,
+                fresh_state("cleanup-daemon-01"),
+                make_trusted_policy(),
+                reg_digest,
+                profiles,
+                enrolled,
+                renderer_keys,
+                "2026-12-02T09:05:00Z",
+                cleanup_grantee,
+                observations=cleanup_obs,
+                argv_params={"min_age_days": 14},
+                **bq,
+            ),
+            "limit_exceeded",
+            exercised,
+        )
+
+    # 3. Pre-batch execution-subject drift on confirmed issuance withholds with stale_plan
+    r2_drift = admit_and_run(
+        [ag_issue],
+        ag_issue_raw,
+        req,
+        fresh_state("resource-broker-prod"),
+        make_trusted_policy(),
+        reg_digest,
+        profiles,
+        enrolled,
+        renderer_keys,
+        "2026-12-02T10:02:05Z",
+        seat_grantee,
+        decision=dec_wa,
+        raw_decision_intent_bytes=jcs_canonical(dec_wa["intent"]),
+        observations=issue_obs,
+        batch_hooks=[
+            lambda _s, _tp, ctx: ctx["obs"].__setitem__(
+                "plan_digest", "sha256:" + "00" * 32
+            )
+        ],
+    )
+    require(
+        r2_drift["outcome"] == "withheld"
+        and r2_drift["applied_count"] == 0
+        and r2_drift["reason"] == "stale_plan",
+        "pre_batch_subject_drift_not_withheld",
+    )
+
+    # 4. Pre-batch trusted argv grammar change withholds with unsafe_argv_expansion
+    r1_gram_drift = admit_and_run(
+        [ag_exact],
+        ag_exact_raw,
+        req1,
+        fresh_state("cleanup-daemon-01"),
+        make_trusted_policy(),
+        reg_digest,
+        profiles,
+        enrolled,
+        renderer_keys,
+        "2026-12-02T09:05:00Z",
+        cleanup_grantee,
+        observations=cleanup_obs,
+        argv_params={"min_age_days": 14},
+        batch_hooks=[
+            lambda _s, tp_live, _ctx: tp_live["operation_catalog"][
+                "cleanup.prune"
+            ].__setitem__(
+                "expected_argv_grammar",
+                [
+                    ("literal", "preview"),
+                    ("literal", "--min-age-days"),
+                    ("slot", "min_age_days"),
+                ],
+            )
+        ],
+    )
+    require(
+        r1_gram_drift["outcome"] == "withheld"
+        and r1_gram_drift["applied_count"] == 0
+        and r1_gram_drift["reason"] == "unsafe_argv_expansion",
+        "pre_batch_grammar_drift_not_withheld",
+    )
+
+    # 5. Evidence from wrong broker generation or resolver fails evidence_unsatisfied
+    wrong_gen_ev = [
+        {
+            "provider_id": "host-storage-monitor",
+            "contract_ref": {
+                "id": "disk-headroom-sample/v0",
+                "digest": "sha256:" + "ab" * 32,
+            },
+            "predicate_name": "trim_headroom_bytes_gte",
+            "target_id": ("broker", "vm-profile/v0", "vm-disk-default-01", "vm-gen-99"),
+            "observed_at": "2027-03-01T23:59:00Z",
+            "observed_headroom_bytes": 2147483648,
+        }
+    ]
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_trim],
+            ag_trim_raw,
+            req3,
+            fresh_state("maintenance-daemon-01"),
+            make_trusted_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2027-03-01T23:59:30Z",
+            maint_grantee,
+            observations=trim_obs,
+            evidence=wrong_gen_ev,
+            argv_params={"profile": "default"},
+        ),
+        "evidence_unsatisfied",
+        exercised,
+    )
+
+    # 6. Lifetime exception must NOT waive confirm_each (destructive until_revoked + pre_authorized -> lifetime_forbidden)
+    ag_dest_pre = copy.deepcopy(ag_dest)
+    ag_dest_pre["payload"]["constraints"]["confirmation_posture"] = "pre_authorized"
+    ag_dest_pre["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+        domain_digest("3leaps.action-grant.v0", ag_dest_pre["payload"]),
+        "3leaps-action-grant",
+        "sk-key-alice-01",
+        True,
+        True,
+        False,
+    )
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_dest_pre],
+            jcs_canonical(ag_dest_pre["payload"]),
+            req4,
+            fresh_state("cleanup-daemon-lab"),
+            make_trusted_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-05T00:00:00Z",
+            maint_grantee,
+            exception_raw_bytes=exc_bytes,
+            raw_exception_payload_bytes=exc_payload_raw,
+            observations=dest_obs,
+            argv_params={"profile": "default"},
+        ),
+        "lifetime_forbidden",
         exercised,
     )
 
