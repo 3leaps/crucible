@@ -17,6 +17,7 @@ import datetime as dt
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 from typing import Any
 
@@ -43,12 +44,29 @@ ACCESS_TIER_ORDER = {
     "eyes-only": 4,
 }
 
+# Authoritative sensitivity -> minimum access_tier floor matching review-manifest.schema.json.
+MIN_ACCESS_TIER_FOR_SENSITIVITY = {
+    "unknown": {"unknown"},
+    "0-public": {"public", "internal", "restricted", "privileged", "eyes-only"},
+    "1-confidential": {"internal", "restricted", "privileged", "eyes-only"},
+    "2-blinded": {"internal", "restricted", "privileged", "eyes-only"},
+    "3-proprietary": {"restricted", "privileged", "eyes-only"},
+    "4-personal": {"privileged", "eyes-only"},
+    "5-privileged": {"privileged", "eyes-only"},
+    "6-eyes-only": {"eyes-only"},
+}
+
+SUPPORTED_MAPPING_VERSIONS = {"v0"}
+
 AUDIT_TO_RECOMMENDATION = {
     "pass": {"accept"},
     "pass-with-findings": {"accept-with-follow-ups"},
     "needs-info": {"no-verdict"},
     "fail": {"block", "request-changes"},
 }
+
+CANONICAL_JOURNAL_GATES = {"align", "changes", "accepted", "blocker"}
+CONCRETE_TREE_RE = re.compile(r"^git-tree:(sha1:[0-9a-f]{40}|sha256:[0-9a-f]{64})$")
 
 
 class ValidationFinding(Exception):
@@ -81,8 +99,32 @@ def parse_utc(value: str) -> dt.datetime:
     return dt.datetime.fromisoformat(value[:-1] + "+00:00")
 
 
+def check_classification_floor(cls: dict[str, Any], pointer: str) -> None:
+    sens = cls.get("sensitivity")
+    tier = cls.get("access_tier")
+    allowed = MIN_ACCESS_TIER_FOR_SENSITIVITY.get(sens)
+    if allowed is None or tier not in allowed:
+        raise ValidationFinding(
+            "set",
+            pointer,
+            "classification_below_floor",
+            "Pair sensitivity with an access_tier at or above its authoritative minimum floor.",
+        )
+
+
 def check_attempt_semantics(attempt: dict[str, Any]) -> None:
     """Single-record semantic checks beyond JSON Schema shape validation."""
+    check_classification_floor(attempt["classification"], "/classification")
+
+    mapping_version = attempt.get("mapping_version", "v0")
+    if mapping_version not in SUPPORTED_MAPPING_VERSIONS:
+        raise ValidationFinding(
+            "set",
+            "/mapping_version",
+            "unsupported_mapping_version",
+            "Use a supported mapping_version (v0) before applying recommendation or audit mappings.",
+        )
+
     started = parse_utc(attempt["started_at"])
     ended = parse_utc(attempt["ended_at"])
     if ended < started:
@@ -92,6 +134,21 @@ def check_attempt_semantics(attempt: dict[str, Any]) -> None:
             "ended_before_started",
             "Record ended_at at or after started_at.",
         )
+
+    target = attempt["target"]
+    if target["binding"] == "verified":
+        for req_key, obs_key in (
+            ("base", "observed_base"),
+            ("head", "observed_head"),
+            ("tree", "observed_tree"),
+        ):
+            if target[req_key] != target[obs_key]:
+                raise ValidationFinding(
+                    "set",
+                    f"/target/{obs_key}",
+                    "verified_anchor_mismatch",
+                    "Mark target.binding as unverified when observed anchors differ from requested anchors.",
+                )
 
     report = attempt["report"]
     counts = report.get("counts")
@@ -122,22 +179,55 @@ def check_attempt_semantics(attempt: dict[str, Any]) -> None:
                 )
 
 
-def check_execution_evidence(attempt: dict[str, Any], evidence: dict[str, Any]) -> None:
-    """Verify target.binding against runner execution evidence."""
+def check_execution_evidence(
+    attempt: dict[str, Any], evidence: dict[str, Any] | None
+) -> None:
+    """Verify target.binding against complete runner execution evidence."""
     target = attempt["target"]
     if target["binding"] != "verified":
         return
 
-    observed_tree = evidence.get("actual_tree")
-    if observed_tree is None or target["observed_tree"] != observed_tree:
+    if not isinstance(evidence, dict):
         raise ValidationFinding(
             "execution-evidence",
             "/target/binding",
-            "false_verified_target_moved",
-            "Mark target.binding as unverified with reason target-moved when observed tree differs from runner evidence.",
+            "missing_execution_evidence",
+            "Supply runner execution evidence keyed by (review_id, attempt_id) for every verified attempt.",
         )
 
-    if evidence.get("dirty_worktree", False):
+    for required_key in ("actual_base", "actual_head", "actual_tree"):
+        if (
+            not isinstance(evidence.get(required_key), str)
+            or not evidence[required_key]
+        ):
+            raise ValidationFinding(
+                "execution-evidence",
+                f"/target/{required_key}",
+                "incomplete_execution_evidence",
+                "Provide actual_base, actual_head, actual_tree, and explicit boolean dirty_worktree in runner evidence.",
+            )
+    if not isinstance(evidence.get("dirty_worktree"), bool):
+        raise ValidationFinding(
+            "execution-evidence",
+            "/target/binding",
+            "incomplete_execution_evidence",
+            "Provide explicit boolean dirty_worktree in runner execution evidence.",
+        )
+
+    for obs_key, ev_key in (
+        ("observed_base", "actual_base"),
+        ("observed_head", "actual_head"),
+        ("observed_tree", "actual_tree"),
+    ):
+        if target[obs_key] != evidence[ev_key]:
+            raise ValidationFinding(
+                "execution-evidence",
+                f"/target/{obs_key}",
+                "false_verified_target_moved",
+                "Mark target.binding as unverified with reason target-moved when observed anchors differ from runner evidence.",
+            )
+
+    if evidence["dirty_worktree"]:
         snap = target.get("snapshot_digest")
         resolved = evidence.get("resolved_snapshot_digest")
         if not snap or snap == "unknown" or snap != resolved:
@@ -155,19 +245,18 @@ def evaluate_attempt_set(
     ceiling: dict[str, str] | None = None,
     gates: list[dict[str, Any]] | None = None,
     milestones: dict[str, dict[str, Any]] | None = None,
-    evidence_by_attempt: dict[str, dict[str, Any]] | None = None,
+    evidence_by_attempt: dict[tuple[str, str], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Validate and summarize a joined set of run-attempt records."""
-    deduped: dict[str, tuple[bytes, dict[str, Any]]] = {}
+    deduped: dict[tuple[str, str], tuple[bytes, dict[str, Any]]] = {}
     ordered: list[dict[str, Any]] = []
 
     for attempt in attempts:
         check_attempt_semantics(attempt)
         raw = canonical_bytes(attempt)
         key = (attempt["review_id"], attempt["attempt_id"])
-        key_str = f"{key[0]}::{key[1]}"
-        if key_str in deduped:
-            prev_raw, _ = deduped[key_str]
+        if key in deduped:
+            prev_raw, _ = deduped[key]
             if prev_raw != raw:
                 raise ValidationFinding(
                     "set",
@@ -176,10 +265,11 @@ def evaluate_attempt_set(
                     "Assign a fresh attempt_id for distinct attempt bytes; only identical re-delivery is idempotent.",
                 )
             continue
-        deduped[key_str] = (raw, attempt)
+        deduped[key] = (raw, attempt)
         ordered.append(attempt)
 
     if ceiling is not None:
+        check_classification_floor(ceiling, "/ceiling")
         c_sens = SENSITIVITY_ORDER[ceiling["sensitivity"]]
         c_tier = ACCESS_TIER_ORDER[ceiling["access_tier"]]
         for attempt in ordered:
@@ -204,14 +294,20 @@ def evaluate_attempt_set(
 
     if evidence_by_attempt is not None:
         for attempt in ordered:
-            ev = evidence_by_attempt.get(attempt["attempt_id"])
-            if ev is not None:
-                check_execution_evidence(attempt, ev)
+            key = (attempt["review_id"], attempt["attempt_id"])
+            check_execution_evidence(attempt, evidence_by_attempt.get(key))
 
     by_id = {(a["review_id"], a["attempt_id"]): a for a in ordered}
     for attempt in ordered:
         prior_id = attempt.get("retry_of")
         if prior_id is not None:
+            if prior_id == attempt["attempt_id"]:
+                raise ValidationFinding(
+                    "set",
+                    "/retry_of",
+                    "retry_self_reference",
+                    "A run attempt cannot cite itself in retry_of.",
+                )
             prior = by_id.get((attempt["review_id"], prior_id))
             if prior is None:
                 raise ValidationFinding(
@@ -234,46 +330,102 @@ def evaluate_attempt_set(
                     "retry_different_target_tree",
                     "Link retry_of only to an attempt on the same intended target tree.",
                 )
+            # Cycle detection along retry_of chain
+            seen = {(attempt["review_id"], attempt["attempt_id"])}
+            cursor = prior
+            while cursor is not None:
+                ckey = (cursor["review_id"], cursor["attempt_id"])
+                if ckey in seen:
+                    raise ValidationFinding(
+                        "set",
+                        "/retry_of",
+                        "retry_cycle",
+                        "Retry chains must be acyclic.",
+                    )
+                seen.add(ckey)
+                nxt = cursor.get("retry_of")
+                cursor = by_id.get((cursor["review_id"], nxt)) if nxt else None
+            # Temporal precedence: predecessor must start strictly before retry starts
+            if parse_utc(prior["started_at"]) >= parse_utc(attempt["started_at"]):
+                raise ValidationFinding(
+                    "set",
+                    "/retry_of",
+                    "retry_not_earlier",
+                    "Link retry_of only to an earlier attempt whose started_at precedes the retry.",
+                )
 
-    known_trees_by_review: dict[str, set[str]] = {}
+    verified_trees_by_review: dict[str, set[str]] = {}
     for attempt in ordered:
-        known_trees_by_review.setdefault(attempt["review_id"], set()).add(
-            attempt["target"]["observed_tree"]
-        )
+        if attempt["target"]["binding"] == "verified":
+            verified_trees_by_review.setdefault(attempt["review_id"], set()).add(
+                attempt["target"]["observed_tree"]
+            )
 
-    active_holds: dict[tuple[str, str], str] = {}
+    active_holds: dict[tuple[str, str, str], str] = {}
     validated_recommendations = 0
     for attempt in ordered:
         report = attempt["report"]
         if report["validation"] == "pass":
             validated_recommendations += 1
             if report["recommendation"] in ("block", "request-changes"):
-                active_holds[(attempt["seat"], attempt["target"]["observed_tree"])] = (
-                    report["recommendation"]
-                )
+                active_holds[
+                    (
+                        attempt["review_id"],
+                        attempt["seat"],
+                        attempt["target"]["observed_tree"],
+                    )
+                ] = report["recommendation"]
 
-    resolved_holds: set[tuple[str, str]] = set()
+    resolved_holds: set[tuple[str, str, str]] = set()
     gate_count = 0
     for gate in gates or []:
-        gate_count += 1
-        review_id = gate["review_id"]
-        gate_tree = gate["target_tree"]
-        if gate_tree not in known_trees_by_review.get(review_id, set()):
+        gate_token = gate.get("gate")
+        if gate_token not in CANONICAL_JOURNAL_GATES:
+            raise ValidationFinding(
+                "set",
+                "/gates/gate",
+                "invalid_gate_token",
+                "Use a canonical review-event gate token (align, changes, accepted, blocker).",
+            )
+        review_id = gate.get("review_id")
+        seat = gate.get("seat")
+        gate_tree = gate.get("target_tree")
+        if seat == "author" and gate_token == "accepted":
+            raise ValidationFinding(
+                "set",
+                "/gates/seat",
+                "author_cannot_accept_gate",
+                "Author seats cannot issue an accepted journal gate.",
+            )
+        if not isinstance(gate_tree, str) or not CONCRETE_TREE_RE.fullmatch(gate_tree):
+            raise ValidationFinding(
+                "set",
+                "/gates/target_tree",
+                "gate_unverified_tree",
+                "Anchor each journal gate to a concrete typed Git tree OID.",
+            )
+        if gate_tree not in verified_trees_by_review.get(review_id, set()):
             raise ValidationFinding(
                 "set",
                 "/gates/target_tree",
                 "gate_cross_tree_mismatch",
-                "Anchor each journal gate to a target tree observed in the joined review attempts.",
+                "Anchor each journal gate to a verified target tree observed in the joined review attempts.",
             )
-        if gate.get("disposition") == "accepted":
-            for hold_seat, hold_tree in list(active_holds):
-                if hold_seat == gate["seat"] and hold_tree == gate_tree:
-                    resolved_holds.add((hold_seat, hold_tree))
+        gate_count += 1
+        if gate_token == "accepted":
+            hold_key = (review_id, seat, gate_tree)
+            if hold_key in active_holds:
+                resolved_holds.add(hold_key)
 
     remaining_holds = [
-        {"seat": seat, "tree": tree, "recommendation": rec}
-        for (seat, tree), rec in sorted(active_holds.items())
-        if (seat, tree) not in resolved_holds
+        {
+            "review_id": rev_id,
+            "seat": seat,
+            "tree": tree,
+            "recommendation": rec,
+        }
+        for (rev_id, seat, tree), rec in sorted(active_holds.items())
+        if (rev_id, seat, tree) not in resolved_holds
     ]
 
     rounds = sorted({(a["review_id"], a["round"]) for a in ordered})
@@ -331,6 +483,16 @@ def expect_finding(fn, expected_layer: str, expected_code: str) -> None:
     )
 
 
+def make_clean_evidence(attempt: dict[str, Any]) -> dict[str, Any]:
+    t = attempt["target"]
+    return {
+        "actual_base": t["observed_base"],
+        "actual_head": t["observed_head"],
+        "actual_tree": t["observed_tree"],
+        "dirty_worktree": False,
+    }
+
+
 def run_controls() -> None:
     # Landing check 1: contract manifest preserves entry_schema while registering sibling
     manifest = json.loads((BASE / "contract.json").read_text(encoding="utf-8"))
@@ -353,14 +515,44 @@ def run_controls() -> None:
             encoding="utf-8"
         )
     )
+    attempt_unverified = json.loads(
+        (BASE / "examples/review-run-attempt-unverified.example.json").read_text(
+            encoding="utf-8"
+        )
+    )
     check_attempt_semantics(attempt_audit)
+
+    # Positive 2-blinded + internal classification floor boundary
+    blinded_ok = copy.deepcopy(attempt_004)
+    blinded_ok["classification"] = {
+        "sensitivity": "2-blinded",
+        "access_tier": "internal",
+    }
+    check_attempt_semantics(blinded_ok)
+
+    # Negative 4-personal + restricted classification floor boundary
+    personal_bad = copy.deepcopy(attempt_004)
+    personal_bad["classification"] = {
+        "sensitivity": "4-personal",
+        "access_tier": "restricted",
+    }
+    expect_finding(
+        lambda: check_attempt_semantics(personal_bad),
+        "set",
+        "classification_below_floor",
+    )
 
     # Landing check 2: retry join (attempt-003 timed-out + attempt-004 completed)
     # Also proves identical re-delivery of attempt-004 counts once.
+    ev_map = {
+        ("sample-catalog-review", "attempt-003"): make_clean_evidence(attempt_003),
+        ("sample-catalog-review", "attempt-004"): make_clean_evidence(attempt_004),
+    }
     summary = evaluate_attempt_set(
         [attempt_003, attempt_004, copy.deepcopy(attempt_004)],
         ceiling={"sensitivity": "1-confidential", "access_tier": "internal"},
         gates=[],
+        evidence_by_attempt=ev_map,
         milestones={
             "requested": {"timestamp": "2026-12-02T12:00:00Z"},
             "disposition-relied-on": {"timestamp": "2026-12-02T12:19:00Z"},
@@ -403,9 +595,13 @@ def run_controls() -> None:
     amended_unresolved = evaluate_attempt_set([hold_r1, pass_r2], gates=[])
     assert amended_unresolved["distinct_rounds"] == 2
     assert amended_unresolved["active_holds"] == [
-        {"seat": "secrev", "tree": tree_a, "recommendation": "block"}
+        {
+            "review_id": "sample-catalog-review",
+            "seat": "secrev",
+            "tree": tree_a,
+            "recommendation": "block",
+        }
     ]
-    # Authoritative disposition on tree_b resolves only tree_b, leaving tree_a hold attributed
     amended_with_gate = evaluate_attempt_set(
         [hold_r1, pass_r2],
         gates=[
@@ -413,14 +609,53 @@ def run_controls() -> None:
                 "review_id": "sample-catalog-review",
                 "seat": "secrev",
                 "target_tree": tree_b,
-                "disposition": "accepted",
+                "gate": "accepted",
             }
         ],
     )
     assert amended_with_gate["journal_gates"] == 1
     assert amended_with_gate["active_holds"] == [
-        {"seat": "secrev", "tree": tree_a, "recommendation": "block"}
+        {
+            "review_id": "sample-catalog-review",
+            "seat": "secrev",
+            "tree": tree_a,
+            "recommendation": "block",
+        }
     ]
+
+    # Cross-review hold isolation: gate for review-B must NOT clear hold for review-A
+    hold_rev_b = copy.deepcopy(hold_r1)
+    hold_rev_b["review_id"] = "other-review"
+    cross_rev = evaluate_attempt_set(
+        [hold_r1, hold_rev_b],
+        gates=[
+            {
+                "review_id": "other-review",
+                "seat": "secrev",
+                "target_tree": tree_a,
+                "gate": "accepted",
+            }
+        ],
+    )
+    assert cross_rev["active_holds"] == [
+        {
+            "review_id": "sample-catalog-review",
+            "seat": "secrev",
+            "tree": tree_a,
+            "recommendation": "block",
+        }
+    ]
+
+    # Colon-delimiter tuple key collision regression control
+    c1 = copy.deepcopy(attempt_003)
+    c1["review_id"] = "rev:part"
+    c1["attempt_id"] = "att"
+    c2 = copy.deepcopy(attempt_003)
+    c2["review_id"] = "rev"
+    c2["attempt_id"] = "part:att"
+    c2["elapsed_ms"] = 180001
+    colon_res = evaluate_attempt_set([c1, c2])
+    assert colon_res["distinct_attempts"] == 2
 
     # Landing check 4: set-level and execution-evidence negative controls
     # 4a. Breakdown exceeds total
@@ -441,7 +676,7 @@ def run_controls() -> None:
         "conflicting_attempt_id_reuse",
     )
 
-    # 4c. Retry citing another round or seat
+    # 4c. Retry lineage: wrong seat, wrong round, self-link, cycle, non-earlier start
     wrong_seat_prior = copy.deepcopy(attempt_003)
     wrong_seat_prior["seat"] = "secrev"
     expect_finding(
@@ -456,8 +691,32 @@ def run_controls() -> None:
         "set",
         "retry_cross_round_or_seat",
     )
+    self_retry = copy.deepcopy(attempt_004)
+    self_retry["retry_of"] = self_retry["attempt_id"]
+    expect_finding(
+        lambda: evaluate_attempt_set([self_retry]),
+        "set",
+        "retry_self_reference",
+    )
+    cyc_a = copy.deepcopy(attempt_003)
+    cyc_a["retry_of"] = "attempt-004"
+    cyc_b = copy.deepcopy(attempt_004)
+    cyc_b["retry_of"] = "attempt-003"
+    expect_finding(
+        lambda: evaluate_attempt_set([cyc_a, cyc_b]),
+        "set",
+        "retry_cycle",
+    )
+    later_prior = copy.deepcopy(attempt_003)
+    later_prior["started_at"] = "2026-12-03T12:00:00Z"
+    later_prior["ended_at"] = "2026-12-03T12:05:00Z"
+    expect_finding(
+        lambda: evaluate_attempt_set([later_prior, attempt_004]),
+        "set",
+        "retry_not_earlier",
+    )
 
-    # 4d. Gate anchored to a different tree
+    # 4d. Gate validation: cross-tree, foreign token, author accepted, unknown/unverified tree
     expect_finding(
         lambda: evaluate_attempt_set(
             [attempt_003, attempt_004],
@@ -466,12 +725,57 @@ def run_controls() -> None:
                     "review_id": "sample-catalog-review",
                     "seat": "devrev",
                     "target_tree": "git-tree:sha1:" + "9" * 40,
-                    "disposition": "accepted",
+                    "gate": "accepted",
                 }
             ],
         ),
         "set",
         "gate_cross_tree_mismatch",
+    )
+    expect_finding(
+        lambda: evaluate_attempt_set(
+            [attempt_003, attempt_004],
+            gates=[
+                {
+                    "review_id": "sample-catalog-review",
+                    "seat": "devrev",
+                    "target_tree": tree_a,
+                    "gate": "accept",
+                }
+            ],
+        ),
+        "set",
+        "invalid_gate_token",
+    )
+    expect_finding(
+        lambda: evaluate_attempt_set(
+            [attempt_003, attempt_004],
+            gates=[
+                {
+                    "review_id": "sample-catalog-review",
+                    "seat": "author",
+                    "target_tree": tree_a,
+                    "gate": "accepted",
+                }
+            ],
+        ),
+        "set",
+        "author_cannot_accept_gate",
+    )
+    expect_finding(
+        lambda: evaluate_attempt_set(
+            [attempt_unverified],
+            gates=[
+                {
+                    "review_id": "sample-catalog-review",
+                    "seat": "devrev",
+                    "target_tree": "unknown",
+                    "gate": "accepted",
+                }
+            ],
+        ),
+        "set",
+        "gate_unverified_tree",
     )
 
     # 4e. Attempt classification exceeds joined journal ceiling
@@ -484,35 +788,65 @@ def run_controls() -> None:
         "classification_exceeds_ceiling",
     )
 
-    # 4f. Execution-evidence: false verified binding on moved target
+    # 4f. Verified intended vs observed anchor parity (base, head, tree)
+    for field, bad_val in (
+        ("observed_base", "git-commit:sha1:" + "9" * 40),
+        ("observed_head", "git-commit:sha1:" + "9" * 40),
+        ("observed_tree", "git-tree:sha1:" + "9" * 40),
+    ):
+        mismatch = copy.deepcopy(attempt_004)
+        mismatch["target"][field] = bad_val
+        expect_finding(
+            lambda m=mismatch: check_attempt_semantics(m),
+            "set",
+            "verified_anchor_mismatch",
+        )
+
+    # 4g. Execution-evidence: missing entry, missing dirty_worktree, moved base/head/tree, dirty snapshot
     expect_finding(
         lambda: evaluate_attempt_set(
-            [attempt_003, attempt_004],
-            evidence_by_attempt={
-                "attempt-004": {"actual_tree": "git-tree:sha1:" + "8" * 40}
-            },
+            [attempt_003, attempt_004], evidence_by_attempt={}
         ),
         "execution-evidence",
-        "false_verified_target_moved",
+        "missing_execution_evidence",
     )
-
-    # 4g. Execution-evidence: false verified binding on dirty worktree without resolved snapshot
+    incomplete_ev = copy.deepcopy(ev_map)
+    del incomplete_ev[("sample-catalog-review", "attempt-004")]["dirty_worktree"]
     expect_finding(
         lambda: evaluate_attempt_set(
-            [attempt_003, attempt_004],
-            evidence_by_attempt={
-                "attempt-004": {
-                    "actual_tree": tree_a,
-                    "dirty_worktree": True,
-                    "resolved_snapshot_digest": "sha256:" + "1" * 64,
-                }
-            },
+            [attempt_003, attempt_004], evidence_by_attempt=incomplete_ev
+        ),
+        "execution-evidence",
+        "incomplete_execution_evidence",
+    )
+    for ev_key, bad_val in (
+        ("actual_base", "git-commit:sha1:" + "8" * 40),
+        ("actual_head", "git-commit:sha1:" + "8" * 40),
+        ("actual_tree", "git-tree:sha1:" + "8" * 40),
+    ):
+        moved_ev = copy.deepcopy(ev_map)
+        moved_ev[("sample-catalog-review", "attempt-004")][ev_key] = bad_val
+        expect_finding(
+            lambda ev=moved_ev: evaluate_attempt_set(
+                [attempt_003, attempt_004], evidence_by_attempt=ev
+            ),
+            "execution-evidence",
+            "false_verified_target_moved",
+        )
+    dirty_ev = copy.deepcopy(ev_map)
+    dirty_ev[("sample-catalog-review", "attempt-004")]["dirty_worktree"] = True
+    dirty_ev[("sample-catalog-review", "attempt-004")]["resolved_snapshot_digest"] = (
+        "sha256:" + "1" * 64
+    )
+    expect_finding(
+        lambda: evaluate_attempt_set(
+            [attempt_003, attempt_004], evidence_by_attempt=dirty_ev
         ),
         "execution-evidence",
         "false_verified_dirty_snapshot",
     )
 
-    # 4h. Audit outcome / recommendation mismatch
+    # 4h. Audit outcome / recommendation mismatch & unsupported mapping_version
     bad_audit = copy.deepcopy(attempt_audit)
     bad_audit["report"]["recommendation"] = "block"
     expect_finding(
@@ -520,10 +854,17 @@ def run_controls() -> None:
         "set",
         "audit_recommendation_mismatch",
     )
+    bad_mv = copy.deepcopy(attempt_audit)
+    bad_mv["mapping_version"] = "v999"
+    expect_finding(
+        lambda: check_attempt_semantics(bad_mv),
+        "set",
+        "unsupported_mapping_version",
+    )
 
     print(
         "[ok] review-run-attempt set & execution-evidence controls: "
-        "4 landing checks, 9 negative controls passed"
+        "4 landing checks, 23 negative controls passed"
     )
 
 

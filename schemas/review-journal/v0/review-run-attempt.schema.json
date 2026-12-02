@@ -328,7 +328,12 @@
         "schema_version_or_digest": {
           "oneOf": [
             { "$ref": "#/$defs/sha256_digest" },
-            { "$ref": "#/$defs/symbolic_id" }
+            {
+              "allOf": [
+                { "$ref": "#/$defs/symbolic_id" },
+                { "not": { "pattern": "^sha256:" } }
+              ]
+            }
           ]
         },
         "digest": { "$ref": "#/$defs/sha256_digest" },
@@ -467,15 +472,23 @@
           "if": { "properties": { "sensitivity": { "const": "2-blinded" } } },
           "then": {
             "properties": {
+              "access_tier": { "enum": ["internal", "restricted", "privileged", "eyes-only"] }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "sensitivity": { "const": "3-proprietary" } } },
+          "then": {
+            "properties": {
               "access_tier": { "enum": ["restricted", "privileged", "eyes-only"] }
             }
           }
         },
         {
-          "if": { "properties": { "sensitivity": { "enum": ["3-proprietary", "4-personal"] } } },
+          "if": { "properties": { "sensitivity": { "const": "4-personal" } } },
           "then": {
             "properties": {
-              "access_tier": { "enum": ["restricted", "privileged", "eyes-only"] }
+              "access_tier": { "enum": ["privileged", "eyes-only"] }
             }
           }
         },
@@ -499,7 +512,7 @@
     },
     "job_ref": { "$ref": "#/$defs/symbolic_id" },
     "process_run_ref": { "$ref": "#/$defs/symbolic_id" },
-    "mapping_version": { "$ref": "#/$defs/symbolic_id" }
+    "mapping_version": { "const": "v0" }
   },
   "allOf": [
     {
