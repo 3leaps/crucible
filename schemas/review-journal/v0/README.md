@@ -93,13 +93,14 @@ against the shipped reject fixtures, which are contract data.
 
 ## Shape
 
-| File                          | Role                                                                                                                |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `review-manifest.schema.json` | Entry manifest — declares the review, its panel + participants, and its **classification ceiling** (with `set_by`). |
-| `review-event.schema.json`    | One NDJSON line — a finding, verdict, remediation, or gate event, each **self-classified**.                         |
-| `contract.json`               | Capability manifest; `entry_schema` points at the review manifest.                                                  |
-| `examples/`                   | A redacted, fictionalized journal of a real panel — the contract dogfooding its own format.                         |
-| `rejects/`                    | Negative-control fixtures with baseline twins; see [`rejects/README.md`](rejects/README.md).                        |
+| File                              | Role                                                                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `review-manifest.schema.json`     | Entry manifest — declares the review, its panel + participants, and its **classification ceiling** (with `set_by`).      |
+| `review-event.schema.json`        | One NDJSON line — a finding, verdict, remediation, or gate event, each **self-classified**.                              |
+| `review-run-attempt.schema.json`  | Standalone sibling record capturing one seat execution attempt, pinned target binding, outcome, and validated report summary. |
+| `contract.json`                   | Capability manifest; `entry_schema` points at the review manifest and `object_schemas` registers `review-event` and `review-run-attempt`. |
+| `examples/`                       | Redacted, fictionalized journal and standalone run-attempt examples.                                                     |
+| `rejects/`                        | Negative-control fixtures with baseline twins; see [`rejects/README.md`](rejects/README.md).                             |
 
 ## Classification & ROE
 
@@ -117,6 +118,36 @@ evidence.
 `unknown` is a valid but temporary state: missing classification is a policy
 error, set `unknown` (both dimensions) and isolate until classified. A
 half-classified pair fails validation.
+
+## Run-Attempt Sibling (`review-run-attempt`, `v0`)
+
+`review-run-attempt.schema.json` validates standalone without requiring a journal
+manifest or NDJSON stream, while joining cleanly to a journal via `review_id`,
+`seat`, `target.observed_tree`, and `classification`. The portable field
+allowlist admits only symbolic references and cryptographic digests
+(`sha256:<64-hex>`, `git-commit:<alg>:<hex>`, `git-tree:<alg>:<hex>`): local
+paths, command lines, environment values, prompts, and raw report prose are
+excluded.
+
+Verification spans three distinct check layers (exercised by
+`scripts/test-review-journal-controls.sh` and
+`scripts/validate-review-run-attempt-set.py`):
+
+- **`schema` (`review-run-attempt.schema.json`)**: required fields, positive
+  `round`, non-`unknown` `review_id`/`attempt_id`, symbolic-reference syntax,
+  `additionalProperties: false`, SHA-256 and Git object-format/length parity,
+  `verified` target non-`unknown` anchors, closed report recommendation
+  vocabulary, `no-report`/`fail` report contradictions, non-negative counts,
+  `audit_outcome` mode restriction, and sensitivity/access-tier floor.
+- **`set` (`scripts/validate-review-run-attempt-set.py`)**: breakdown count sums
+  against `counts.total`, `ended_at >= started_at`, idempotent vs conflicting
+  `attempt_id` reuse, `retry_of` same-seat/same-round/same-tree linkage,
+  cross-tree gate anchoring, joined journal ceiling enforcement, active live-seat
+  holds across amended trees, audit-outcome-to-recommendation mapping, and
+  optional manual-pilot cycle time milestones.
+- **`execution-evidence` (`scripts/validate-review-run-attempt-set.py`)**:
+  comparing `target.binding: "verified"` against runner evidence for moved
+  targets and frozen dirty-worktree `target.snapshot_digest` resolution.
 
 ## Status
 

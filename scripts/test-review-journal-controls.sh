@@ -116,6 +116,37 @@ for f in "$base"/rejects/event/reject-*.json; do
     echo "    [ok] rejected: $f"
 done
 
+for f in "$base"/examples/review-run-attempt*.example.json; do
+    [ -f "$f" ] || continue
+    goneat validate data --schema-file "$base/review-run-attempt.schema.json" --data "$f" >/dev/null ||
+        {
+            echo "    [!!] run-attempt example failed validation: $f" >&2
+            exit 1
+        }
+    echo "    [ok] run-attempt example passes: $f"
+done
+
+for f in "$base"/rejects/run-attempt/baseline-*.json; do
+    [ -f "$f" ] || continue
+    goneat validate data --schema-file "$base/review-run-attempt.schema.json" --data "$f" >/dev/null ||
+        {
+            echo "    [!!] baseline failed validation: $f" >&2
+            exit 1
+        }
+    echo "    [ok] baseline passes: $f"
+done
+
+for f in "$base"/rejects/run-attempt/reject-*.json; do
+    [ -f "$f" ] || continue
+    if goneat validate data --schema-file "$base/review-run-attempt.schema.json" --data "$f" >/dev/null 2>&1; then
+        echo "    [!!] negative control passed validation (gate never seen to fail): $f" >&2
+        exit 1
+    fi
+    echo "    [ok] rejected: $f"
+done
+
+python3 scripts/validate-review-run-attempt-set.py
+
 echo "    Review-journal set properties (cross-stream ceiling, roster closure, author-does-not-approve)..."
 sh scripts/validate-review-journal-set.sh \
     "$base/examples/review-manifest.example.json" \
@@ -141,7 +172,7 @@ for d in "$base"/rejects/set/reject-*; do
 done
 
 echo "    Pair-distance invariant (every reject differs from its baseline twin in exactly one field)..."
-for f in "$base"/rejects/manifest/reject-*.json "$base"/rejects/event/reject-*.json; do
+for f in "$base"/rejects/manifest/reject-*.json "$base"/rejects/event/reject-*.json "$base"/rejects/run-attempt/reject-*.json; do
     [ -f "$f" ] || continue
     twin="$(dirname "$f")/baseline-${f##*/reject-}"
     [ -f "$twin" ] || {
