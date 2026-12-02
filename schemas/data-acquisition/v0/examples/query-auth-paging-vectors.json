@@ -1212,6 +1212,253 @@
         "public_positions_count": 1,
         "secret_leaked": false
       }
+    },
+    {
+      "id": "link.percent-encoded-host-refused",
+      "operation": "check_next_page_url",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "allowed_path_prefix": "/api/v1/series",
+        "next_url": "https://fa%C3%9F.invalid/api/v1/series?page=2"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "unsafe_next_page_url"
+      }
+    },
+    {
+      "id": "walk.http-401-aborted-not-committed",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "Authorization",
+          "scheme": "Bearer"
+        },
+        "resolved_secret": "s3cr3t-401-token",
+        "paging": {
+          "style": "offset_limit",
+          "completion_rule": "empty_page",
+          "page_size_max": 2,
+          "offset_param": "offset",
+          "limit_param": "limit",
+          "items_pointer": "/items",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 401,
+            "body": {
+              "error": "unauthorized",
+              "items": []
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series?offset=0&limit=2"
+        ],
+        "redacted_headers": [
+          {
+            "Authorization": "Bearer [REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.http-404-aborted-not-committed",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 404,
+            "body": {
+              "error": "not_found"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {}
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.http-429-retry-charged",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 429,
+            "headers": {
+              "Retry-After": "1"
+            },
+            "body": {
+              "error": "rate_limited"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "items": [
+                1,
+                2
+              ],
+              "next": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "complete",
+        "stop_reason": null,
+        "pages_fetched": 1,
+        "requests_sent": 2,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series",
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {},
+          {}
+        ],
+        "private_journal_last": {
+          "pages_fetched": 1
+        },
+        "public_positions_count": 1,
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.body-raw-exact-page-digest",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body_raw": "{ \"items\" : [ {\"id\": 1}, {\"id\": 2} ] , \"next\" : null }\n"
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "complete",
+        "stop_reason": null,
+        "pages_fetched": 1,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {}
+        ],
+        "private_journal_last": {
+          "pages_fetched": 1
+        },
+        "public_positions_count": 1,
+        "page_digests": [
+          "sha256:d7e96f941f9f70d824c6657d1e24644ef029fc521d45107a5a29a53a8162cffc"
+        ],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.total-field-exceeds-ijson-safe-int-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "offset_limit",
+          "completion_rule": "total_count",
+          "page_size_max": 2,
+          "offset_param": "offset",
+          "limit_param": "limit",
+          "items_pointer": "/items",
+          "total_field": "/total",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "total": 9007199254740992,
+              "items": [
+                1,
+                2
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series?offset=0&limit=2"
+        ],
+        "redacted_headers": [
+          {}
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
     }
   ]
 }

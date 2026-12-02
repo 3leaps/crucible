@@ -154,11 +154,12 @@ marks). Target and `Link` hostnames use one deterministic host-normalization
 profile for both comparison and dispatch: ASCII-only hostnames compared
 case-insensitively after ASCII lowercasing (uppercase ASCII such as
 `XN--FA-HIA.INVALID` is accepted; internationalized domains MUST already be
-encoded as ASCII punycode `xn--...` labels; raw non-ASCII Unicode hosts and
-trailing-dot FQDNs such as `example.invalid.` are refused with
+encoded as ASCII punycode `xn--...` labels; raw non-ASCII Unicode hosts,
+percent-encoded host octets (any `%` in the host, such as `fa%C3%9F.invalid`),
+and trailing-dot FQDNs such as `example.invalid.` are refused with
 `unsafe_target_url` on targets and `unsafe_next_page_url` on `Link` URLs so
 comparison and transport serialization never diverge). Percent-escaped octets
-such as `%3F` are ordinary path content. Query parameters belong in a
+such as `%3F` in the path remain ordinary path content. Query parameters belong in a
 digest-pinned parameter profile (`parameter-profile.schema.json`), referenced by
 `target.parameter_profile` (`{id, digest}` over exact UTF-8 bytes):
 
@@ -173,10 +174,11 @@ digest-pinned parameter profile (`parameter-profile.schema.json`), referenced by
   contain any C0 or C1 control, DEL, format (`Cf`), or non-space whitespace
   character (`\t`, `\r`, `\n`, `U+00A0`, `U+0085`, `U+2028`, etc.); ordinary
   printable ASCII space (`U+0020`) IS permitted in `value` and is canonically
-  percent-encoded as `%20`. Violations refuse with `unsafe_parameter_value`.
-  The same `name` hygiene rule applies to `credential_ref.placement.param_name`
-  and all paging query parameter names (`offset_param`, `limit_param`,
-  `cursor_param`).
+  percent-encoded as `%20`. Violations in parameter-profile or paging query
+  parameter names (`offset_param`, `limit_param`, `cursor_param`) refuse with
+  `unsafe_parameter_value`. The same `name` hygiene rule applies to
+  `credential_ref.placement.param_name`, which refuses with
+  `unsafe_credential_placement`.
 - `duplicate_names` declares whether repeated parameter names are forbidden
   (`forbid`, refusing duplicates with `duplicate_parameter_name`) or preserved
   in order (`preserve_order`).
@@ -186,12 +188,14 @@ digest-pinned parameter profile (`parameter-profile.schema.json`), referenced by
   declared order, and join `name=value` pairs with `&`. Target request identity
   covers this canonical serialization.
 - Secret-bearing values are forbidden in parameter profiles (use
-  `credential_ref` with `placement`). All declared query parameter names across
-  a target's `parameter_profile` (when present), a query-placed
-  `credential_ref.placement.param_name`, and any declared paging query
-  parameters (`offset_param`, `limit_param`, `cursor_param`) MUST be pairwise
-  distinct — independently of whether `parameter_profile` is present. Any
-  collision refuses with `parameter_name_collision`. This is not a general detector of secrets hidden in paths or
+  `credential_ref` with `placement`). Query parameter names MUST be distinct
+  across the three sources — a target's `parameter_profile` (when present), a
+  query-placed `credential_ref.placement.param_name`, and any declared paging
+  query parameters (`offset_param`, `limit_param`, `cursor_param`) — and
+  credential/paging parameter names MUST be pairwise distinct from one another
+  independently of whether `parameter_profile` is present. Repetition within
+  `parameter_profile` is governed by `duplicate_names`. Any cross-source or
+  credential/paging collision refuses with `parameter_name_collision`. This is not a general detector of secrets hidden in paths or
 arbitrary text. Passing these checks is not a claim that a URL is safe to
 request: loopback, link-local, private and metadata destinations remain
 syntactically valid, and a qualified runner applies its own destination policy
@@ -263,11 +267,13 @@ under these normative rules:
 - **Response format and field addressing:** `offset_limit`, `cursor`, and
   `link_next` with `completion_rule: "empty_page"` operate on JSON response
   bodies. `cursor_field` (string cursor or `null`/absent), `total_field`
-  (non-negative integer), and `items_pointer` (JSON array; `""` for a root array
-  or `/...` for a nested array) use RFC 6901 JSON Pointer syntax. Any
-  non-conforming response — invalid JSON when JSON is required, a `cursor_field`
-  value that is neither string nor `null`/absent, a missing or non-array
-  `items_pointer`, a missing/non-integer/negative `total_field`, a `total_field`
+  (non-negative integer within the I-JSON safe integer range `0` to `2^53 - 1`,
+  i.e. `9007199254740991`), and `items_pointer` (JSON array; `""` for a root
+  array or `/...` for a nested array) use RFC 6901 JSON Pointer syntax with
+  ASCII-only array indices (`0` or `[1-9][0-9]*`). Any non-conforming response
+  — invalid JSON when JSON is required, a `cursor_field` value that is neither
+  string nor `null`/absent, a missing or non-array `items_pointer`, a
+  missing/non-integer/negative/`> 2^53 - 1` `total_field`, a `total_field`
   value that changes between pages, or more than `page_size_max` items returned
   — is a response-validation failure and ends the walk as `aborted` without
   committing that page.
@@ -307,10 +313,16 @@ under these normative rules:
   `complete`. (Across a crash resume, a runner only knows the journaled
   position, so duplicate-token detection across the crash boundary is
   best-effort.)
-- **Per-page charging, retries, and crash resume:** every page request
-  atomically reserves and charges the parent authority's meters (`requests`,
-  `body_bytes` reserved at `response_body_cap_bytes` before dispatch, `errors`).
-  Transient page failures retry the same page index, with each retry charged.
+- **HTTP status handling, per-page charging, retries, and crash resume:** every
+  page request atomically reserves and charges the parent authority's meters
+  (`requests`, `body_bytes` reserved at `response_body_cap_bytes` before
+  dispatch, `errors`). Only HTTP `2xx` responses may commit a page. `429` and
+  `5xx` responses (including `503` with `Retry-After`) are transient page
+  failures: retry the same page index, with each retry charged and honoring
+  `Retry-After` through the governor. `3xx` (default redirect refusal),
+  `401`/`403` (credential/permanent failure, with no secret echoed), other
+  `4xx`, and `1xx` responses MUST NOT commit a page (even if the error body is
+  JSON) and end the walk as `aborted`.
   Paged API requests are unconditional and MUST NOT use HTTP `Range` resume
   across pages. A runner with a **local private crash-resume journal**
   (protected at credential-class handling at rest) MAY store the raw cursor or
@@ -336,9 +348,9 @@ under these normative rules:
   1. The URL is `https`, carries no userinfo, fragment, backslash (`\`), or
      invisible characters.
   2. Its host satisfies the deterministic ASCII-only case-insensitive
-     normalization profile (no raw non-ASCII Unicode hosts, no trailing-dot
-     FQDNs) and matches the target's exact declared origin (scheme, normalized
-     host, explicit or default port `443`).
+     normalization profile (no raw non-ASCII Unicode hosts, no percent-encoded
+     host octets `%`, no trailing-dot FQDNs) and matches the target's exact
+     declared origin (scheme, normalized host, explicit or default port `443`).
   3. Its raw path contains no empty interior segments (`//`), no exact dot
      segments (any path segment equal to `.` or `..`; dotted filenames such as
      `file.v2.json` or `/.well-known/` are allowed), and no percent-encoded dot,
@@ -370,7 +382,7 @@ under these normative rules:
   | --- | --- |
   | `completion_state` | `complete`, `truncated_max_pages`, `truncated_budget`, or `aborted` |
   | `pages_fetched` | Count of committed pages (non-negative integer) |
-  | `page_digests` | Ordered list of `sha256:` digests, one per committed page |
+  | `page_digests` | Ordered list of `sha256:` digests, one per committed page, computed over the exact response body bytes as received (after transfer decoding, identity content-coding), not re-serialized JSON |
   | `credential_placement_class` | `none`, `header`, or `query` (exposure class applied) |
   | `artifact_mode` | `per_page` |
 
@@ -563,7 +575,7 @@ applicable reasons.
 | `zero_concurrency` | The transport concurrency limit is zero |
 | `duplicate_dimension` | A target set declares a dimension name twice |
 | `duplicate_target` | A target set declares a target id twice |
-| `unsafe_target_url` | A target URL is not https or carries userinfo, query or fragment |
+| `unsafe_target_url` | A target URL is not https, uses a non-ASCII/percent-encoded/trailing-dot host, or carries userinfo, query or fragment |
 | `unknown_variant` | A target uses an undeclared dimension |
 | `missing_variant` | A target does not assign every declared dimension |
 | `variant_outside_vocabulary` | An enum variant value is not declared |
@@ -592,8 +604,8 @@ applicable reasons.
 | `parameter_profile_pin_mismatch` | A target's `parameter_profile` pin is missing profile bytes or does not bind the profile's exact UTF-8 bytes |
 | `duplicate_parameter_name` | A parameter profile with `duplicate_names: "forbid"` repeats a parameter name |
 | `unsafe_parameter_value` | A parameter or paging parameter name contains whitespace/invisible/control/format characters, or a value contains non-space whitespace/control/format characters |
-| `parameter_name_collision` | Query parameter names across `parameter_profile`, query-placed credential, and paging parameters are not pairwise distinct |
+| `parameter_name_collision` | Query parameter names collide across `parameter_profile`, query-placed credential, and paging parameters (or repeat across credential/paging parameters) |
 | `unsafe_credential_placement` | A credential placement uses a forbidden header name or unsafe query parameter name |
 | `credential_resolution_failed` | A configured credential cannot be resolved before dispatch or contains CR/LF/NUL (not started / permanent) |
-| `unsafe_next_page_url` | A followed `Link` next-page URL violates HTTPS, origin, ASCII-only host, trailing-dot, path-prefix, encoded/backslash traversal, or hygiene confinement |
+| `unsafe_next_page_url` | A followed `Link` next-page URL violates HTTPS, origin, ASCII-only/no-`%` host, trailing-dot, path-prefix, encoded/backslash traversal, or hygiene confinement |
 | `paging_limit_exceeded` | Paging reached `max_pages` before the completion rule was satisfied (`truncated_max_pages`) |
