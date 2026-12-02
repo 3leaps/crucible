@@ -188,6 +188,24 @@ def run_schema_controls():
         )
         check(
             "access-request",
+            {**requests[4], "max_entries": 131072},
+            True,
+            "walk max_entries at 131072 ceiling",
+        )
+        check(
+            "access-request",
+            {**requests[4], "max_entries": 131073},
+            False,
+            "walk max_entries above 131072 ceiling",
+        )
+        check(
+            "access-request",
+            {**requests[3], "max_entries": 65537},
+            False,
+            "read_dir max_entries above 65536 ceiling",
+        )
+        check(
+            "access-request",
             {**requests[3], "max_depth": 2},
             False,
             "read_dir forbids max_depth",
@@ -430,6 +448,58 @@ def run_schema_controls():
                 {**result, "error": {"category": category, "reason": "escape"}},
                 False,
                 "reason on " + category,
+            )
+        for category in (
+            "invalid_name",
+            "wrong_type",
+            "io_error",
+            "not_found",
+        ):
+            check(
+                "access-result",
+                {
+                    "outcome": "refused",
+                    "operation": "walk",
+                    "error": {"category": category},
+                    "observed_path": ["a", "CON"],
+                },
+                True,
+                "walk refusal observed_path allowed on " + category,
+            )
+        check(
+            "access-result",
+            {
+                "outcome": "refused",
+                "operation": "walk",
+                "error": {"category": "policy_denied", "reason": "link_refused"},
+                "observed_path": ["a", "sub"],
+            },
+            True,
+            "walk refusal observed_path allowed on policy_denied",
+        )
+        for category in ("bound_exceeded", "unsupported_capability"):
+            check(
+                "access-result",
+                {
+                    "outcome": "refused",
+                    "operation": "walk",
+                    "error": {"category": category},
+                    "observed_path": ["a", "sub"],
+                },
+                False,
+                "walk refusal observed_path forbidden on " + category,
+            )
+        for non_walk in ("read_dir", "open_read", "create_exclusive"):
+            check(
+                "access-result",
+                {
+                    "outcome": "refused",
+                    "operation": non_walk,
+                    "error": {"category": "invalid_name"},
+                    "observed_path": ["a", "sub"],
+                },
+                False,
+                "non-walk refusal observed_path forbidden on " + non_walk,
             )
         for error in (
             {"category": "policy_denied"},

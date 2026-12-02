@@ -2245,7 +2245,11 @@
       ],
       "expected": {
         "outcome": "refused",
-        "category": "invalid_name"
+        "category": "invalid_name",
+        "observed_path": [
+          "a",
+          "CON"
+        ]
       },
       "note": "Reserved-name directory that must be descended refuses the whole walk with invalid_name."
     },
@@ -2376,7 +2380,11 @@
       "expected": {
         "outcome": "refused",
         "category": "policy_denied",
-        "reason": "cross_device"
+        "reason": "cross_device",
+        "observed_path": [
+          "a",
+          "mnt"
+        ]
       },
       "note": "With no_xdev requested and available, crossing a mount boundary during descent refuses with cross_device."
     },
@@ -2443,7 +2451,11 @@
       "expected": {
         "outcome": "refused",
         "category": "policy_denied",
-        "reason": "link_refused"
+        "reason": "link_refused",
+        "observed_path": [
+          "a",
+          "sub"
+        ]
       },
       "note": "A directory replaced by a symlink between observation and handle-relative descent refuses the whole walk."
     },

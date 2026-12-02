@@ -140,6 +140,9 @@
         "depth_pruned": {
           "type": "boolean"
         },
+        "observed_path": {
+          "$ref": "contract:filesystem-access/v0/observed-relative-path.schema.json"
+        },
         "entries": {
           "type": "array",
           "items": {
@@ -231,6 +234,21 @@
           "else": {
             "not": {
               "required": ["reason"]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["observed_path"]
+          },
+          "then": {
+            "properties": {
+              "outcome": {
+                "const": "refused"
+              },
+              "category": {
+                "enum": ["invalid_name", "wrong_type", "policy_denied", "io_error", "not_found"]
+              }
             }
           }
         }
@@ -379,7 +397,7 @@
         "max_entries": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 65536
+          "maximum": 131072
         },
         "max_depth": {
           "type": "integer",
@@ -440,12 +458,33 @@
           "if": {
             "properties": {
               "operation": {
+                "const": "read_dir"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "max_entries": {
+                "maximum": 65536
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
                 "const": "walk"
               }
             }
           },
           "then": {
             "required": ["max_entries", "max_depth"],
+            "properties": {
+              "max_entries": {
+                "maximum": 131072
+              }
+            },
             "not": {
               "required": ["max_bytes"]
             }

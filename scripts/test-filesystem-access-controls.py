@@ -20,8 +20,12 @@ DIRECTORIES = {"directory", "mount_boundary"}
 
 
 class Refusal(Exception):
-    def __init__(self, category, reason=None):
-        self.category, self.reason = category, reason
+    def __init__(self, category, reason=None, observed_path=None):
+        self.category, self.reason, self.observed_path = (
+            category,
+            reason,
+            observed_path,
+        )
         super().__init__(category if reason is None else f"{category}:{reason}")
 
 
@@ -310,7 +314,7 @@ def resolve(case, state=None):
         max_entries = case["max_entries"]
         max_depth = case["max_depth"]
         require(
-            type(max_entries) is int and 0 <= max_entries <= 65536,
+            type(max_entries) is int and 0 <= max_entries <= 131072,
             "invalid max_entries",
         )
         require(
@@ -356,16 +360,33 @@ def resolve(case, state=None):
                             raise Refusal("bound_exceeded")
                     else:
                         # Portable F1 admission applies to directories that must be descended.
-                        admitted_components(entry_name, "no-links/v0")
+                        try:
+                            admitted_components(entry_name, "no-links/v0")
+                        except Refusal as err:
+                            raise Refusal(
+                                err.category, err.reason, observed_path=obs_segments
+                            ) from None
                         replaced = replace_map.get(key)
                         if replaced is not None:
                             if replaced["kind"] == "symlink":
-                                raise Refusal("policy_denied", "link_refused")
+                                raise Refusal(
+                                    "policy_denied",
+                                    "link_refused",
+                                    observed_path=obs_segments,
+                                )
                             if replaced["kind"] == "fifo":
-                                raise Refusal("policy_denied", "special_file")
-                            raise Refusal("wrong_type")
+                                raise Refusal(
+                                    "policy_denied",
+                                    "special_file",
+                                    observed_path=obs_segments,
+                                )
+                            raise Refusal("wrong_type", observed_path=obs_segments)
                         if capabilities.get("no_xdev") and raw_kind == "mount_boundary":
-                            raise Refusal("policy_denied", "cross_device")
+                            raise Refusal(
+                                "policy_denied",
+                                "cross_device",
+                                observed_path=obs_segments,
+                            )
                         entries.append(
                             {
                                 "observed_path": obs_segments,
@@ -428,6 +449,13 @@ def check_case(case, evaluator=resolve):
         actual = {"outcome": "refused", "category": refusal.category}
         if refusal.reason is not None:
             actual["reason"] = refusal.reason
+        if (
+            case["operation"] == "walk"
+            and refusal.observed_path is not None
+            and refusal.category
+            in ("invalid_name", "wrong_type", "policy_denied", "io_error", "not_found")
+        ):
+            actual["observed_path"] = refusal.observed_path
     expected = case["expected"]
     require(isinstance(actual, dict), case["id"] + ": non-object result")
     actual_outcome = actual.get("outcome")
@@ -437,8 +465,16 @@ def check_case(case, evaluator=resolve):
             if actual.get("category") == "policy_denied"
             else {"outcome", "category"}
         )
+        optional_keys = (
+            {"observed_path"}
+            if case["operation"] == "walk"
+            and actual.get("category")
+            in ("invalid_name", "wrong_type", "policy_denied", "io_error", "not_found")
+            else set()
+        )
+        actual_keys = set(actual.keys())
         require(
-            set(actual.keys()) == allowed_keys,
+            allowed_keys <= actual_keys <= (allowed_keys | optional_keys),
             case["id"] + ": refusal carries prohibited fields",
         )
     elif actual_outcome == "accepted":
@@ -710,6 +746,72 @@ def controls():
         and len(deep_res["entries"][0]["observed_path"]) == 514,
         "deep-start boundary walk failed",
     )
+
+    # Unrepresentable entry name inside walked dir refuses invalid_name with observed_path omitted.
+    unrep_tree = {
+        "": {"path": "", "kind": "directory"},
+        "a": {"path": "a", "kind": "directory"},
+        "a/\ud800": {"path": "a/\ud800", "kind": "regular_file", "byte_length": 1},
+    }
+    try:
+        resolve(
+            {
+                "id": "walk-unrepresentable-entry",
+                "operation": "walk",
+                "profile": "no-links/v0",
+                "name": "a",
+                "max_entries": 16,
+                "max_depth": 2,
+                "recipe": [],
+                "expected": {"outcome": "refused", "category": "invalid_name"},
+            },
+            unrep_tree,
+        )
+    except Refusal as refusal:
+        require(
+            refusal.category == "invalid_name" and refusal.observed_path is None,
+            "unrepresentable entry must omit observed_path",
+        )
+    else:
+        raise AssertionError("unrepresentable entry accepted")
+
+    # 131,072 exact-fit and 131,073 overflow boundary controls for walk.
+    ceiling_tree = {
+        "": {"path": "", "kind": "directory"},
+        "a": {"path": "a", "kind": "directory"},
+    }
+    for idx in range(131072):
+        p = f"a/f{idx}"
+        ceiling_tree[p] = {"path": p, "kind": "regular_file", "byte_length": 0}
+    ceiling_case = {
+        "id": "walk-ceiling-131072",
+        "operation": "walk",
+        "profile": "no-links/v0",
+        "name": "a",
+        "max_entries": 131072,
+        "max_depth": 1,
+        "recipe": [],
+        "expected": {"outcome": "accepted"},
+    }
+    exact_res = resolve(ceiling_case, ceiling_tree)
+    require(
+        exact_res["outcome"] == "accepted" and len(exact_res["entries"]) == 131072,
+        "131072 exact-fit walk failed",
+    )
+    ceiling_tree["a/f131072"] = {
+        "path": "a/f131072",
+        "kind": "regular_file",
+        "byte_length": 0,
+    }
+    try:
+        resolve(ceiling_case, ceiling_tree)
+    except Refusal as refusal:
+        require(
+            refusal.category == "bound_exceeded" and refusal.observed_path is None,
+            "131073 overflow must refuse bound_exceeded with no observed_path",
+        )
+    else:
+        raise AssertionError("131073 walk overflow accepted")
 
     # Reserved/aliasing observed_path entries must never be promoted to admitted inputs.
     obs_reserved = check_case(indexed["walk-observes-reserved-file"])

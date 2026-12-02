@@ -117,7 +117,7 @@
         },
         "entries": {
           "type": "array",
-          "maxItems": 65536,
+          "maxItems": 131072,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -251,9 +251,32 @@
         },
         "error": {
           "$ref": "contract:filesystem-access/v0/common.schema.json#/$defs/error"
+        },
+        "observed_path": {
+          "$ref": "contract:filesystem-access/v0/observed-relative-path.schema.json"
         }
       },
       "allOf": [
+        {
+          "if": {
+            "required": ["observed_path"]
+          },
+          "then": {
+            "properties": {
+              "operation": {
+                "const": "walk"
+              },
+              "error": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "enum": ["invalid_name", "wrong_type", "policy_denied", "io_error", "not_found"]
+                  }
+                }
+              }
+            }
+          }
+        },
         {
           "if": {
             "properties": {

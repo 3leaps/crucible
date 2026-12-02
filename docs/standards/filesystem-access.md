@@ -248,19 +248,23 @@ relative to its currently held parent handle using the F2/F3 open sequences
 Windows). Implementations MUST NOT join observed names into a path string and
 re-resolve from the root.
 
-Both `max_entries` (`0..65536`) and `max_depth` (`1..256`) are mandatory on
-every `walk` request. Immediate children of the opened start directory have
-`depth: 1`; children of a descended depth-`d` directory have `depth: d + 1`.
-Every returned entry carries an `observed_path` (an ordered array of raw
-representable `observed-name` components relative to the held root, preserving
+Both `max_entries` (`0..131072`; `read_dir` retains its separate `65536`
+ceiling) and `max_depth` (`1..256`) are mandatory on every `walk` request.
+Immediate children of the opened start directory have `depth: 1`; children of a
+descended depth-`d` directory have `depth: d + 1`. Every returned entry carries
+an `observed_path` (an ordered array of raw representable `observed-name`
+components representing the physical path relative to the held root, preserving
 reserved or aliasing spellings without normalizing them or promoting them into
 valid resolution inputs), `kind` (using the `read_dir` vocabulary), `depth`, and
-`descent`. Entries omit object identity: a walk is observational and never
-establishes held-handle continuity under F6; callers needing continuity hold an
-opened handle and compare held handles via `stat` / `same_object`. Special
-objects (FIFO, socket, device) are reported as `kind: "other"` with
-`descent: "not_applicable"` and MUST NEVER be opened. `.` and `..` bookkeeping
-entries and the start directory itself are excluded from `entries`.
+`descent`. Under `containment/v0`, because the start `name` may traverse a
+relative symlink, the leading components of `observed_path` can differ from the
+caller's request `name`. Entries omit object identity: a walk is observational
+and never establishes held-handle continuity under F6; callers needing
+continuity hold an opened handle and compare held handles via `stat` /
+`same_object`. Special objects (FIFO, socket, device) are reported as
+`kind: "other"` with `descent: "not_applicable"` and MUST NEVER be opened. `.`
+and `..` bookkeeping entries and the start directory itself are excluded from
+`entries`.
 
 `max_entries` counts every returned entry across the entire walk, including
 depth-pruned directories, symlinks, reparse points, and special objects. An
@@ -277,7 +281,16 @@ pruned directories or about snapshot consistency under concurrent mutation.
 
 Any failure during a required descent or enumeration refuses the entire walk
 with no success payload or partial entries, preserving the first observed F7
-category. In particular:
+category. A refused `walk` result MAY carry an optional top-level
+`observed_path` (using the same `observed-relative-path` component array, while
+keeping the shared `error` object closed) naming the first failing observed
+in-root entry or the verified directory whose enumeration failed, restricted to
+`invalid_name`, `wrong_type`, `policy_denied`, `io_error`, and `not_found`.
+Implementations MUST omit `observed_path` on `bound_exceeded`,
+`unsupported_capability`, non-`walk` refusals, and any fault without a verified,
+representable in-root observation (never copying link targets, host paths,
+unverified request names, or lossy substitutes for unrepresentable names). In
+particular:
 - When `capabilities.no_xdev: true` is requested, crossing a mount boundary
   (including a same-device bind mount) during descent yields `policy_denied` /
   `cross_device`; an adapter that cannot enforce `no_xdev` refuses before acting
@@ -287,11 +300,14 @@ category. In particular:
   walk (`policy_denied` / `link_refused`, `policy_denied` / `special_file`, or
   `wrong_type` under the F2/F7 first-violation rules).
 - An observed directory whose raw component spelling is inadmissible under F1
-  portable admission (for example a Windows reserved device name or trailing
-  dot/space) MUST NOT be silently omitted or resolved through an alternate
-  lookup: if it must be descended (`depth < max_depth`), the portable contract
-  refuses the entire walk with `invalid_name`; if it lies at `depth == max_depth`,
-  it is reported with `descent: "not_descended_depth_limit"` without descent.
+  portable admission (for example a Windows reserved device name, a trailing
+  dot/space, or a colon) MUST NOT be silently omitted or resolved through an
+  alternate lookup: if it must be descended (`depth < max_depth`), the portable
+  contract refuses the entire walk with `invalid_name`; if it lies at
+  `depth == max_depth`, it is reported with `descent: "not_descended_depth_limit"`
+  without descent. As a practical consequence on Linux and macOS, a single
+  directory containing a colon (such as `2026-12-02T10:00`) makes a tree
+  unwalkable past its parent's depth under this revision.
 - Enumeration and traversal order are unspecified; conformance comparisons check
   `(observed_path, kind, depth, descent)` order-independently while preserving
   multiplicity so duplicate entries cannot be hidden by set conversion.
