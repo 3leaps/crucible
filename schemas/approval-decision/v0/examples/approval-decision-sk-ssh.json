@@ -40,10 +40,7 @@
     "kind": "sk_ssh",
     "namespace": "3leaps-approval-decision",
     "key_id": "sk-key-alice-01",
-    "signature_b64": "ANgatufmcDBzYLiCiRJ0WcXddPk9xPvjvdAtuWCdZbw=",
-    "flags_parsed": true,
-    "user_present_flag": true,
-    "user_verified_flag": true
+    "signature_b64": "U1NIU0lHLVNZTlRIAQViQqJEcKaH9D0zYfzcZD98VaXwp/41pTl40HcOfrZLiQ=="
   },
   "assessment": {
     "verified_actor": {

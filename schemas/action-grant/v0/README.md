@@ -17,3 +17,10 @@ See the normative specification in
 | `action-grant.schema.json` | Signed delegated action grant (`3leaps.action-grant.v0`) |
 | `grant-consumption.schema.json` | Durable admission and budget reservation at the receiver's serialization boundary |
 | `grant-receipt.schema.json` | Runtime receipt reporting applied, withheld, and unknown effects, floor posture, and review status |
+
+## Example Proofs
+
+Example `proof` objects in `examples/` are synthetic offline placeholders that
+no real cryptographic key produced (`proof_model: synthetic_offline_binding`,
+`runtime_qualification: none`). Real-signature test vectors for each active
+signer profile are a condition of promotion beyond `proposed`.

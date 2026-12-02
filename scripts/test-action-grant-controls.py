@@ -161,16 +161,33 @@ def b64u(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
+SK_SSH_FLAG_UP = 0x01
+SK_SSH_FLAG_UV = 0x04
+SK_SSH_SYNTH_PARSED_PREFIX = b"SSHSIG-SYNTH\x01"
+SK_SSH_SYNTH_UNPARSED_PREFIX = b"SSHSIG-SYNTH\x00"
+
+
 def synthetic_sign_sk_ssh(
-    digest: str, ns: str, key_id: str, flags_parsed: bool, up: bool, uv: bool
+    digest: str, ns: str, key_id: str, flags_byte: int | None
 ) -> str:
-    """Synthetic offline binding helper (not live SSHSIG cryptography)."""
-    msg = (
-        f"sk-ssh|{digest}|{ns}|{key_id}|{int(flags_parsed)}|{int(up)}|{int(uv)}".encode(
-            "utf-8"
-        )
-    )
-    return base64.b64encode(hashlib.sha256(msg).digest()).decode("ascii")
+    """Synthetic offline binding helper (not live SSHSIG cryptography).
+
+    Encodes parsed sk-ssh flags (or an unparsed marker) inside the synthetic
+    signature bytes so verifiers derive presence/UV solely from parsed
+    signature bytes rather than producer-declared JSON booleans.
+    """
+    if flags_byte is None:
+        mac = hashlib.sha256(
+            f"sk-ssh|{digest}|{ns}|{key_id}|unparsed".encode("utf-8")
+        ).digest()
+        return base64.b64encode(SK_SSH_SYNTH_UNPARSED_PREFIX + mac).decode("ascii")
+    assert 0 <= flags_byte <= 0xFF
+    mac = hashlib.sha256(
+        f"sk-ssh|{digest}|{ns}|{key_id}|{flags_byte}".encode("utf-8")
+    ).digest()
+    return base64.b64encode(
+        SK_SSH_SYNTH_PARSED_PREFIX + bytes([flags_byte]) + mac
+    ).decode("ascii")
 
 
 def synthetic_sign_webauthn(auth_data: bytes, client_data: bytes, cred_id: str) -> str:
@@ -323,23 +340,40 @@ def verify_proof(
     enrollment = enrolled_keys[key_id]
 
     if proof["kind"] == "sk_ssh":
-        up_flag = bool(proof.get("user_present_flag", False))
-        uv_flag = bool(proof.get("user_verified_flag", False))
-        expected_sig = synthetic_sign_sk_ssh(
-            expected_digest,
-            proof["namespace"],
-            key_id,
-            proof["flags_parsed"],
-            up_flag,
-            uv_flag,
+        require(
+            not any(
+                k in proof
+                for k in ("flags_parsed", "user_present_flag", "user_verified_flag")
+            ),
+            "wrong_principal",
         )
-        require(proof["signature_b64"] == expected_sig, "wrong_principal")
-        if proof["flags_parsed"]:
-            up = "verified" if up_flag else "unestablished"
-            uv = "verified" if uv_flag else "unestablished"
-        else:
+        try:
+            sig_raw = base64.b64decode(proof["signature_b64"], validate=True)
+        except Exception:
+            raise Refusal("wrong_principal")
+        if (
+            sig_raw.startswith(SK_SSH_SYNTH_PARSED_PREFIX)
+            and len(sig_raw) == len(SK_SSH_SYNTH_PARSED_PREFIX) + 1 + 32
+        ):
+            flags_byte = sig_raw[len(SK_SSH_SYNTH_PARSED_PREFIX)]
+            expected_sig = synthetic_sign_sk_ssh(
+                expected_digest, proof["namespace"], key_id, flags_byte
+            )
+            require(proof["signature_b64"] == expected_sig, "wrong_principal")
+            up = "verified" if (flags_byte & SK_SSH_FLAG_UP) else "unestablished"
+            uv = "verified" if (flags_byte & SK_SSH_FLAG_UV) else "unestablished"
+        elif (
+            sig_raw.startswith(SK_SSH_SYNTH_UNPARSED_PREFIX)
+            and len(sig_raw) == len(SK_SSH_SYNTH_UNPARSED_PREFIX) + 32
+        ):
+            expected_sig = synthetic_sign_sk_ssh(
+                expected_digest, proof["namespace"], key_id, None
+            )
+            require(proof["signature_b64"] == expected_sig, "wrong_principal")
             up = "unestablished"
             uv = "unestablished"
+        else:
+            raise Refusal("wrong_principal")
         tuple_obs = {
             "key_custody": enrollment["key_custody"],
             "user_presence": up,
@@ -1548,6 +1582,26 @@ def main():
             AG_BASE
             / "rejects/schema/reject-grant-receipt--partially-applied-no-withheld-or-unknown.json",
         ),
+        (
+            AD_BASE / "approval-decision.schema.json",
+            AD_BASE
+            / "rejects/schema/reject-approval-decision--sk-ssh-self-declared-flags.json",
+        ),
+        (
+            AD_BASE / "approval-decision.schema.json",
+            AD_BASE
+            / "rejects/schema/reject-approval-decision--secure-enclave-self-declared-flags.json",
+        ),
+        (
+            AD_BASE / "policy-exception.schema.json",
+            AD_BASE
+            / "rejects/schema/reject-policy-exception--sk-ssh-self-declared-flags.json",
+        ),
+        (
+            AG_BASE / "action-grant.schema.json",
+            AG_BASE
+            / "rejects/schema/reject-action-grant--sk-ssh-self-declared-flags.json",
+        ),
     ]
     for sch, dat in reject_pairs:
         require(not shape_file(sch, dat), "schema_reject_accepted:" + dat.name)
@@ -1916,14 +1970,11 @@ def main():
 
     # Negative decision controls
     dec_unparsed = copy.deepcopy(dec_sk)
-    dec_unparsed["proof"]["flags_parsed"] = False
     dec_unparsed["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
         domain_digest("3leaps.approval-decision.v0", dec_unparsed["intent"]),
         "3leaps-approval-decision",
         "sk-key-alice-01",
-        False,
-        True,
-        True,
+        None,
     )
     expect_refusal(
         lambda: verify_decision(
@@ -1940,8 +1991,36 @@ def main():
         "assurance_insufficient",
         exercised,
     )
-    dec_tamper = copy.deepcopy(dec_unparsed)
-    dec_tamper["proof"]["flags_parsed"] = True
+    # No-touch-required signature (flags_byte=0x00) must also classify UP/UV as unestablished
+    dec_notouch = copy.deepcopy(dec_sk)
+    dec_notouch["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+        domain_digest("3leaps.approval-decision.v0", dec_notouch["intent"]),
+        "3leaps-approval-decision",
+        "sk-key-alice-01",
+        0x00,
+    )
+    expect_refusal(
+        lambda: verify_decision(
+            dec_notouch,
+            jcs_canonical(dec_notouch["intent"]),
+            "resource-broker-prod",
+            "2026-12-02T10:05:00Z",
+            hw_up_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+        ),
+        "assurance_insufficient",
+        exercised,
+    )
+    # Tampering the flags byte inside signature bytes without re-signing must fail verification
+    dec_tamper = copy.deepcopy(dec_notouch)
+    tampered_bytes = bytearray(base64.b64decode(dec_tamper["proof"]["signature_b64"]))
+    tampered_bytes[len(SK_SSH_SYNTH_PARSED_PREFIX)] = SK_SSH_FLAG_UP | SK_SSH_FLAG_UV
+    dec_tamper["proof"]["signature_b64"] = base64.b64encode(
+        bytes(tampered_bytes)
+    ).decode("ascii")
     expect_refusal(
         lambda: verify_decision(
             dec_tamper,
@@ -2633,9 +2712,7 @@ def main():
         domain_digest("3leaps.action-grant.v0", ag_dest["payload"]),
         "3leaps-action-grant",
         "sk-key-alice-01",
-        True,
-        True,
-        False,
+        SK_SSH_FLAG_UP,
     )
     ag_dest_raw = jcs_canonical(ag_dest["payload"])
     exc_payload_raw = jcs_canonical(exc["payload"])
@@ -2691,13 +2768,8 @@ def main():
                 domain_digest("3leaps.approval-decision.v0", dec4_intent),
                 "3leaps-approval-decision",
                 "sk-key-alice-01",
-                True,
-                True,
-                True,
+                SK_SSH_FLAG_UP | SK_SSH_FLAG_UV,
             ),
-            "flags_parsed": True,
-            "user_present_flag": True,
-            "user_verified_flag": True,
         },
     }
     dec4_raw = jcs_canonical(dec4_intent)
@@ -2708,9 +2780,7 @@ def main():
         domain_digest("3leaps.action-grant.v0", ag_dest_no_exc["payload"]),
         "3leaps-action-grant",
         "sk-key-alice-01",
-        True,
-        True,
-        False,
+        SK_SSH_FLAG_UP,
     )
     expect_refusal(
         lambda: admit_and_run(
@@ -2832,14 +2902,11 @@ def main():
         exercised,
     )
     exc_weak = copy.deepcopy(exc)
-    exc_weak["proof"]["flags_parsed"] = False
     exc_weak["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
         domain_digest("3leaps.policy-exception.v0", exc_weak["payload"]),
         "3leaps-policy-exception",
         "sk-key-carol-policy-01",
-        False,
-        True,
-        True,
+        None,
     )
     exc_weak_bytes = (json.dumps(exc_weak, indent=2) + "\n").encode("utf-8")
     ag_dest_weak = copy.deepcopy(ag_dest)
@@ -2850,9 +2917,7 @@ def main():
         domain_digest("3leaps.action-grant.v0", ag_dest_weak["payload"]),
         "3leaps-action-grant",
         "sk-key-alice-01",
-        True,
-        True,
-        False,
+        SK_SSH_FLAG_UP,
     )
     expect_refusal(
         lambda: admit_and_run(
@@ -3093,9 +3158,7 @@ def main():
         domain_digest("3leaps.action-grant.v0", ag_dest_pre["payload"]),
         "3leaps-action-grant",
         "sk-key-alice-01",
-        True,
-        True,
-        False,
+        SK_SSH_FLAG_UP,
     )
     expect_refusal(
         lambda: admit_and_run(

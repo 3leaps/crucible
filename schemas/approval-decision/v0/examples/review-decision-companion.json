@@ -28,7 +28,7 @@
   "countersignature_refs": [
     {
       "id": "dec-countersig-20261202-001",
-      "digest": "sha256:1a962939005478a844067e54b72f1e59f82dff2d29005ab888ea405aa3940bfb"
+      "digest": "sha256:529445f8d87833b97de986264fb035e69ff13b6cefef6bf68351bfedd172de72"
     }
   ]
 }

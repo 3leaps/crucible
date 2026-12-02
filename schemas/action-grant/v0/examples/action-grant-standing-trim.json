@@ -110,9 +110,6 @@
     "kind": "sk_ssh",
     "namespace": "3leaps-action-grant",
     "key_id": "sk-key-alice-01",
-    "signature_b64": "yXDwHm4UAgV8qwkpHpnV+7SaMLnmMcprxt7JGS99+dY=",
-    "flags_parsed": true,
-    "user_present_flag": true,
-    "user_verified_flag": false
+    "signature_b64": "U1NIU0lHLVNZTlRIAQFrkRpp/uRTzlPpDhX7TEkuQ6qt5+kVbrtGniQd7wwVjg=="
   }
 }

@@ -242,8 +242,7 @@
         "kind",
         "namespace",
         "key_id",
-        "signature_b64",
-        "flags_parsed"
+        "signature_b64"
       ],
       "properties": {
         "kind": {
@@ -261,15 +260,6 @@
           "type": "string",
           "minLength": 16,
           "maxLength": 8192
-        },
-        "flags_parsed": {
-          "type": "boolean"
-        },
-        "user_present_flag": {
-          "type": "boolean"
-        },
-        "user_verified_flag": {
-          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -327,8 +317,7 @@
       "required": [
         "kind",
         "key_id",
-        "signature_b64",
-        "access_control_verified"
+        "signature_b64"
       ],
       "properties": {
         "kind": {
@@ -341,12 +330,6 @@
           "type": "string",
           "minLength": 16,
           "maxLength": 8192
-        },
-        "access_control_verified": {
-          "type": "boolean"
-        },
-        "user_verified_flag": {
-          "type": "boolean"
         }
       },
       "additionalProperties": false

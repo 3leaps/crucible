@@ -40,10 +40,7 @@
     "kind": "sk_ssh",
     "namespace": "3leaps-approval-decision",
     "key_id": "sk-key-bob-01",
-    "signature_b64": "isTfxvfz7HeNtMTEV/rFGMKtemT1iXtyKQCwPSyyR8s=",
-    "flags_parsed": true,
-    "user_present_flag": true,
-    "user_verified_flag": false
+    "signature_b64": "U1NIU0lHLVNZTlRIAQGM72Lbr1IorxAI6pRCYPZCV/5Kc6mQvpQekf9LJDzFgA=="
   },
   "assessment": {
     "verified_actor": {

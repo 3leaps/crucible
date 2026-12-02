@@ -40,6 +40,11 @@ verification time:
   from the signature proof. A verifier that checks signature validity without
   parsing those flags (for example stock `ssh-keygen -Y verify` alone, which
   accepts keys created with `no-touch-required`) MUST report `unestablished`.
+  Proof objects (`proof_sk_ssh`, `proof_secure_enclave`) MUST NOT carry
+  producer-declared presence, verification, or access-control booleans;
+  verifiers derive those properties solely from verified signature or
+  attestation bytes and record the outcome only in the verifier-derived
+  `assessment`.
 - **Machine signers:** `machine-ed25519/v0` represents an enrolled delegated
   service or seat principal. It supplies zero evidence of human presence or
   human user verification (`user-presence: not-applicable`,

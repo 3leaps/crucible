@@ -55,9 +55,6 @@
     "kind": "sk_ssh",
     "namespace": "3leaps-policy-exception",
     "key_id": "sk-key-carol-policy-01",
-    "signature_b64": "0nt4qXXsPWMrmXfurTUrN7FSHD4Nz4IuoI17LrbmWV0=",
-    "flags_parsed": true,
-    "user_present_flag": true,
-    "user_verified_flag": true
+    "signature_b64": "U1NIU0lHLVNZTlRIAQU1rSQLdIE8FxaLGfo2FyH9ABpr5DKPLLnHcuzSuSWqig=="
   }
 }
