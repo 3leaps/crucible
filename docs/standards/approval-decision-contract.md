@@ -165,7 +165,8 @@ policy authority, proved at the assurance level of the **original** floor.
 
 The exception binds `policy_ref`, `audience`, `effect_class`, `operation_id`,
 bounded `target_scope` (`scope_id` carrying the filesystem `root_id` with
-optional `path_prefix`, or carrying the broker `resolved_identity`),
+optional `path_prefix`, or `resolver_type` plus `scope_id` carrying the broker
+`resolved_identity`),
 `original_floor` (which MUST match the receiver's trusted policy floor — never
 self-weakened), exact `replacement_assurance_tuples` and/or `allowed_lifetime`,
 `issued_at < expires_at`, and optional positive `max_uses`. Verifiers check

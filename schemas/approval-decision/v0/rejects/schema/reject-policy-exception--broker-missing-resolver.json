@@ -1,0 +1,62 @@
+{
+  "capabilities": [
+    "contract: approval-decision/v0"
+  ],
+  "v": 0,
+  "exception_id": "exc-20261202-001",
+  "domain": "3leaps.policy-exception.v0",
+  "payload": {
+    "allowed_lifetime": "until_revoked",
+    "audience": "cleanup-daemon-lab",
+    "effect_class": "deletes-possibly-unrecoverable",
+    "exception_id": "exc-20261202-001",
+    "expires_at": "2026-12-16T00:00:00Z",
+    "issued_at": "2026-12-02T00:00:00Z",
+    "issuer": {
+      "id": "policy-officer-carol",
+      "kind": "human",
+      "scope": "example-org"
+    },
+    "max_uses": 5,
+    "operation_id": "cleanup.prune_permanent",
+    "original_floor": {
+      "acceptable_assurance_tuples": [
+        {
+          "key_custody": "hardware-backed",
+          "user_presence": "verified",
+          "user_verification": "unestablished"
+        },
+        {
+          "key_custody": "hardware-backed",
+          "user_presence": "verified",
+          "user_verification": "verified"
+        }
+      ],
+      "forbidden_lifetimes": [
+        "until_revoked"
+      ]
+    },
+    "policy_ref": {
+      "id": "policy-default-v1",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    "reason": "Time-bounded lab migration cleanup with capped uses",
+    "target_scope": {
+      "kind": "broker",
+      "scope_id": "bucket-alpha-id-001"
+    }
+  },
+  "signer_profile": {
+    "id": "sk-ssh/v0",
+    "digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+  },
+  "proof": {
+    "kind": "sk_ssh",
+    "namespace": "3leaps-policy-exception",
+    "key_id": "sk-key-carol-policy-01",
+    "signature_b64": "0nt4qXXsPWMrmXfurTUrN7FSHD4Nz4IuoI17LrbmWV0=",
+    "flags_parsed": true,
+    "user_present_flag": true,
+    "user_verified_flag": true
+  }
+}

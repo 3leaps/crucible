@@ -362,6 +362,9 @@
             "scope_id": {
               "$ref": "#/$defs/token"
             },
+            "resolver_type": {
+              "$ref": "#/$defs/token"
+            },
             "path_prefix": {
               "type": "string",
               "minLength": 1,
@@ -378,9 +381,28 @@
                 }
               },
               "then": {
+                "required": [
+                  "resolver_type"
+                ],
                 "not": {
                   "required": [
                     "path_prefix"
+                  ]
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "filesystem"
+                  }
+                }
+              },
+              "then": {
+                "not": {
+                  "required": [
+                    "resolver_type"
                   ]
                 }
               }

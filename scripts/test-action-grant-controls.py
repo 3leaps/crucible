@@ -57,10 +57,10 @@ def target_scope_key(t: dict) -> tuple:
     return ("filesystem", t["root_id"])
 
 
-def target_evidence_id(t: dict) -> str:
+def target_evidence_id(t: dict) -> tuple:
     if t["kind"] == "broker":
-        return t["resolved_identity"]
-    return "fs:" + t["root_id"] + ":" + t["relative_name"]
+        return ("broker", t["resolver_type"], t["resolved_identity"], t["generation"])
+    return ("filesystem", t["root_id"], t["relative_name"])
 
 
 def _check_decoded_json(obj, max_depth=256):
@@ -607,7 +607,10 @@ def verify_exception_from_bytes(
             )
         )
     elif scope_ok and target["kind"] == "broker":
-        scope_ok = target["resolved_identity"] == tscope["scope_id"]
+        scope_ok = (
+            tscope.get("resolver_type") == target["resolver_type"]
+            and target["resolved_identity"] == tscope["scope_id"]
+        )
     require(scope_ok, "exception_out_of_scope")
 
     trusted_floor = trusted_policy["destructive_floor"]
@@ -791,6 +794,7 @@ def _check_observations(op: dict, c: dict, obs: dict):
 def _check_current_eligibility(
     grant: dict,
     raw_grant_payload_bytes: bytes,
+    request: dict,
     state: dict,
     trusted_policy: dict,
     registry_digest: str,
@@ -801,6 +805,10 @@ def _check_current_eligibility(
     now_iso: str,
     obs: dict,
     cur_evidence: list,
+    argv_params: dict | None,
+    batches: int,
+    batch_objects: int,
+    batch_bytes: int,
     surface_assurance_tuples: list | None,
     exception_raw_bytes: bytes | None,
     raw_exception_payload_bytes: bytes | None,
@@ -935,10 +943,7 @@ def _check_current_eligibility(
             )
             if "allowed_lifetime" in exc_payload:
                 al = exc_payload["allowed_lifetime"]
-                if al == "until_revoked":
-                    allowed_pairs.add(("until_revoked", c["confirmation_posture"]))
-                else:
-                    allowed_pairs.add((al, "confirm_each"))
+                allowed_pairs.add((al, "confirm_each"))
             if "replacement_assurance_tuples" in exc_payload:
                 floor_tuples = exc_payload["replacement_assurance_tuples"]
             floor_posture = "below_recommended_floor"
@@ -954,7 +959,46 @@ def _check_current_eligibility(
 
     require(issuer_tuple in effective_tuples, "assurance_insufficient")
 
+    # Enforce trusted argv grammar & constrained parameter survival at admission AND every batch
+    if op["shape"] == "pinned_adapter":
+        expand_argv(
+            op["argv_template"],
+            argv_params or {},
+            c.get("allowed_parameters"),
+            cat_entry["expected_argv_grammar"],
+        )
+    elif op["shape"] == "typed_in_process" and "allowed_parameters" in c:
+        for k, allowed_val in c["allowed_parameters"].items():
+            require(
+                k in op["inputs"] and _same_typed_scalar(op["inputs"][k], allowed_val),
+                "unsafe_argv_expansion",
+            )
+
     if needs_confirm and decision is not None:
+        effective_params = (
+            (argv_params or {}) if op["shape"] == "pinned_adapter" else op["inputs"]
+        )
+        expected_subj_profile = (
+            op["issued_credential_profile"]
+            if op["effect_class"] == "issues-credential"
+            else op["operation_profile"]
+        )
+        expected_exec_subj = compute_execution_subject_digest(
+            gp,
+            effective_params,
+            plan_digest=obs.get("plan_digest"),
+            candidate_set_digest=obs.get("candidate_set_digest"),
+            batches=batches,
+            batch_objects=batch_objects,
+            batch_bytes=batch_bytes,
+        )
+        require(
+            request.get("policy_ref") == trusted_policy["policy_ref"]
+            and request["subject"]["profile_id"] == expected_subj_profile["id"]
+            and request["subject"]["profile_digest"] == expected_subj_profile["digest"]
+            and request["subject"]["subject_digest"] == expected_exec_subj,
+            "stale_plan",
+        )
         verify_decision(
             decision,
             raw_decision_intent_bytes,
@@ -967,6 +1011,7 @@ def _check_current_eligibility(
             renderer_keys,
             revoked_keys=state["revoked_keys"],
             require_allow=True,
+            expected_request=request,
             expected_kind="action_grant_confirmation",
             approval_delegations=trusted_policy["approval_delegations"],
         )
@@ -1009,6 +1054,18 @@ def admit_and_run(
     surface_assurance_tuples: list | None = None,
 ):
     require(len(grants) == 1, "partial_grant_forbidden")
+    require(
+        isinstance(batches, int)
+        and not isinstance(batches, bool)
+        and batches >= 1
+        and isinstance(batch_objects, int)
+        and not isinstance(batch_objects, bool)
+        and batch_objects >= 1
+        and isinstance(batch_bytes, int)
+        and not isinstance(batch_bytes, bool)
+        and batch_bytes >= 0,
+        "limit_exceeded",
+    )
     grant = grants[0]
     gp = grant["payload"]
     op = gp["operation"]
@@ -1066,6 +1123,7 @@ def admit_and_run(
             _check_current_eligibility(
                 grant,
                 raw_grant_payload_bytes,
+                request,
                 state,
                 trusted_policy,
                 registry_digest,
@@ -1076,6 +1134,10 @@ def admit_and_run(
                 now_iso,
                 obs,
                 cur_evidence,
+                argv_params,
+                batches,
+                batch_objects,
+                batch_bytes,
                 surface_assurance_tuples,
                 exception_raw_bytes,
                 raw_exception_payload_bytes,
@@ -1084,6 +1146,12 @@ def admit_and_run(
                 False,
                 check_exception_uses=True,
             )
+        )
+
+        # Unresolved uncertain-consumption barriers block conflicting admissions under ANY key
+        require(
+            gid not in state.setdefault("uncertain_grants", set()),
+            "persistence_uncertain",
         )
 
         # Single-use consumption & limits
@@ -1111,22 +1179,6 @@ def admit_and_run(
             require(
                 batches * batch_bytes <= int(limits["max_run_bytes"]), "limit_exceeded"
             )
-
-        # Parameter & grammar enforcement on BOTH shapes (constrained keys must survive)
-        if op["shape"] == "pinned_adapter":
-            expand_argv(
-                op["argv_template"],
-                argv_params or {},
-                c.get("allowed_parameters"),
-                cat_entry["expected_argv_grammar"],
-            )
-        elif op["shape"] == "typed_in_process" and "allowed_parameters" in c:
-            for k, allowed_val in c["allowed_parameters"].items():
-                require(
-                    k in op["inputs"]
-                    and _same_typed_scalar(op["inputs"][k], allowed_val),
-                    "unsafe_argv_expansion",
-                )
 
         # Confirmation decision bound to resolved run subject + subject profile pin
         consumed_dec_digest = None
@@ -1174,14 +1226,27 @@ def admit_and_run(
                 expected_kind="action_grant_confirmation",
                 approval_delegations=trusted_policy["approval_delegations"],
             )
+            require(
+                consumed_dec_digest
+                not in state.setdefault("uncertain_decisions", set()),
+                "persistence_uncertain",
+            )
 
-        # Uncertain consumption leaves an unresolved barrier blocking retries until reconciled
+        # Uncertain consumption preserves unresolved barriers across ALL keys until reconciled
         if persistence_uncertain:
             state["idempotency"][idem_key] = {
                 "exec_idem_fp": exec_idem_fp,
                 "state": "uncertain",
                 "receipt": None,
             }
+            state.setdefault("uncertain_grants", set()).add(gid)
+            if consumed_dec_digest is not None:
+                state.setdefault("uncertain_decisions", set()).add(consumed_dec_digest)
+            state["grant_uses"][gid] = state["grant_uses"].get(gid, 0) + 1
+            state["run_timestamps"].setdefault(gid, []).append(now)
+            if exc_payload is not None:
+                eid = exc_payload["exception_id"]
+                state["exception_uses"][eid] = state["exception_uses"].get(eid, 0) + 1
             raise Refusal("persistence_uncertain")
 
         # Atomic durable admission + in-flight idempotency entry BEFORE batch 1
@@ -1215,9 +1280,10 @@ def admit_and_run(
             if batch_hooks and b < len(batch_hooks) and batch_hooks[b] is not None:
                 batch_hooks[b](state, trusted_policy, batch_ctx)
             try:
-                _, _, _, _, review_due = _check_current_eligibility(
+                _check_current_eligibility(
                     grant,
                     raw_grant_payload_bytes,
+                    request,
                     state,
                     trusted_policy,
                     registry_digest,
@@ -1228,6 +1294,10 @@ def admit_and_run(
                     batch_ctx["now_iso"],
                     batch_ctx["obs"],
                     batch_ctx["evidence"],
+                    argv_params,
+                    batches,
+                    batch_objects,
+                    batch_bytes,
                     surface_assurance_tuples,
                     exception_raw_bytes,
                     raw_exception_payload_bytes,
@@ -1243,6 +1313,11 @@ def admit_and_run(
                 break
             applied += batch_objects
 
+        review_due = (
+            batch_ctx["now"] >= parse_utc(c["review_by"], "grant_expired")
+            if c["lifetime"] == "until_revoked"
+            else False
+        )
         receipt = {
             "outcome": outcome,
             "reason": reason,
@@ -1400,6 +1475,11 @@ def main():
             / "rejects/schema/reject-policy-exception--broker-with-path-prefix.json",
         ),
         (
+            AD_BASE / "policy-exception.schema.json",
+            AD_BASE
+            / "rejects/schema/reject-policy-exception--broker-missing-resolver.json",
+        ),
+        (
             AG_BASE / "action-grant.schema.json",
             AG_BASE
             / "rejects/schema/reject-action-grant--issues-credential-missing-profile.json",
@@ -1547,7 +1627,12 @@ def main():
                     principal_key(alice),
                     "resource-broker-prod",
                     "action_grant_confirmation",
-                )
+                ),
+                (
+                    principal_key(alice),
+                    "cleanup-daemon-lab",
+                    "action_grant_confirmation",
+                ),
             },
             "delegations": {
                 (
@@ -2449,7 +2534,7 @@ def main():
                 "digest": "sha256:" + "ab" * 32,
             },
             "predicate_name": "trim_headroom_bytes_gte",
-            "target_id": "vm-disk-default-01",
+            "target_id": ("broker", "vm-profile/v0", "vm-disk-default-01", "vm-gen-3"),
             "observed_at": "2027-03-02T00:59:00Z",
             "observed_headroom_bytes": "bad",
         }
@@ -2482,7 +2567,7 @@ def main():
                 "digest": "sha256:" + "ab" * 32,
             },
             "predicate_name": "trim_headroom_bytes_gte",
-            "target_id": "vm-disk-default-01",
+            "target_id": ("broker", "vm-profile/v0", "vm-disk-default-01", "vm-gen-3"),
             "observed_at": "2027-03-01T23:59:00Z",
             "observed_headroom_bytes": 2147483648,
         }
@@ -2512,7 +2597,8 @@ def main():
         batch_hooks=[None, advance_and_revoke],
     )
     require(
-        r3["outcome"] == "partially_applied"
+        r3["review_due"] is True
+        and r3["outcome"] == "partially_applied"
         and r3["applied_count"] == 1
         and r3["withheld_count"] == 4
         and r3["reason"] == "grant_revoked",
@@ -2520,7 +2606,7 @@ def main():
     )
     exercised.add("grant_revoked")
 
-    # Trace 4: Destructive floor + signed policy exception
+    # Trace 4: Destructive floor + signed policy exception (lifetime exception preserves confirm_each)
     ag_dest = copy.deepcopy(ag_trim)
     ag_dest["grant_id"] = "grt-dest-exc-001"
     ag_dest["payload"]["grant_id"] = "grt-dest-exc-001"
@@ -2532,6 +2618,7 @@ def main():
         "root_id": "root-lab-scratch",
         "relative_name": "scratch/migration/old",
     }
+    ag_dest["payload"]["constraints"]["confirmation_posture"] = "confirm_each"
     ag_dest["payload"]["constraints"]["required_evidence"] = []
     ag_dest["payload"]["constraints"]["exception_ref"] = {
         "id": exc["exception_id"],
@@ -2569,6 +2656,46 @@ def main():
             ),
         },
     )
+    dec4_intent = {
+        "audience": "cleanup-daemon-lab",
+        "challenge": req4["challenge"],
+        "decision_id": "dec-dest-exc-001",
+        "decision_kind": "action_grant_confirmation",
+        "decision_version": 0,
+        "expires_at": "2026-12-20T00:00:00Z",
+        "intended_approver": alice,
+        "issued_at": "2026-12-05T00:00:00Z",
+        "outcome": "allow",
+        "policy_ref": policy_ref,
+        "request_fingerprint": req4["request_fingerprint"],
+        "request_id": req4["request_id"],
+        "subject": req4["subject"],
+    }
+    dec4 = {
+        "capabilities": ["contract: approval-decision/v0"],
+        "v": 0,
+        "decision_id": dec4_intent["decision_id"],
+        "domain": "3leaps.approval-decision.v0",
+        "intent": dec4_intent,
+        "signer_profile": {"id": "sk-ssh/v0", "digest": reg_digest},
+        "proof": {
+            "kind": "sk_ssh",
+            "namespace": "3leaps-approval-decision",
+            "key_id": "sk-key-alice-01",
+            "signature_b64": synthetic_sign_sk_ssh(
+                domain_digest("3leaps.approval-decision.v0", dec4_intent),
+                "3leaps-approval-decision",
+                "sk-key-alice-01",
+                True,
+                True,
+                True,
+            ),
+            "flags_parsed": True,
+            "user_present_flag": True,
+            "user_verified_flag": True,
+        },
+    }
+    dec4_raw = jcs_canonical(dec4_intent)
 
     ag_dest_no_exc = copy.deepcopy(ag_dest)
     del ag_dest_no_exc["payload"]["constraints"]["exception_ref"]
@@ -2593,6 +2720,8 @@ def main():
             renderer_keys,
             "2026-12-05T00:00:00Z",
             maint_grantee,
+            decision=dec4,
+            raw_decision_intent_bytes=dec4_raw,
             observations=dest_obs,
             argv_params={"profile": "default"},
         ),
@@ -2612,6 +2741,8 @@ def main():
         renderer_keys,
         "2026-12-05T00:00:00Z",
         maint_grantee,
+        decision=dec4,
+        raw_decision_intent_bytes=dec4_raw,
         exception_raw_bytes=exc_bytes,
         raw_exception_payload_bytes=exc_payload_raw,
         observations=dest_obs,
@@ -2637,6 +2768,8 @@ def main():
             renderer_keys,
             "2026-12-17T00:00:00Z",
             maint_grantee,
+            decision=dec4,
+            raw_decision_intent_bytes=dec4_raw,
             exception_raw_bytes=exc_bytes,
             raw_exception_payload_bytes=exc_payload_raw,
             observations=dest_obs,
@@ -2660,6 +2793,8 @@ def main():
             renderer_keys,
             "2026-12-05T00:00:00Z",
             maint_grantee,
+            decision=dec4,
+            raw_decision_intent_bytes=dec4_raw,
             exception_raw_bytes=exc_bytes,
             raw_exception_payload_bytes=exc_payload_raw,
             observations=dest_obs,
@@ -2681,6 +2816,8 @@ def main():
             renderer_keys,
             "2026-12-05T00:00:00Z",
             maint_grantee,
+            decision=dec4,
+            raw_decision_intent_bytes=dec4_raw,
             exception_raw_bytes=b"{}",
             raw_exception_payload_bytes=b"{}",
             observations=dest_obs,
@@ -2725,6 +2862,8 @@ def main():
             renderer_keys,
             "2026-12-05T00:00:00Z",
             maint_grantee,
+            decision=dec4,
+            raw_decision_intent_bytes=dec4_raw,
             exception_raw_bytes=exc_weak_bytes,
             raw_exception_payload_bytes=jcs_canonical(exc_weak["payload"]),
             observations=dest_obs,
