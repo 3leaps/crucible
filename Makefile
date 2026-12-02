@@ -265,7 +265,8 @@ check-byte-exact: ## Verify byte-exact paths match committed blobs and effective
 		':(glob)keys/**' \
 		docs/security/release-signing-keys.asc \
 		docs/security/crucible-minisign.pub \
-		docs/security/fulmenhq-goneat-minisign.pub
+		docs/security/fulmenhq-goneat-minisign.pub \
+		scripts/gen-process-catalog.py
 
 test-release-identity: ## End-to-end release identity controls (needs gpg and THREELEAPS_CRUCIBLE_DECERNOR_BIN)
 	@./scripts/test-release-identity.sh

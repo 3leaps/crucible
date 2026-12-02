@@ -8,6 +8,7 @@
 /docs/security/crucible-minisign.pub -text -filter -ident -working-tree-encoding
 /docs/security/fulmenhq-goneat-minisign.pub -text -filter -ident -working-tree-encoding
 /docs/standards/identity-evidence-request-contract.md -text -filter -ident -working-tree-encoding
+/scripts/gen-process-catalog.py -text -filter -ident -working-tree-encoding
 
 # Keep POSIX shell scripts LF on Windows checkouts with core.autocrlf=true
 # so sh/bash runners execute scripts cleanly while conversion stress remains
