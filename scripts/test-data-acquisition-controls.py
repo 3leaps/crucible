@@ -61,7 +61,7 @@ _tspec = importlib.util.spec_from_file_location(
 _rfc3339 = importlib.util.module_from_spec(_tspec)
 _tspec.loader.exec_module(_rfc3339)
 _FRACTION = re.compile(r"[Tt]\d{2}:\d{2}:\d{2}\.(\d+)")
-_ARRAY_INDEX_RE = re.compile(r"^(?:0|[1-9][0-9]*)$")
+_ARRAY_INDEX_RE = re.compile(r"\A(?:0|[1-9][0-9]*)\Z")
 MAX_IJSON_SAFE_INT = (1 << 53) - 1
 # This checker's profile: exact instants to the microsecond, response-body
 # byte meters only. Vectors that depend on it are labelled.
@@ -95,7 +95,10 @@ def strict_load(raw):
         require(len(keys) == len(set(keys)), "duplicate_key")
         return dict(items)
 
-    return json.loads(raw, object_pairs_hook=pairs)
+    def reject_constant(_val):
+        raise ValueError("non-JSON constant")
+
+    return json.loads(raw, object_pairs_hook=pairs, parse_constant=reject_constant)
 
 
 def instant(value):
@@ -331,7 +334,7 @@ def resolve_json_pointer(doc, pointer):
             cur = cur[tok]
         elif (
             isinstance(cur, list)
-            and _ARRAY_INDEX_RE.match(tok) is not None
+            and _ARRAY_INDEX_RE.fullmatch(tok) is not None
             and int(tok) < len(cur)
         ):
             cur = cur[int(tok)]
@@ -993,7 +996,7 @@ def positive_controls():
         and coverage["gaps"][0]["note"] == choice["exclusions"][0],
         "coverage_overclaim",
     )
-    # RFC 6901 array indices are ASCII digits only (no non-ASCII digits, no leading zeros).
+    # RFC 6901 array indices are ASCII digits only (no non-ASCII digits, no leading zeros, no trailing newline).
     require(
         resolve_json_pointer({"items": [10, 20]}, "/items/0") == (True, 10),
         "pointer_ascii_zero",
@@ -1006,6 +1009,38 @@ def positive_controls():
         resolve_json_pointer({"items": [10, 20]}, "/items/\u00b2") == (False, None),
         "pointer_non_ascii_digit",
     )
+    require(
+        resolve_json_pointer({"items": [[], []]}, "/items/0\n") == (False, None),
+        "pointer_trailing_newline",
+    )
+    # Unpaired surrogate or oversized integer in body_raw must abort cleanly with zero pages committed.
+    for bad_raw in (
+        '{"items":[NaN],"next":null}',
+        '{"items":[1],"next":"a","next":null}',
+        '{"items":[],"next":null,"big":' + ("9" * 5000) + "}",
+        '{"items":["\ud800"],"next":null}',
+    ):
+        res_bad = walk_pages(
+            {
+                "endpoint_uri": "https://example.invalid/api/v1/series",
+                "paging": {
+                    "style": "cursor",
+                    "completion_rule": "no_next_cursor",
+                    "page_size_max": 10,
+                    "cursor_param": "cursor",
+                    "cursor_field": "/next",
+                    "max_pages": 5,
+                    "artifact_mode": "per_page",
+                },
+                "responses": [{"status": 200, "body_raw": bad_raw}],
+            }
+        )
+        require(
+            res_bad["completion_state"] == "aborted"
+            and res_bad["pages_fetched"] == 0
+            and res_bad["page_digests"] == [],
+            "bad_body_raw_not_aborted",
+        )
     # secret_store credentials must resolve from trusted store, never from available_env.
     ss_policy = copy.deepcopy(policy)
     ss_policy["transport"]["credential_ref"] = {
@@ -1167,10 +1202,10 @@ def walk_pages(inp):
                     pages_fetched, max_pages, True, False, True
                 )
                 break
-            body_bytes = raw_text.encode("utf-8")
             try:
-                body = json.loads(raw_text)
-            except json.JSONDecodeError:
+                body_bytes = raw_text.encode("utf-8")
+                body = strict_load(body_bytes)
+            except (UnicodeEncodeError, ValueError, Refusal):
                 completion_state, stop_reason = evaluate_paging_completion(
                     pages_fetched, max_pages, True, False, True
                 )

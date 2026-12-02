@@ -1459,6 +1459,82 @@
         "page_digests": [],
         "secret_leaked": false
       }
+    },
+    {
+      "id": "walk.body-raw-non-json-nan-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body_raw": "{\"items\":[NaN],\"next\":null}"
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {}
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.body-raw-duplicate-key-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body_raw": "{\"items\":[1],\"next\":\"c1\",\"next\":null}"
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {}
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
     }
   ]
 }
