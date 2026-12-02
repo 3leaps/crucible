@@ -1,0 +1,70 @@
+{
+  "$schema": "https://schemas.3leaps.dev/classifiers/v0/dimension-definition.schema.json",
+  "key": "user-verification",
+  "name": "User Verification",
+  "version": "0.1.0",
+  "status": "draft",
+  "type": "categorical",
+  "cardinality": "single",
+  "description": "Scoped evidence-based assessment of whether the accepted authenticator verified its enrolled user (for example via PIN or biometric) during a specific signing ceremony. Display order is not an assurance threshold.",
+  "categorical": {
+    "values": [
+      {
+        "key": "unknown",
+        "label": "Unknown",
+        "description": "Evaluation could not establish whether user verification occurred for this ceremony.",
+        "order": 0,
+        "is_none": false
+      },
+      {
+        "key": "not-applicable",
+        "label": "Not applicable",
+        "description": "The signer is a non-human or machine principal; human user verification does not apply.",
+        "order": 1,
+        "is_none": false
+      },
+      {
+        "key": "unestablished",
+        "label": "Unestablished",
+        "description": "The verifier did not obtain or parse per-ceremony user-verification proof for this ceremony.",
+        "order": 2,
+        "is_none": false
+      },
+      {
+        "key": "verified",
+        "label": "Verified",
+        "description": "The verifier independently parsed and verified cryptographic evidence that the authenticator verified its enrolled user for this ceremony.",
+        "order": 3,
+        "is_none": false
+      }
+    ],
+    "index_strategy": {
+      "default_order": [
+        "unknown",
+        "not-applicable",
+        "unestablished",
+        "verified"
+      ],
+      "missing_handling": "error"
+    }
+  },
+  "governance": {
+    "owner": "3leaps-core",
+    "reviewers": [
+      "architecture",
+      "security"
+    ],
+    "review_cycle": "quarterly",
+    "last_updated": "2026-12-02"
+  },
+  "examples": [
+    {
+      "dataset": "Authenticator verified PIN or biometric and set UV flag in signed assertion",
+      "value": "verified"
+    },
+    {
+      "dataset": "Touch-only ceremony without authenticator user verification",
+      "value": "unestablished"
+    }
+  ]
+}

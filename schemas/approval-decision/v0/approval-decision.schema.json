@@ -1,0 +1,404 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.3leaps.dev/approval-decision/v0/approval-decision.schema.json",
+  "title": "Portable Approval Decision v0",
+  "description": "Independently verifiable signed approval or denial decision over a domain-separated canonical decision intent. Verifier-derived assessment sits outside the signed payload.",
+  "type": "object",
+  "required": [
+    "capabilities",
+    "v",
+    "decision_id",
+    "domain",
+    "intent",
+    "signer_profile",
+    "proof"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "contains": {
+        "const": "contract: approval-decision/v0"
+      },
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "v": {
+      "const": 0
+    },
+    "decision_id": {
+      "$ref": "#/$defs/token"
+    },
+    "domain": {
+      "const": "3leaps.approval-decision.v0"
+    },
+    "intent": {
+      "$ref": "#/$defs/decision_intent"
+    },
+    "signer_profile": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "proof": {
+      "$ref": "#/$defs/signature_proof"
+    },
+    "assessment": {
+      "$ref": "#/$defs/verifier_assessment",
+      "description": "Optional verifier-derived actor and assurance claims stored alongside the decision outside the signed intent."
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$"
+    },
+    "sha256_ref": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "digest_pin": {
+      "type": "object",
+      "required": [
+        "id",
+        "digest"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256_ref"
+        }
+      },
+      "additionalProperties": false
+    },
+    "principal": {
+      "type": "object",
+      "required": [
+        "kind",
+        "scope",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "human",
+            "service",
+            "role",
+            "seat"
+          ]
+        },
+        "scope": {
+          "$ref": "#/$defs/token"
+        },
+        "id": {
+          "$ref": "#/$defs/token"
+        }
+      },
+      "additionalProperties": false
+    },
+    "subject_ref": {
+      "type": "object",
+      "required": [
+        "profile_id",
+        "profile_digest",
+        "subject_digest"
+      ],
+      "properties": {
+        "profile_id": {
+          "$ref": "#/$defs/token"
+        },
+        "profile_digest": {
+          "$ref": "#/$defs/sha256_ref"
+        },
+        "subject_digest": {
+          "$ref": "#/$defs/sha256_ref"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "additionalProperties": false
+    },
+    "decision_intent": {
+      "type": "object",
+      "required": [
+        "decision_kind",
+        "decision_version",
+        "request_id",
+        "request_fingerprint",
+        "subject",
+        "intended_approver",
+        "audience",
+        "challenge",
+        "outcome",
+        "issued_at",
+        "expires_at"
+      ],
+      "properties": {
+        "decision_kind": {
+          "type": "string",
+          "enum": [
+            "action_grant_confirmation",
+            "review_disposition",
+            "review_countersignature"
+          ]
+        },
+        "decision_version": {
+          "const": 0
+        },
+        "request_id": {
+          "$ref": "#/$defs/token"
+        },
+        "request_fingerprint": {
+          "$ref": "#/$defs/sha256_ref"
+        },
+        "subject": {
+          "$ref": "#/$defs/subject_ref"
+        },
+        "intended_approver": {
+          "$ref": "#/$defs/principal"
+        },
+        "audience": {
+          "$ref": "#/$defs/token"
+        },
+        "challenge": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9._~+/-]+=*$"
+        },
+        "policy_ref": {
+          "$ref": "#/$defs/digest_pin"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        },
+        "issued_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "signature_proof": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/proof_sk_ssh"
+        },
+        {
+          "$ref": "#/$defs/proof_webauthn"
+        },
+        {
+          "$ref": "#/$defs/proof_secure_enclave"
+        },
+        {
+          "$ref": "#/$defs/proof_machine_ed25519"
+        }
+      ]
+    },
+    "proof_sk_ssh": {
+      "type": "object",
+      "required": [
+        "kind",
+        "namespace",
+        "key_id",
+        "signature_b64",
+        "flags_parsed"
+      ],
+      "properties": {
+        "kind": {
+          "const": "sk_ssh"
+        },
+        "namespace": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "key_id": {
+          "$ref": "#/$defs/token"
+        },
+        "signature_b64": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 8192
+        },
+        "flags_parsed": {
+          "type": "boolean"
+        },
+        "user_present_flag": {
+          "type": "boolean"
+        },
+        "user_verified_flag": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "proof_webauthn": {
+      "type": "object",
+      "required": [
+        "kind",
+        "credential_id",
+        "rp_id",
+        "origin",
+        "client_data_json_b64",
+        "authenticator_data_b64",
+        "signature_b64"
+      ],
+      "properties": {
+        "kind": {
+          "const": "webauthn"
+        },
+        "credential_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "rp_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "origin": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 512
+        },
+        "client_data_json_b64": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 8192
+        },
+        "authenticator_data_b64": {
+          "type": "string",
+          "minLength": 48,
+          "maxLength": 8192
+        },
+        "signature_b64": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 8192
+        }
+      },
+      "additionalProperties": false
+    },
+    "proof_secure_enclave": {
+      "type": "object",
+      "required": [
+        "kind",
+        "key_id",
+        "signature_b64",
+        "access_control_verified"
+      ],
+      "properties": {
+        "kind": {
+          "const": "secure_enclave"
+        },
+        "key_id": {
+          "$ref": "#/$defs/token"
+        },
+        "signature_b64": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 8192
+        },
+        "access_control_verified": {
+          "type": "boolean"
+        },
+        "user_verified_flag": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "proof_machine_ed25519": {
+      "type": "object",
+      "required": [
+        "kind",
+        "key_id",
+        "signature_b64"
+      ],
+      "properties": {
+        "kind": {
+          "const": "machine_ed25519"
+        },
+        "key_id": {
+          "$ref": "#/$defs/token"
+        },
+        "signature_b64": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 4096
+        }
+      },
+      "additionalProperties": false
+    },
+    "verifier_assessment": {
+      "type": "object",
+      "required": [
+        "verified_actor",
+        "key_custody",
+        "user_presence",
+        "user_verification",
+        "assessed_at"
+      ],
+      "properties": {
+        "verified_actor": {
+          "$ref": "#/$defs/principal"
+        },
+        "key_custody": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "not-applicable",
+            "software",
+            "os-managed",
+            "hardware-backed",
+            "virtual-hardware-backed"
+          ]
+        },
+        "user_presence": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "not-applicable",
+            "unestablished",
+            "verified"
+          ]
+        },
+        "user_verification": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "not-applicable",
+            "unestablished",
+            "verified"
+          ]
+        },
+        "assessed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

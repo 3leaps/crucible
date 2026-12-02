@@ -1,0 +1,254 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.3leaps.dev/action-grant/v0/grant-receipt.schema.json",
+  "title": "Action Grant Receipt v0",
+  "description": "Receiver's durable report of applied, withheld, and unknown effects linked to the grant, request, optional decision, committed consumption, policy, and observed operation.",
+  "type": "object",
+  "required": [
+    "capabilities",
+    "v",
+    "receipt_id",
+    "grant_ref",
+    "request_ref",
+    "run_id",
+    "batch_ids",
+    "policy_ref",
+    "observed_operation",
+    "effect_summary",
+    "floor_posture",
+    "review_due",
+    "outcome",
+    "recorded_at"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "contains": {
+        "const": "contract: action-grant/v0"
+      },
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "v": {
+      "const": 0
+    },
+    "receipt_id": {
+      "$ref": "#/$defs/token"
+    },
+    "grant_ref": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "request_ref": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "decision_ref": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "consumption_ref": {
+      "$ref": "#/$defs/digest_pin",
+      "description": "Present only when admission actually committed; absent on refusal or pending confirmation."
+    },
+    "run_id": {
+      "$ref": "#/$defs/token"
+    },
+    "batch_ids": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "$ref": "#/$defs/token"
+      }
+    },
+    "policy_ref": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "observed_operation": {
+      "type": "object",
+      "required": [
+        "shape",
+        "operation_id",
+        "operation_profile",
+        "effect_class"
+      ],
+      "properties": {
+        "shape": {
+          "type": "string",
+          "enum": [
+            "pinned_adapter",
+            "typed_in_process"
+          ]
+        },
+        "operation_id": {
+          "$ref": "#/$defs/token"
+        },
+        "operation_profile": {
+          "$ref": "#/$defs/digest_pin"
+        },
+        "effect_class": {
+          "type": "string",
+          "enum": [
+            "reclaims-space-no-delete",
+            "deletes-rebuildable",
+            "deletes-possibly-unrecoverable",
+            "issues-credential"
+          ]
+        },
+        "adapter_id": {
+          "$ref": "#/$defs/token"
+        },
+        "executable_sha256": {
+          "$ref": "#/$defs/sha256_ref"
+        },
+        "implementation_id": {
+          "$ref": "#/$defs/token"
+        },
+        "implementation_version": {
+          "$ref": "#/$defs/token"
+        }
+      },
+      "additionalProperties": false
+    },
+    "evidence_refs": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/digest_pin"
+      }
+    },
+    "effect_summary": {
+      "type": "object",
+      "required": [
+        "applied_count",
+        "withheld_count",
+        "unknown_count"
+      ],
+      "properties": {
+        "applied_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "withheld_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "applied_bytes": {
+          "$ref": "#/$defs/unsigned_decimal_string"
+        },
+        "withheld_bytes": {
+          "$ref": "#/$defs/unsigned_decimal_string"
+        },
+        "unknown_bytes": {
+          "$ref": "#/$defs/unsigned_decimal_string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "issued_credential": {
+      "type": "object",
+      "required": [
+        "credential_profile",
+        "ticket_ref"
+      ],
+      "properties": {
+        "credential_profile": {
+          "$ref": "#/$defs/digest_pin"
+        },
+        "ticket_ref": {
+          "$ref": "#/$defs/digest_pin",
+          "description": "Safe ticket identifier and digest only; never presentation secrets."
+        }
+      },
+      "additionalProperties": false
+    },
+    "floor_posture": {
+      "type": "string",
+      "enum": [
+        "at_or_above_floor",
+        "below_recommended_floor"
+      ]
+    },
+    "exception_ref": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "review_due": {
+      "type": "boolean"
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "applied",
+        "partially_applied",
+        "withheld",
+        "refused",
+        "uncertain"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "floor_posture": {
+            "const": "below_recommended_floor"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "exception_ref"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$"
+    },
+    "sha256_ref": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "unsigned_decimal_string": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,29})$"
+    },
+    "digest_pin": {
+      "type": "object",
+      "required": [
+        "id",
+        "digest"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256_ref"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

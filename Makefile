@@ -448,6 +448,8 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 		python3 scripts/test-recurrence-controls.py || exit 1; \
 		echo "    Process-catalog controls..."; \
 		python3 scripts/test-process-catalog-controls.py || exit 1; \
+		echo "    Approval-decision and action-grant controls..."; \
+		python3 scripts/test-action-grant-controls.py || exit 1; \
 		sh scripts/test-contract-manifest-controls.sh || exit 1; \
 		echo "    Validating contract manifests..."; \
 		sh scripts/validate-contract-manifests.sh \
@@ -472,7 +474,9 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 			schemas/inference-path-taxonomy/v0/contract.json \
 			schemas/forge-infra/v0/contract.json \
 			schemas/filesystem-access/v0/contract.json \
-			schemas/process-catalog/v0/contract.json || exit 1; \
+			schemas/process-catalog/v0/contract.json \
+			schemas/approval-decision/v0/contract.json \
+			schemas/action-grant/v0/contract.json || exit 1; \
 	else \
 		echo "[!!] goneat not found, skipping contract validation"; \
 	fi

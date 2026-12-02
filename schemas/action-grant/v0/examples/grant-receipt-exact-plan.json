@@ -1,0 +1,50 @@
+{
+  "capabilities": [
+    "contract: action-grant/v0"
+  ],
+  "v": 0,
+  "receipt_id": "rcp-cleanup-20261202-001",
+  "grant_ref": {
+    "id": "grt-cleanup-20261202-001",
+    "digest": "sha256:018d9cbbb34366d3880622e48ba8192de04a4721bca511ceb74c4042dfbb6a73"
+  },
+  "request_ref": {
+    "id": "req-cleanup-20261202-001",
+    "digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  },
+  "consumption_ref": {
+    "id": "cns-cleanup-20261202-001",
+    "digest": "sha256:6e12bf6b57ee107d0156ad6aa56305788e97dd211b5a717b1aa3b3e0465ce3d4"
+  },
+  "run_id": "run-cleanup-20261202-001",
+  "batch_ids": [
+    "batch-001"
+  ],
+  "policy_ref": {
+    "id": "policy-default-v1",
+    "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "observed_operation": {
+    "shape": "pinned_adapter",
+    "operation_id": "cleanup.prune",
+    "operation_profile": {
+      "id": "cleanup-prune/v1",
+      "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    "effect_class": "deletes-rebuildable",
+    "adapter_id": "cleanup-prune-adapter",
+    "executable_sha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "effect_summary": {
+    "applied_count": 24,
+    "withheld_count": 0,
+    "unknown_count": 0,
+    "applied_bytes": "2147483648",
+    "withheld_bytes": "0",
+    "unknown_bytes": "0"
+  },
+  "floor_posture": "at_or_above_floor",
+  "review_due": false,
+  "outcome": "applied",
+  "recorded_at": "2026-12-02T09:05:12Z"
+}

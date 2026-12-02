@@ -1,0 +1,26 @@
+{
+  "capabilities": [
+    "contract: action-grant/v0"
+  ],
+  "v": 0,
+  "consumption_id": "cns-cleanup-20261202-001",
+  "grant_ref": {
+    "id": "grt-cleanup-20261202-001",
+    "digest": "sha256:018d9cbbb34366d3880622e48ba8192de04a4721bca511ceb74c4042dfbb6a73"
+  },
+  "request_ref": {
+    "id": "req-cleanup-20261202-001",
+    "digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  },
+  "run_id": "run-cleanup-20261202-001",
+  "idempotency_key": "consume:grt-cleanup-20261202-001:run-1",
+  "admitted_at": "2026-12-02T09:05:00Z",
+  "serialization_authority": "store-writer-lock-01",
+  "expected_predecessor_revision": 4,
+  "reserved_budget": {
+    "uses": 1,
+    "reserved_bytes": "2147483648",
+    "reserved_objects": 24
+  },
+  "state": "committed"
+}

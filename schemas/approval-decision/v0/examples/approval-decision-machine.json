@@ -1,0 +1,54 @@
+{
+  "capabilities": [
+    "contract: approval-decision/v0"
+  ],
+  "v": 0,
+  "decision_id": "dec-seat-20261202-001",
+  "domain": "3leaps.approval-decision.v0",
+  "intent": {
+    "audience": "review-journal-service",
+    "challenge": "chg-review-20261202-001-abcdef",
+    "decision_kind": "review_disposition",
+    "decision_version": 0,
+    "expires_at": "2026-12-02T13:15:00Z",
+    "intended_approver": {
+      "id": "reviewer-seat-1",
+      "kind": "seat",
+      "scope": "example-org"
+    },
+    "issued_at": "2026-12-02T13:02:00Z",
+    "outcome": "allow",
+    "policy_ref": {
+      "id": "policy-default-v1",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    "request_fingerprint": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+    "request_id": "req-review-20261202-001",
+    "subject": {
+      "profile_id": "review-decision-companion/v0",
+      "profile_digest": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+      "subject_digest": "sha256:eb28d2410a9df89755926d9637aafe76e02033f83ee1223af7005194a078570b",
+      "summary": "Accept review rev-20261202-001 round 3 for example/catalog"
+    }
+  },
+  "signer_profile": {
+    "id": "machine-ed25519/v0",
+    "digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+  },
+  "proof": {
+    "kind": "machine_ed25519",
+    "key_id": "seat-key-arch-01",
+    "signature_b64": "ZWQyNTUxOTpzaGEyNTY6N2M3ZGE0NzY3MDNhYzdkMzgxYzNjYjY4MzM0NGRiMTdiZWNhYjkxMGVmZWI3OWM3MzYzMWNmZTllMDY1ODRhZA=="
+  },
+  "assessment": {
+    "verified_actor": {
+      "id": "reviewer-seat-1",
+      "kind": "seat",
+      "scope": "example-org"
+    },
+    "key_custody": "os-managed",
+    "user_presence": "not-applicable",
+    "user_verification": "not-applicable",
+    "assessed_at": "2026-12-02T13:02:01Z"
+  }
+}

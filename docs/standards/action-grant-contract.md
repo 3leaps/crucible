@@ -1,0 +1,158 @@
+# Action Grant Contract (`action-grant/v0`)
+
+Status: Proposed (`v0`)
+
+## Purpose and Scope
+
+`action-grant/v0` defines signed delegated permissions for bounded operations,
+durable admission/consumption records, and runtime effect receipts. It imports
+`approval-decision/v0` for shared signer-profile verification, assurance
+dimensions, per-run confirmation decisions, and signed ceremony-floor
+exceptions.
+
+A receiver evaluates **one** signed grant per run and intersects it with the
+authenticated principal's current authority, application surface ceiling,
+deployment policy, target policy, required evidence, and available limits.
+Combining partial grants to reach a wider scope or budget is forbidden
+(`partial_grant_forbidden`).
+
+## One Grant, One Action Scope (`action-grant.schema.json`)
+
+The signed grant payload (`domain: "3leaps.action-grant.v0"`) binds:
+
+- **Identity:** `grant_id`, `issuer`, `grantee`, `audience`, and `issued_at`.
+  Issuer and grantee are authenticated separately; the issuer must hold current
+  delegation authority for the exact action, target, and grantee.
+- **Operation (discriminated, pinned by `operation_profile` `{id, digest}`):**
+  - `pinned_adapter`: binds `adapter_id`, `adapter_version`,
+    `executable_sha256`, typed `argv_template`, `effect_class`, and `target`.
+    Each `literal` or `placeholder` element expands to exactly one argument.
+    Shell strings, unbound placeholders, unknown slots, extra arguments, and
+    values that alter the selected operation are refused before dispatch
+    (`unsafe_argv_expansion`). Executable digest drift refuses with
+    `adapter_digest_mismatch`.
+  - `typed_in_process`: binds `operation_id`, `implementation_id`,
+    `implementation_version` (and optional `implementation_digest`), pinned
+    `operation_profile`, `effect_class`, bounded scalar `inputs`, and `target`.
+    Contains no executable path or `argv_template`.
+- **Target:**
+  - `filesystem`: registered `root_id` and `relative_name` conforming to
+    `filesystem-access/v0/root-relative-name.schema.json`. The executor verifies
+    the resolved target inside that root at use.
+  - `broker`: pinned `resolver_type`, `resolver_version`, bounded scalar
+    `params`, `resolved_identity`, and `generation`, re-verified before
+    dispatch.
+- **Constraints:** `lifetime`, `confirmation_posture`, validity bounds
+  (`expires_at` or `review_by`), optional `max_uses`, `exact_plan` (required
+  for `single_use`), `allowed_parameters`, `required_evidence`,
+  `acceptable_assurance_tuples`, `limits` (with large byte budgets encoded as
+  canonical unsigned decimal strings), `policy_ref`, and optional
+  `exception_ref`.
+
+## Lifetime, Confirmation, and Ceremony Floors
+
+| Lifetime | Rule |
+| --- | --- |
+| `single_use` | Requires `exact_plan` (`plan_digest`, `candidate_set_digest`) and finite policy-bounded `expires_at > issued_at`. First durable admission consumes the grant even if the effect later fails or becomes uncertain. A new run gets `grant_already_consumed`. |
+| `expires` | Requires `issued_at < expires_at`, bounded by policy. Optional positive `max_uses` caps admitted runs. Refuse admission or subsequent batches at or after expiry (`grant_expired`). |
+| `until_revoked` | Requires `review_by > issued_at` within the policy review horizon and omits `expires_at`. At or after `review_by`, receipts and inventory set `review_due: true` without revoking the grant. Forbidden by default for `deletes-possibly-unrecoverable` (`lifetime_forbidden`). |
+
+Confirmation postures:
+
+- `pre_authorized`: uses an eligible signed grant directly at admission. For
+  `single_use + pre_authorized`, the issuer's signed grant is the sole required
+  ceremony (verified under the shared signer-profile registry and assurance
+  dimensions); no separate `approval-decision` record exists.
+- `confirm_each`: requires a fresh portable `approval-decision/v0` bound to the
+  grant, grantee, request fingerprint, resolved plan, policy, and run
+  challenge. That decision is consumed with the admitted run and cannot
+  authorize a second run (`approval_replayed`).
+
+### Destructive-Effect Floors
+
+Delete and reclaim operations use the `effect-reversibility` dimension
+(`reclaims-space-no-delete`, `deletes-rebuildable`,
+`deletes-possibly-unrecoverable`). The receiver verifies the declared effect
+against its pinned operation catalog and resolved target; callers cannot lower
+an operation's effect class (`unknown_effect_class`).
+
+For `deletes-possibly-unrecoverable`, default policy permits only three
+lifetime/posture pairs: `single_use + pre_authorized`, `single_use +
+confirm_each`, and `expires + confirm_each`. All three require
+`hardware-backed` custody and `verified` user presence at issuance (and freshly
+bound on each confirmation for `confirm_each`). Lowering this floor requires a
+valid signed `policy-exception` under `approval-decision/v0`; outside that
+exception's exact scope, `lifetime_forbidden` and `assurance_insufficient`
+remain hard refusals.
+
+## Credential Issuance Operations
+
+For `effect_class: "issues-credential"` (`typed_in_process`), the operation
+binds `issued_credential_profile` (`{id, digest}`), pointing to the issued
+credential's description without inlining credential shapes into the grant
+layer. The resolved plan, approval decision, and issuance receipt MUST cite the
+same pinned reference; changing it changes the approved plan (`stale_plan`).
+
+The broker records durable admission of one mint, attenuates scope and expiry
+to the admitted plan (never exceeding the grant's remaining lifetime), and
+emits a `grant-receipt` carrying `issued_credential.credential_profile` and a
+safe `ticket_ref` (ID and digest only — never presentation secrets). Resource
+usage is enforced and reported separately at the resource gateway.
+
+## Consumption, Batches, Evidence, and Receipts
+
+1. **Serialization:** admission, revocation, budget reservation, and exception
+   cap debit serialize through one authority or an equivalent atomic protocol
+   (`grant-consumption.schema.json`). Two concurrent workers MUST NOT both
+   admit the same `single_use` grant (`grant_already_consumed`) or oversubscribe
+   `max_uses` / run limits (`limit_exceeded`).
+2. **Pre-batch rechecks:** before every batch (including the first), recheck
+   issuer delegation, grant/key/enrollment/exception revocation, trusted clock,
+   evidence age, policy, executable or implementation pin, resolved target
+   generation, and remaining budget. Reserve worst-case effect before dispatch.
+   Revocation observed before a later batch withholds that batch while
+   preserving prior effects in the receipt (`grant_revoked`).
+3. **Evidence predicates:** each `required_evidence` entry names a provider,
+   pinned contract, maximum age, and typed predicate. Missing, stale,
+   wrong-subject, invalid, or false evidence refuses admission or withholds the
+   affected batch (`evidence_unsatisfied`). Evidence may narrow candidates
+   before plan sealing, but NEVER widens authority or budgets. After an exact
+   plan is sealed, any candidate or target-generation change refuses with
+   `stale_plan`.
+4. **Uncertain writes and idempotency:** exact duplicate delivery returns the
+   original receipt without redispatch. An uncertain consumption write blocks
+   dispatch pending authoritative reconciliation (`persistence_uncertain`). A
+   committed admission with an uncertain dispatch remains spent and charged;
+   never infer an unexecuted effect from a missing receipt.
+5. **Receipts (`grant-receipt.schema.json`):** record `applied_count`,
+   `withheld_count`, and `unknown_count` (and byte totals when applicable)
+   separately, along with `floor_posture`, `exception_ref` (required when
+   `below_recommended_floor`), and `review_due`. A refusal or pending
+   confirmation carries no `consumption_ref`.
+
+## Integration with `application-control/v0`
+
+`application-control/v0` authorization-decision payloads may carry optional
+references to the `action-grant`, `approval-decision`, and committed
+`grant-consumption` records while preserving existing closed envelopes. Where
+interactive confirmation is required by policy, grant, or effect floor but
+prohibited by the control surface, the run MUST be refused.
+
+## Refusal Reasons
+
+In addition to all `approval-decision/v0` refusal reasons:
+
+| Reason | Refused when |
+| --- | --- |
+| `adapter_digest_mismatch` | Observed adapter executable SHA-256 or implementation pin differs from the grant |
+| `evidence_unsatisfied` | Required evidence is missing, stale, wrong-subject, invalid, or fails its predicate |
+| `grant_already_consumed` | A `single_use` grant has already been durably admitted/consumed |
+| `grant_expired` | Grant has reached or passed `expires_at` at admission or a batch boundary |
+| `grant_revoked` | Grant, issuer key, or enrollment has been revoked before admission or a later batch |
+| `lifetime_forbidden` | Grant lifetime is forbidden for the effect class without a valid signed policy exception |
+| `limit_exceeded` | `max_uses`, `runs_per_window`, `batch_size_max`, `max_run_bytes`, or `max_objects_per_run` would be exceeded |
+| `partial_grant_forbidden` | Caller attempts to combine multiple partial grants to authorize one run |
+| `persistence_uncertain` | Consumption or external dispatch persistence is uncertain; blocks dispatch pending reconciliation |
+| `stale_plan` | Exact plan digest, candidate set, target generation, or pinned credential profile changed after sealing |
+| `unknown_effect_class` | Operation declares an unsupported or mismatched effect class |
+| `unsafe_argv_expansion` | Adapter argv template uses a shell string, unbound placeholder, unknown slot, or out-of-bounds value |
