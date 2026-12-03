@@ -24,12 +24,13 @@ standard. MUST, MUST NOT and MAY state requirements of the candidate contract.
 Adopters pin an exact revision; v0 can change before stabilization.
 
 The operations are root acquisition, bounded regular-file read, exclusive
-regular-file creation, bounded non-recursive directory listing, bounded
-no-follow recursive directory walking, and metadata or identity inspection of
-held objects. Replacement, deletion, publication, durability, storage
-transactions, link-following walks, filtering/globbing, and authorization policy
-are outside this contract. Acquiring a root requires caller authority; a
-conforming name or capability report grants no authority.
+regular-file creation, bounded write-then-publish without replacement, bounded
+non-recursive directory listing, bounded no-follow recursive directory walking,
+and metadata or identity inspection of held objects. Replacement, deletion,
+in-place update, append, locks, streaming writes, storage transactions,
+link-following walks, filtering/globbing, and authorization policy are outside
+this contract. Acquiring a root requires caller authority; a conforming name or
+capability report grants no authority.
 
 Schema validation checks structure. The logical evaluator checks authored recipe
 expectations. Neither proves native filesystem enforcement, race resistance or
@@ -188,6 +189,7 @@ mode and filesystem policies require explicitly qualified extensions.
 | `open_root`        | Trusted acquisition under F2; return a held directory reference.                                                                                 |
 | `open_read`        | Resolve under the requested profile; open a regular file, enforce `max_bytes` on bytes actually read, and refuse overflow with `bound_exceeded`. |
 | `create_exclusive` | Resolve an existing parent under the profile; create a regular file only if the final entry is absent. No automatic parent creation.             |
+| `write_atomic_exclusive` | Resolve an existing parent under the profile; write one bounded in-memory buffer to a same-parent temporary object and publish under the final name only if absent. |
 | `read_dir`         | Resolve one directory; observe its immediate entries, bounded by `max_entries`; no recursion.                                                    |
 | `walk`             | Resolve one start directory under the requested profile, then descend handle-relative and no-follow, bounded by `max_entries` and `max_depth`.   |
 | `stat`             | Inspect a currently held handle, with its lifetime generation; never re-lookup a name.                                                           |
@@ -221,6 +223,81 @@ checked before mutation. A failure that cannot establish whether a mutation
 occurred yields `unknown_mutation_outcome`; automatic blind retry is forbidden. Native qualification injects a failure
 after a create may have happened and checks this outcome.
 Exclusive creation promises neither durability nor transactional rollback.
+
+For `write_atomic_exclusive`, the caller supplies one bounded in-memory byte
+buffer through the local API alongside mandatory `max_bytes` (`0..67108864`,
+64 MiB inclusive; empty buffer `0` bytes allowed), exact `content_length`,
+optional `content_digest` (`sha256:...`), and optional `durability`
+(`sync_data`, `sync_parent`). Before any mutation, the adapter MUST verify
+shape, lexical admission, capability and durability support
+(`unsupported_capability` if the no-replace publish primitive or a requested
+durability sync is unavailable; no fallback to check-then-rename), exact
+equality between `content_length` and the actual buffer length (`io_error` on
+mismatch), and `content_length <= max_bytes` (`bound_exceeded` on overflow).
+
+Parent resolution follows the exact same F1/F3 rules as `create_exclusive`:
+resolve the existing parent once under the requested profile with no automatic
+parent creation, and never follow the final entry. The temporary object and the
+final name MUST reside in that same held parent directory by construction —
+cross-device staging or copy-across-mount fallbacks do not qualify. Where the
+platform qualifies an unnamed temporary object that can be linked into the held
+parent without replacement, adapters SHOULD prefer it; otherwise the adapter
+chooses and exclusively creates a collision-resistant sibling relative to the
+held parent without following links or replacing/adopting an existing name. Any
+documented diagnostic prefix on a named temporary sibling confers no ownership
+and MUST NEVER be hidden by `read_dir` or `walk`.
+
+While staging, prefer restrictive permissions where feasible; before
+publication, establish the intended final regular-file permissions under native
+creation semantics — on Unix `0666` subject to the process umask without
+mutating process umask, and on Windows the ordinary inherited/default security
+descriptor for new regular files under that parent. No partial content may ever
+be observable under the final name by any reader of the same root.
+
+Publication MUST enforce fail-if-exists atomically within the platform
+primitive (for example `linkat` without replacement, `renameatx_np` with
+`RENAME_EXCL`, `renameat2` with `RENAME_NOREPLACE`, or Windows
+`NtSetInformationFile` link creation without replacement). Under **both**
+profiles, if the final name exists at publish time — including as a regular
+file, directory, symlink, or dangling symlink — the result MUST be
+`already_exists` and the existing entry MUST remain untouched. A check followed
+by a replacing rename does not qualify.
+
+Durability is a requested guarantee, not a default claim. Without
+`durability.sync_data: true` or `durability.sync_parent: true`, a successful
+publish promises visibility only (`durability_achieved` records both flags
+truthfully). A failure of requested `sync_data` before publish refuses the
+operation (`io_error`) without publishing by this attempt (even if a concurrent
+writer created the final name). If publication is known to have succeeded and a
+requested post-publish `sync_parent` fails, the adapter MUST return an accepted
+result with `publish_status: "published_durability_unmet"` and
+`durability_achieved.parent_synced: false`, recording `temporary_cleanup`
+independently.
+
+During ordinary completion and pre-publication failure, the adapter attempts
+safe cleanup of any named temporary entry. If publication is known to have
+succeeded and only temporary-name removal failed, the adapter MUST return an
+accepted result with `publish_status: "published_cleanup_failed"` and
+`temporary_cleanup: "leftover"` (naming the leftover's observed in-root
+component array in `leftover_path`, separate from the final name) or `"unknown"`
+— never reporting a completed publish as a failed write that could invite blind
+retry onto an existing name. On pre-publish refusal, report what is known about
+the temporary object via `temporary_state` (and `leftover_path` when
+`"leftover"`). If whether publication happened cannot be established, return
+`unknown_mutation_outcome` with no blind retry. Post-crash cleanup of leftovers
+belongs to separately authorized caller or operator tooling; this contract adds
+no delete operation and no startup sweep.
+
+On every known publication (`complete`, `published_cleanup_failed`, or
+`published_durability_unmet`), the adapter returns the live `handle` to the same
+regular file object that was written and its `lifetime_generation` so callers
+can inspect identity via `stat` and compare via `same_object` while at least one
+handle spans the interval; the result makes no later ownership claim about the
+final name independently of the held handle. In capability reports (F5),
+`write_atomic_exclusive` is a separate operation (`create_exclusive` never
+implies it) and MUST declare `publish_mechanism` and `durability_support`; first
+cells cover Linux and macOS (`amd64`, `arm64`) and Windows (`amd64`, `arm64`)
+under `stable_tree` / `manual_stepwise`.
 
 `read_dir` reports link/reparse entries as observations (`symlink` /
 `reparse_point`) even under `no-links/v0`; observing an entry is not traversal.
@@ -388,8 +465,8 @@ this family does not define a detached response-correlation protocol. A result
 without that association must not be used to infer held-handle continuity.
 Results are bound to their request operation and identify success or failure
 unambiguously. Success must carry only that operation's result payload. A schema
-reject is not a successfully executed policy refusal. `unknown_mutation_outcome`
-is confined to `create_exclusive`. Held-handle `stat` and `same_object` have no
+reject is not a successfully executed policy refusal. `unknown_mutation_outcome` is confined to `create_exclusive` and
+`write_atomic_exclusive`. Held-handle `stat` and `same_object` have no
 name-admission or byte/entry-bound stage: stale references yield `io_error`, and
 an unsupported identity mechanism yields `unsupported_capability`.
 
