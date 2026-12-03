@@ -1,0 +1,11 @@
+{
+  "capability": "contract: approval-decision/v0",
+  "entry_schema": "approval-decision.schema.json",
+  "object_schemas": {
+    "approval_request": "approval-request.schema.json",
+    "policy_exception": "policy-exception.schema.json",
+    "review_decision_companion": "review-decision-companion.schema.json",
+    "signer_profile_registry": "signer-profile-registry.schema.json"
+  },
+  "status": "proposed"
+}

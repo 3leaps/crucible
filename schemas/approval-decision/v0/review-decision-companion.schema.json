@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.3leaps.dev/approval-decision/v0/review-decision-companion.schema.json",
+  "title": "Review Decision Companion v0",
+  "description": "Scoped review-disposition subject referencing a portable approval-decision/v0 record. Binds commit and Git tree digest separately; uses only the decision family.",
+  "type": "object",
+  "required": [
+    "capabilities",
+    "v",
+    "companion_id",
+    "repository_id",
+    "base_commit",
+    "head_commit",
+    "tree_digest",
+    "review_id",
+    "round",
+    "seat",
+    "participant",
+    "gate",
+    "claim_scope",
+    "disposition",
+    "evidence_digest",
+    "decision_ref"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "contains": {
+        "const": "contract: approval-decision/v0"
+      },
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "v": {
+      "const": 0
+    },
+    "companion_id": {
+      "$ref": "#/$defs/token"
+    },
+    "repository_id": {
+      "$ref": "#/$defs/token"
+    },
+    "base_commit": {
+      "$ref": "#/$defs/git_oid"
+    },
+    "head_commit": {
+      "$ref": "#/$defs/git_oid"
+    },
+    "tree_digest": {
+      "$ref": "#/$defs/typed_tree_digest"
+    },
+    "review_id": {
+      "$ref": "#/$defs/token"
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "seat": {
+      "$ref": "#/$defs/token"
+    },
+    "participant": {
+      "$ref": "#/$defs/principal"
+    },
+    "gate": {
+      "$ref": "#/$defs/token"
+    },
+    "claim_scope": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "disposition": {
+      "type": "string",
+      "enum": [
+        "accepted",
+        "changes_requested",
+        "blocked",
+        "abstained"
+      ]
+    },
+    "evidence_digest": {
+      "$ref": "#/$defs/sha256_ref"
+    },
+    "journal_event_id": {
+      "$ref": "#/$defs/token"
+    },
+    "decision_ref": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "countersignature_refs": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/digest_pin"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$"
+    },
+    "sha256_ref": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "git_oid": {
+      "type": "string",
+      "pattern": "^(git-sha1:[a-f0-9]{40}|git-sha256:[a-f0-9]{64})$"
+    },
+    "typed_tree_digest": {
+      "type": "string",
+      "pattern": "^(git-tree-sha1:[a-f0-9]{40}|git-tree-sha256:[a-f0-9]{64})$"
+    },
+    "digest_pin": {
+      "type": "object",
+      "required": [
+        "id",
+        "digest"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256_ref"
+        }
+      },
+      "additionalProperties": false
+    },
+    "principal": {
+      "type": "object",
+      "required": [
+        "kind",
+        "scope",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "human",
+            "service",
+            "role",
+            "seat"
+          ]
+        },
+        "scope": {
+          "$ref": "#/$defs/token"
+        },
+        "id": {
+          "$ref": "#/$defs/token"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

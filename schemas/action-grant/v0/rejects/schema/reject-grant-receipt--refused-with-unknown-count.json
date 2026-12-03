@@ -1,0 +1,47 @@
+{
+  "capabilities": [
+    "contract: action-grant/v0"
+  ],
+  "v": 0,
+  "receipt_id": "rcp-cleanup-20261202-001",
+  "grant_ref": {
+    "id": "grt-cleanup-20261202-001",
+    "digest": "sha256:77832993961d45544cc464d718d5cefe1ea68c297d18d024ba78c003a4d689f4"
+  },
+  "request_ref": {
+    "id": "req-cleanup-20261202-001",
+    "digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  },
+  "run_id": "run-cleanup-20261202-001",
+  "batch_ids": [
+    "batch-001"
+  ],
+  "policy_ref": {
+    "id": "policy-default-v1",
+    "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "observed_operation": {
+    "shape": "pinned_adapter",
+    "operation_id": "cleanup.prune",
+    "operation_profile": {
+      "id": "cleanup-prune/v1",
+      "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    "effect_class": "deletes-rebuildable",
+    "adapter_id": "cleanup-prune-adapter",
+    "executable_sha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "effect_summary": {
+    "applied_count": 0,
+    "withheld_count": 0,
+    "unknown_count": 1,
+    "applied_bytes": "0",
+    "withheld_bytes": "0",
+    "unknown_bytes": "0"
+  },
+  "floor_posture": "at_or_above_floor",
+  "review_due": false,
+  "outcome": "refused",
+  "recorded_at": "2026-12-02T09:05:12Z",
+  "reason": "grant_expired"
+}

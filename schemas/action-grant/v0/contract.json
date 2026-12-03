@@ -1,0 +1,9 @@
+{
+  "capability": "contract: action-grant/v0",
+  "entry_schema": "action-grant.schema.json",
+  "object_schemas": {
+    "grant_consumption": "grant-consumption.schema.json",
+    "grant_receipt": "grant-receipt.schema.json"
+  },
+  "status": "proposed"
+}

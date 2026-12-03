@@ -1,0 +1,116 @@
+{
+  "capabilities": [
+    "contract: action-grant/v0"
+  ],
+  "v": 0,
+  "grant_id": "grt-trim-20261202-001",
+  "domain": "3leaps.action-grant.v0",
+  "payload": {
+    "audience": "maintenance-daemon-01",
+    "constraints": {
+      "acceptable_assurance_tuples": [
+        {
+          "key_custody": "hardware-backed",
+          "user_presence": "verified",
+          "user_verification": "unestablished"
+        },
+        {
+          "key_custody": "hardware-backed",
+          "user_presence": "verified",
+          "user_verification": "verified"
+        }
+      ],
+      "confirmation_posture": "pre_authorized",
+      "lifetime": "until_revoked",
+      "limits": {
+        "batch_size_max": 1,
+        "runs_per_window": 1,
+        "window_rule": "trailing_left_open",
+        "window_seconds": 21600
+      },
+      "policy_ref": {
+        "id": "policy-default-v1",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "required_evidence": [
+        {
+          "contract_ref": {
+            "id": "disk-headroom-sample/v0",
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          "max_age_seconds": 300,
+          "predicate_name": "trim_headroom_bytes_gte",
+          "predicate_params": {
+            "min_bytes": 1073741824
+          },
+          "provider_id": "host-storage-monitor"
+        }
+      ],
+      "review_by": "2027-03-02T00:00:00Z",
+      "expires_at": "2027-01-01T00:00:00Z"
+    },
+    "grant_id": "grt-trim-20261202-001",
+    "grantee": {
+      "id": "maintenance-worker-01",
+      "kind": "service",
+      "scope": "example-org"
+    },
+    "issued_at": "2026-12-02T09:00:00Z",
+    "issuer": {
+      "id": "operator-alice",
+      "kind": "human",
+      "scope": "example-org"
+    },
+    "operation": {
+      "adapter_id": "vm-trim-adapter",
+      "adapter_version": "1.0.0",
+      "argv_template": [
+        {
+          "kind": "literal",
+          "value": "trim"
+        },
+        {
+          "kind": "literal",
+          "value": "--profile"
+        },
+        {
+          "allowlist": [
+            "default",
+            "builder"
+          ],
+          "kind": "placeholder",
+          "scalar_type": "string",
+          "slot_id": "profile"
+        }
+      ],
+      "effect_class": "reclaims-space-no-delete",
+      "executable_sha256": "sha256:efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+      "operation_id": "vm.trim",
+      "operation_profile": {
+        "id": "vm-trim/v1",
+        "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+      },
+      "shape": "pinned_adapter",
+      "target": {
+        "generation": "vm-gen-3",
+        "kind": "broker",
+        "params": {
+          "profile": "default"
+        },
+        "resolved_identity": "vm-disk-default-01",
+        "resolver_type": "vm-profile/v0",
+        "resolver_version": "1.0.0"
+      }
+    }
+  },
+  "signer_profile": {
+    "id": "sk-ssh/v0",
+    "digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+  },
+  "proof": {
+    "kind": "sk_ssh",
+    "namespace": "3leaps-action-grant",
+    "key_id": "sk-key-alice-01",
+    "signature_b64": "c2lnOnNoYTI1NjpmZDk3MTEyNjQ5NDlkZGMwYzJhZWQ4OTM5YjYyZTNkYmVmZjcyYzc4M2VjZDhlOWVmMzM3MzA4NGNlNjNkZGJk"
+  }
+}

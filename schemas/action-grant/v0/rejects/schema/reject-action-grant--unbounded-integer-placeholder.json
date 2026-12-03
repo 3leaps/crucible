@@ -1,0 +1,101 @@
+{
+  "capabilities": [
+    "contract: action-grant/v0"
+  ],
+  "v": 0,
+  "grant_id": "grt-cleanup-20261202-001",
+  "domain": "3leaps.action-grant.v0",
+  "payload": {
+    "audience": "cleanup-daemon-01",
+    "constraints": {
+      "acceptable_assurance_tuples": [
+        {
+          "key_custody": "hardware-backed",
+          "user_presence": "verified",
+          "user_verification": "unestablished"
+        },
+        {
+          "key_custody": "hardware-backed",
+          "user_presence": "verified",
+          "user_verification": "verified"
+        }
+      ],
+      "allowed_parameters": {
+        "min_age_days": 14
+      },
+      "confirmation_posture": "pre_authorized",
+      "exact_plan": {
+        "candidate_set_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "plan_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expires_at": "2026-12-03T09:00:00Z",
+      "lifetime": "single_use",
+      "limits": {
+        "batch_size_max": 50,
+        "max_objects_per_run": 100,
+        "max_run_bytes": "10737418240",
+        "runs_per_window": 1,
+        "window_rule": "trailing_left_open",
+        "window_seconds": 86400
+      },
+      "policy_ref": {
+        "id": "policy-default-v1",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      }
+    },
+    "grant_id": "grt-cleanup-20261202-001",
+    "grantee": {
+      "id": "cleanup-worker-01",
+      "kind": "service",
+      "scope": "example-org"
+    },
+    "issued_at": "2026-12-02T09:00:00Z",
+    "issuer": {
+      "id": "operator-alice",
+      "kind": "human",
+      "scope": "example-org"
+    },
+    "operation": {
+      "adapter_id": "cleanup-prune-adapter",
+      "adapter_version": "1.2.0",
+      "argv_template": [
+        {
+          "kind": "literal",
+          "value": "prune"
+        },
+        {
+          "kind": "literal",
+          "value": "--min-age-days"
+        },
+        {
+          "kind": "placeholder",
+          "slot_id": "min_age_days",
+          "scalar_type": "integer"
+        }
+      ],
+      "effect_class": "deletes-rebuildable",
+      "executable_sha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "operation_id": "cleanup.prune",
+      "operation_profile": {
+        "id": "cleanup-prune/v1",
+        "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "shape": "pinned_adapter",
+      "target": {
+        "kind": "filesystem",
+        "relative_name": "caches/build-outputs",
+        "root_id": "root-workstation-cache"
+      }
+    }
+  },
+  "signer_profile": {
+    "id": "sk-ssh/v0",
+    "digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+  },
+  "proof": {
+    "kind": "sk_ssh",
+    "namespace": "3leaps-action-grant",
+    "key_id": "sk-key-alice-01",
+    "signature_b64": "J0vYDu/MmIqQdEF6p/tQAzzZEs4YP4i4E1Pcd4B2mGY="
+  }
+}

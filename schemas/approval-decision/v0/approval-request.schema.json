@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.3leaps.dev/approval-decision/v0/approval-request.schema.json",
+  "title": "Approval Request v0",
+  "description": "Receiver-sealed approval request binding immutable subject, purpose, audience, challenge, and independently recomputable request fingerprint.",
+  "type": "object",
+  "required": [
+    "capabilities",
+    "v",
+    "request_id",
+    "dedupe_key",
+    "idempotency_key",
+    "audience",
+    "purpose",
+    "subject",
+    "intended_approver",
+    "challenge",
+    "issued_at",
+    "expires_at",
+    "request_fingerprint"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "contains": {
+        "const": "contract: approval-decision/v0"
+      },
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "v": {
+      "const": 0
+    },
+    "request_id": {
+      "$ref": "#/$defs/token"
+    },
+    "dedupe_key": {
+      "$ref": "#/$defs/token"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:/-]+$"
+    },
+    "audience": {
+      "$ref": "#/$defs/token"
+    },
+    "purpose": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z0-9][a-z0-9._:/-]*$"
+    },
+    "subject": {
+      "$ref": "#/$defs/subject_ref"
+    },
+    "intended_approver": {
+      "$ref": "#/$defs/principal"
+    },
+    "policy_ref": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "challenge": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9._~+/-]+=*$"
+    },
+    "issued_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+    },
+    "request_fingerprint": {
+      "$ref": "#/$defs/sha256_ref"
+    },
+    "application_control_fingerprint": {
+      "$ref": "#/$defs/sha256_ref",
+      "description": "Optional independent application-control request fingerprint preserved alongside the approval-decision fingerprint."
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$"
+    },
+    "sha256_ref": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "digest_pin": {
+      "type": "object",
+      "required": [
+        "id",
+        "digest"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256_ref"
+        }
+      },
+      "additionalProperties": false
+    },
+    "principal": {
+      "type": "object",
+      "required": [
+        "kind",
+        "scope",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "human",
+            "service",
+            "role",
+            "seat"
+          ]
+        },
+        "scope": {
+          "$ref": "#/$defs/token"
+        },
+        "id": {
+          "$ref": "#/$defs/token"
+        }
+      },
+      "additionalProperties": false
+    },
+    "subject_ref": {
+      "type": "object",
+      "required": [
+        "profile_id",
+        "profile_digest",
+        "subject_digest"
+      ],
+      "properties": {
+        "profile_id": {
+          "$ref": "#/$defs/token"
+        },
+        "profile_digest": {
+          "$ref": "#/$defs/sha256_ref"
+        },
+        "subject_digest": {
+          "$ref": "#/$defs/sha256_ref"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

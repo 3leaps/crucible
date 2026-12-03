@@ -1,0 +1,134 @@
+{
+  "capabilities": [
+    "contract: approval-decision/v0"
+  ],
+  "v": 0,
+  "registry_version": "0.1.0",
+  "profiles": [
+    {
+      "profile_id": "sk-ssh/v0",
+      "status": "active",
+      "signature_format": "SSHSIG (sk-ecdsa-sha2-nistp256@openssh.com or sk-ssh-ed25519@openssh.com)",
+      "proof_kind": "sk_ssh",
+      "supported_platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "verification_profile_refs": [
+        "sshsig-parsed-flags/v0",
+        "sshsig-verify-only/v0"
+      ],
+      "evidence_capabilities": {
+        "key_custody": [
+          "hardware-backed"
+        ],
+        "user_presence": [
+          "unestablished",
+          "verified"
+        ],
+        "user_verification": [
+          "unestablished",
+          "verified"
+        ],
+        "requires_parsed_flags_for_presence": true
+      },
+      "assurance_notes": "Presence and user-verification may be reported as verified only when the verifier independently parses the SSHSIG sk signature flags (UP/UV). Stock ssh-keygen -Y verify does not enforce touch or UV flags; verifiers relying solely on ssh-keygen must report user-presence and user-verification as unestablished."
+    },
+    {
+      "profile_id": "webauthn-es256/v0",
+      "status": "active",
+      "signature_format": "WebAuthn Assertion (COSE ES256 over authenticatorData || SHA-256(clientDataJSON))",
+      "proof_kind": "webauthn",
+      "supported_platforms": [
+        "browser",
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "verification_profile_refs": [
+        "webauthn-assertion-strict/v0"
+      ],
+      "evidence_capabilities": {
+        "key_custody": [
+          "hardware-backed",
+          "os-managed",
+          "virtual-hardware-backed"
+        ],
+        "user_presence": [
+          "unestablished",
+          "verified"
+        ],
+        "user_verification": [
+          "unestablished",
+          "verified"
+        ],
+        "requires_parsed_flags_for_presence": true
+      },
+      "assurance_notes": "Verifier must validate exact clientDataJSON bytes (type=webauthn.get, challenge bound to canonical intent digest, exact origin), authenticatorData (rpIdHash, UP and UV flags), credential-to-principal enrollment, and ECDSA P-256 signature."
+    },
+    {
+      "profile_id": "secure-enclave-es256/v0",
+      "status": "active",
+      "signature_format": "Platform Secure Enclave ECDSA P-256 over domain-separated canonical intent digest",
+      "proof_kind": "secure_enclave",
+      "supported_platforms": [
+        "macos"
+      ],
+      "verification_profile_refs": [
+        "secure-enclave-presence/v0"
+      ],
+      "evidence_capabilities": {
+        "key_custody": [
+          "hardware-backed"
+        ],
+        "user_presence": [
+          "unestablished",
+          "verified"
+        ],
+        "user_verification": [
+          "unestablished",
+          "verified"
+        ],
+        "requires_parsed_flags_for_presence": true
+      },
+      "assurance_notes": "Hardware-backed custody requires enrolled platform key attestation; user presence and verification depend on verified access-control ceremony evidence."
+    },
+    {
+      "profile_id": "machine-ed25519/v0",
+      "status": "active",
+      "signature_format": "Ed25519 over domain-separated canonical intent digest",
+      "proof_kind": "machine_ed25519",
+      "supported_platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "verification_profile_refs": [
+        "machine-delegated-seat/v0"
+      ],
+      "evidence_capabilities": {
+        "key_custody": [
+          "software",
+          "os-managed",
+          "hardware-backed"
+        ],
+        "user_presence": [
+          "not-applicable"
+        ],
+        "user_verification": [
+          "not-applicable"
+        ],
+        "requires_parsed_flags_for_presence": false
+      },
+      "assurance_notes": "Represents an enrolled machine or delegated service principal. Supplies zero evidence of human user presence or human user verification."
+    }
+  ],
+  "reserved_profiles": [
+    {
+      "profile_id": "windows-hello/v0",
+      "status": "reserved",
+      "note": "Reserved for future platform verifier and conformance vectors."
+    }
+  ]
+}

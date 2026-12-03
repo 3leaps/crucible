@@ -1,0 +1,62 @@
+{
+  "$schema": "https://schemas.3leaps.dev/classifiers/v0/dimension-definition.schema.json",
+  "key": "effect-reversibility",
+  "name": "Effect Reversibility",
+  "version": "0.1.0",
+  "status": "draft",
+  "type": "categorical",
+  "cardinality": "single",
+  "description": "Reversibility classification for storage, cleanup, and deletion operations in action grants. Display order is not a policy override; an operation's effect class is pinned in the receiver's operation catalog and cannot be lowered by a caller.",
+  "categorical": {
+    "values": [
+      {
+        "key": "reclaims-space-no-delete",
+        "label": "Reclaims space (no delete)",
+        "description": "Reclaims unused storage space (for example trim or compaction) without deleting user or rebuildable artifacts.",
+        "order": 0,
+        "is_none": false
+      },
+      {
+        "key": "deletes-rebuildable",
+        "label": "Deletes rebuildable",
+        "description": "Deletes artifacts verified by policy as rebuildable from authoritative sources (for example caches or build outputs).",
+        "order": 1,
+        "is_none": false
+      },
+      {
+        "key": "deletes-possibly-unrecoverable",
+        "label": "Deletes possibly unrecoverable",
+        "description": "Deletes artifacts that may not be recoverable; subject to strict lifetime and hardware-backed ceremony floors.",
+        "order": 2,
+        "is_none": false
+      }
+    ],
+    "index_strategy": {
+      "default_order": [
+        "reclaims-space-no-delete",
+        "deletes-rebuildable",
+        "deletes-possibly-unrecoverable"
+      ],
+      "missing_handling": "error"
+    }
+  },
+  "governance": {
+    "owner": "3leaps-core",
+    "reviewers": [
+      "architecture",
+      "security"
+    ],
+    "review_cycle": "quarterly",
+    "last_updated": "2026-12-02"
+  },
+  "examples": [
+    {
+      "dataset": "Bounded disk-image trim operation",
+      "value": "reclaims-space-no-delete"
+    },
+    {
+      "dataset": "Cleanup of verified rebuildable build cache entries",
+      "value": "deletes-rebuildable"
+    }
+  ]
+}

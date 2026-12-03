@@ -1,0 +1,467 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.3leaps.dev/approval-decision/v0/policy-exception.schema.json",
+  "title": "Signed Ceremony Floor Policy Exception v0",
+  "description": "Signed, finite, revocable, scoped exception permitting a lower ceremony or lifetime floor for a named effect, operation, and bounded target scope. Must be signed by a principal with delegated policy authority at the assurance level of the original floor.",
+  "type": "object",
+  "required": [
+    "capabilities",
+    "v",
+    "exception_id",
+    "domain",
+    "payload",
+    "signer_profile",
+    "proof"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "contains": {
+        "const": "contract: approval-decision/v0"
+      },
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "v": {
+      "const": 0
+    },
+    "exception_id": {
+      "$ref": "#/$defs/token"
+    },
+    "domain": {
+      "const": "3leaps.policy-exception.v0"
+    },
+    "payload": {
+      "$ref": "#/$defs/exception_payload"
+    },
+    "signer_profile": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "proof": {
+      "$ref": "#/$defs/signature_proof"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "signature_proof": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/proof_sk_ssh"
+        },
+        {
+          "$ref": "#/$defs/proof_webauthn"
+        },
+        {
+          "$ref": "#/$defs/proof_secure_enclave"
+        },
+        {
+          "$ref": "#/$defs/proof_machine_ed25519"
+        }
+      ]
+    },
+    "proof_sk_ssh": {
+      "type": "object",
+      "required": [
+        "kind",
+        "namespace",
+        "key_id",
+        "signature_b64"
+      ],
+      "properties": {
+        "kind": {
+          "const": "sk_ssh"
+        },
+        "namespace": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "key_id": {
+          "$ref": "#/$defs/token"
+        },
+        "signature_b64": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 8192
+        }
+      },
+      "additionalProperties": false
+    },
+    "proof_webauthn": {
+      "type": "object",
+      "required": [
+        "kind",
+        "credential_id",
+        "rp_id",
+        "origin",
+        "client_data_json_b64",
+        "authenticator_data_b64",
+        "signature_b64"
+      ],
+      "properties": {
+        "kind": {
+          "const": "webauthn"
+        },
+        "credential_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "rp_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "origin": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 512
+        },
+        "client_data_json_b64": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 8192
+        },
+        "authenticator_data_b64": {
+          "type": "string",
+          "minLength": 48,
+          "maxLength": 8192
+        },
+        "signature_b64": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 8192
+        }
+      },
+      "additionalProperties": false
+    },
+    "proof_secure_enclave": {
+      "type": "object",
+      "required": [
+        "kind",
+        "key_id",
+        "signature_b64"
+      ],
+      "properties": {
+        "kind": {
+          "const": "secure_enclave"
+        },
+        "key_id": {
+          "$ref": "#/$defs/token"
+        },
+        "signature_b64": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 8192
+        }
+      },
+      "additionalProperties": false
+    },
+    "proof_machine_ed25519": {
+      "type": "object",
+      "required": [
+        "kind",
+        "key_id",
+        "signature_b64"
+      ],
+      "properties": {
+        "kind": {
+          "const": "machine_ed25519"
+        },
+        "key_id": {
+          "$ref": "#/$defs/token"
+        },
+        "signature_b64": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 4096
+        }
+      },
+      "additionalProperties": false
+    },
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$"
+    },
+    "sha256_ref": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "digest_pin": {
+      "type": "object",
+      "required": [
+        "id",
+        "digest"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256_ref"
+        }
+      },
+      "additionalProperties": false
+    },
+    "principal": {
+      "type": "object",
+      "required": [
+        "kind",
+        "scope",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "human",
+            "service",
+            "role",
+            "seat"
+          ]
+        },
+        "scope": {
+          "$ref": "#/$defs/token"
+        },
+        "id": {
+          "$ref": "#/$defs/token"
+        }
+      },
+      "additionalProperties": false
+    },
+    "assurance_tuple": {
+      "type": "object",
+      "required": [
+        "key_custody",
+        "user_presence",
+        "user_verification"
+      ],
+      "properties": {
+        "key_custody": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "not-applicable",
+            "software",
+            "os-managed",
+            "hardware-backed",
+            "virtual-hardware-backed"
+          ]
+        },
+        "user_presence": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "not-applicable",
+            "unestablished",
+            "verified"
+          ]
+        },
+        "user_verification": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "not-applicable",
+            "unestablished",
+            "verified"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "exception_payload": {
+      "type": "object",
+      "required": [
+        "exception_id",
+        "issuer",
+        "policy_ref",
+        "audience",
+        "effect_class",
+        "operation_id",
+        "target_scope",
+        "original_floor",
+        "issued_at",
+        "expires_at",
+        "reason"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "replacement_assurance_tuples"
+          ]
+        },
+        {
+          "required": [
+            "allowed_lifetime"
+          ]
+        }
+      ],
+      "properties": {
+        "exception_id": {
+          "$ref": "#/$defs/token"
+        },
+        "issuer": {
+          "$ref": "#/$defs/principal"
+        },
+        "policy_ref": {
+          "$ref": "#/$defs/digest_pin"
+        },
+        "audience": {
+          "$ref": "#/$defs/token"
+        },
+        "effect_class": {
+          "type": "string",
+          "enum": [
+            "reclaims-space-no-delete",
+            "deletes-rebuildable",
+            "deletes-possibly-unrecoverable",
+            "issues-credential"
+          ]
+        },
+        "operation_id": {
+          "$ref": "#/$defs/token"
+        },
+        "target_scope": {
+          "type": "object",
+          "required": [
+            "kind",
+            "scope_id"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "filesystem",
+                "broker"
+              ]
+            },
+            "scope_id": {
+              "$ref": "#/$defs/token"
+            },
+            "resolver_type": {
+              "$ref": "#/$defs/token"
+            },
+            "path_prefix": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "broker"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "resolver_type"
+                ],
+                "not": {
+                  "required": [
+                    "path_prefix"
+                  ]
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "filesystem"
+                  }
+                }
+              },
+              "then": {
+                "not": {
+                  "required": [
+                    "resolver_type"
+                  ]
+                }
+              }
+            }
+          ],
+          "additionalProperties": false
+        },
+        "original_floor": {
+          "type": "object",
+          "required": [
+            "acceptable_assurance_tuples",
+            "forbidden_lifetimes"
+          ],
+          "properties": {
+            "acceptable_assurance_tuples": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "items": {
+                "$ref": "#/$defs/assurance_tuple"
+              }
+            },
+            "forbidden_lifetimes": {
+              "type": "array",
+              "maxItems": 4,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "single_use",
+                  "expires",
+                  "until_revoked"
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "replacement_assurance_tuples": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/assurance_tuple"
+          }
+        },
+        "allowed_lifetime": {
+          "type": "string",
+          "enum": [
+            "single_use",
+            "expires",
+            "until_revoked"
+          ]
+        },
+        "issued_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+        },
+        "max_uses": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

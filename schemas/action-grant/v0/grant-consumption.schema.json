@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.3leaps.dev/action-grant/v0/grant-consumption.schema.json",
+  "title": "Action Grant Consumption v0",
+  "description": "Receiver's durable admission and budget reservation record committed at its serialization boundary before any effect dispatch.",
+  "type": "object",
+  "required": [
+    "capabilities",
+    "v",
+    "consumption_id",
+    "grant_ref",
+    "request_ref",
+    "run_id",
+    "idempotency_key",
+    "admitted_at",
+    "serialization_authority",
+    "reserved_budget",
+    "state"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "contains": {
+        "const": "contract: action-grant/v0"
+      },
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "v": {
+      "const": 0
+    },
+    "consumption_id": {
+      "$ref": "#/$defs/token"
+    },
+    "grant_ref": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "request_ref": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "decision_ref": {
+      "$ref": "#/$defs/digest_pin",
+      "description": "Required for confirm_each runs; omitted for single_use + pre_authorized where the signed grant is the sole ceremony."
+    },
+    "run_id": {
+      "$ref": "#/$defs/token"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:/-]+$"
+    },
+    "admitted_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+    },
+    "serialization_authority": {
+      "$ref": "#/$defs/token"
+    },
+    "expected_predecessor_revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reserved_budget": {
+      "type": "object",
+      "required": [
+        "uses"
+      ],
+      "properties": {
+        "uses": {
+          "type": "integer",
+          "const": 1
+        },
+        "reserved_bytes": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,29})$"
+        },
+        "reserved_objects": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000000
+        }
+      },
+      "additionalProperties": false
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "committed",
+        "uncertain"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$"
+    },
+    "sha256_ref": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "digest_pin": {
+      "type": "object",
+      "required": [
+        "id",
+        "digest"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256_ref"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
