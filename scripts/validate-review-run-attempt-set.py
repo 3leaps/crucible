@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
-from fractions import Fraction
 import hashlib
 import json
 from pathlib import Path
@@ -107,8 +106,13 @@ def sha256_bytes(raw: bytes) -> str:
     return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
-def parse_utc(value: Any, pointer: str = "/timestamp") -> tuple[int, Fraction]:
-    """Strictly parse RFC3339 UTC timestamp preserving exact arbitrary fractional precision."""
+def parse_utc(value: Any, pointer: str = "/timestamp") -> tuple[int, str]:
+    """Strictly parse RFC3339 UTC timestamp preserving exact arbitrary fractional precision.
+
+    Returns (whole_epoch_seconds, normalized_fractional_digits) where trailing zeros
+    are stripped so lexicographical comparison matches exact decimal fraction order
+    for arbitrarily many digits without whole-string integer conversion.
+    """
     if not isinstance(value, str):
         raise ValidationFinding(
             "set",
@@ -125,7 +129,7 @@ def parse_utc(value: Any, pointer: str = "/timestamp") -> tuple[int, Fraction]:
             "Supply a valid RFC3339 UTC timestamp (YYYY-MM-DDTHH:MM:SS[.frac]Z).",
         )
     year, month, day, hour, minute, second = (int(m.group(i)) for i in range(1, 7))
-    frac_str = m.group(7)
+    frac_str = m.group(7) or ""
     try:
         base_dt = dt.datetime(
             year, month, day, hour, minute, second, tzinfo=dt.timezone.utc
@@ -138,13 +142,19 @@ def parse_utc(value: Any, pointer: str = "/timestamp") -> tuple[int, Fraction]:
             "Supply a valid calendar date and clock time in RFC3339 UTC format.",
         ) from None
     whole_secs = int(base_dt.timestamp())
-    frac = Fraction(int(frac_str), 10 ** len(frac_str)) if frac_str else Fraction(0)
-    return (whole_secs, frac)
+    return (whole_secs, frac_str.rstrip("0"))
 
 
-def diff_ms(start: tuple[int, Fraction], end: tuple[int, Fraction]) -> int:
-    delta = (end[0] - start[0]) + (end[1] - start[1])
-    return int(delta * 1000)
+def diff_ms(start: tuple[int, str], end: tuple[int, str]) -> int:
+    """Compute exact truncated non-negative milliseconds between two parsed UTC timestamps."""
+    s_sec, s_frac = start
+    e_sec, e_frac = end
+    s_ms = int((s_frac + "000")[:3])
+    e_ms = int((e_frac + "000")[:3])
+    ms = (e_sec - s_sec) * 1000 + (e_ms - s_ms)
+    if e_frac[3:] < s_frac[3:]:
+        ms -= 1
+    return ms
 
 
 def is_valid_seat(seat: Any) -> bool:
@@ -495,7 +505,7 @@ def evaluate_attempt_set(
             )
 
     # Validate gates against complete journal roster & reconciled author identities.
-    validated_gates: list[tuple[tuple[int, Fraction], dict[str, Any]]] = []
+    validated_gates: list[tuple[tuple[int, str], dict[str, Any]]] = []
     if gates:
         if roster is None:
             raise ValidationFinding(
@@ -603,9 +613,7 @@ def evaluate_attempt_set(
     # Chronological hold folding preserving full RFC3339 fractional precision.
     # On equal timestamps, blocking events sort after accepted (priority 1 > 0)
     # so a simultaneous acceptance cannot clear a concurrent hold.
-    timeline: list[
-        tuple[tuple[int, Fraction], int, str, tuple[str, str, str], str]
-    ] = []
+    timeline: list[tuple[tuple[int, str], int, str, tuple[str, str, str], str]] = []
     validated_recommendations = 0
     for attempt in ordered:
         report = attempt["report"]
@@ -848,6 +856,36 @@ def run_controls() -> None:
         },
     )
     assert m_999["cycle_ms"] == 999
+
+    # >4300 fractional digits regression controls across attempt, gate, and milestone routes
+    ts_4301_a = "2026-12-02T12:08:00." + ("0" * 4300) + "1Z"
+    ts_4301_b = "2026-12-02T12:08:00." + ("0" * 4300) + "2Z"
+    ts_4301_zeros = "2026-12-02T12:08:00." + ("0" * 4301) + "Z"
+    long_hold = copy.deepcopy(attempt_004)
+    long_hold.pop("retry_of", None)
+    long_hold["ended_at"] = ts_4301_a
+    long_hold["report"]["recommendation"] = "block"
+    long_res = evaluate_attempt_set(
+        [long_hold],
+        evidence_by_attempt=ev_for(long_hold),
+        roster=base_roster,
+        gates=[
+            {
+                "review_id": "sample-catalog-review",
+                "seat": "devrev",
+                "participant_ref": "reviewer-blue",
+                "target_tree": long_hold["target"]["observed_tree"],
+                "gate": "accepted",
+                "timestamp": ts_4301_b,
+            }
+        ],
+        milestones={
+            "requested": {"timestamp": ts_4301_zeros},
+            "disposition-relied-on": {"timestamp": ts_4301_b},
+        },
+    )
+    assert long_res["active_holds"] == []
+    assert long_res["cycle_ms"] == 0
 
     # Missing milestone reports unknown cycle time and identifies missing evidence
     missing_m = evaluate_attempt_set(
