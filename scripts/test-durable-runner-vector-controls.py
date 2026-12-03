@@ -563,6 +563,7 @@ SOURCE_MUTANTS = [
         'return when - t["accepted_us"] > parse_duration_us(tl)',
     ),
     ("feasibility-cap-off-by-one", "end - self.clock - 1", "end - self.clock"),
+    ("ceiling-cap-off-by-one", "SAFE_MAX - self.clock", "SAFE_MAX - self.clock - 1"),
     (
         "missed-before-window-end",
         't["started"] > 0 or hi is None or self.clock < hi',

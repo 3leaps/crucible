@@ -189,10 +189,11 @@ bounds. Retry disposition is policy, not caller preference. With no prior
 cancellation, a safely finished failure for which retry is enabled, permitted
 and still feasible leads to `waiting` (possibly with an admission or hold
 reason); terminal `failed` is for a non-retryable outcome, disabled or exhausted
-retry, or no feasible next attempt before the deadline, horizon or slot end. A
-caller that selects `failed` while retry is admitted is refused `retry_required`,
-the opposite direction being `retry_not_permitted`. Unresolved effects follow
-abandonment and reconciliation, never ordinary retry.
+retry, or no feasible next attempt before the deadline, horizon, slot end, or
+the exact-integer timestamp ceiling. A caller that selects `failed` while retry
+is admitted is refused `retry_required`, the opposite direction being
+`retry_not_permitted`. Unresolved effects follow abandonment and reconciliation,
+never ordinary retry.
 
 Backoff is bounded by the contract and measured in integer microseconds. Let
 `I` be the initial delay, `C` the maximum (`0 <= I <= C`), `m >= 1` the
@@ -205,15 +206,28 @@ selected delay `d` satisfies `L <= d <= U` with `L = ceil(B * (1 - j))` and
 transition records the decision instant `t` (the validated evaluation clock) and
 `next_eligible_at = t + d`, never anchored to a caller-supplied finish time. The
 draw is persisted and replay never redraws it. Before drawing, the band is
-intersected with `[0, E - t - 1]` microseconds, where `E` is the earliest
-applicable exclusive bound (task deadline, retry horizon or slot end): if the
-intersection is empty, retry is infeasible and terminal failure is permitted,
-and a draw above it is refused so a caller cannot overshoot a bound to evade a
-required retry. A delay that lands at or after an exclusive bound cannot
-authorize a start. The runtime supplies the draw, and the model verifies the
-band and the exact arithmetic; no distribution is claimed. Elapsed timers use
-monotonic time, and recovery rechecks persisted deadlines without resetting
-elapsed budgets.
+intersected with `[0, SafeMaxInt - t]` microseconds (where
+`SafeMaxInt = 2^53 - 1 = 9,007,199,254,740,991` is the inclusive largest exact
+microsecond instant), even when the task has no deadline or retry horizon, and
+also with `[0, E - t - 1]` microseconds for any earlier exclusive bound `E`
+(task deadline, retry horizon, lag bound, or slot end). If the intersection is
+empty, retry is infeasible and terminal `failed` is permitted, retaining the
+failed attempt and its actual outcome (after applying existing cancellation and
+unresolved-effect rules first); a `waiting` transition when only the ceiling
+empties the band is refused `counter_exhausted` for any draw whose
+`next_eligible_at` exceeds `SafeMaxInt` (checked first, even if below the
+nominal band) or `backoff_out_of_band` for a non-negative, representable
+below-band draw. If any valid
+delay survives in the intersection
+(including a draw that lands exactly on `SafeMaxInt` when no exclusive bound
+sits at `SafeMaxInt`), retry is still required and a draw above the intersected
+upper bound is refused so a caller cannot overshoot a bound to evade a required
+retry. A delay that lands at or after an exclusive bound cannot authorize a
+start. Representability MUST be evaluated again at the actual finish decision
+instant `t` even when an executor also checked it before dispatch. The runtime
+supplies the draw, and the model verifies the band and the exact arithmetic; no
+distribution is claimed. Elapsed timers use monotonic time, and recovery
+rechecks persisted deadlines without resetting elapsed budgets.
 
 **Cancellation** is a committed, state-preserving request fact: an explicit
 transition record that keeps the current nonterminal state and attempt identity

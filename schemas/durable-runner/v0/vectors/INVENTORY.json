@@ -401,7 +401,13 @@
     "crash-recovery-retry-without-persisted-eligibility-refused",
     "crash-recovery-second-abandonment-uses-attempt-number-accepted",
     "crash-recovery-second-abandonment-uses-attempt-number-refused",
-    "retry-wait-next-eligible-overflow-refused"
+    "retry-wait-next-eligible-overflow-refused",
+    "retry-wait-next-eligible-overflow-failed-permitted",
+    "retry-ceiling-partial-jitter-exact-hit",
+    "retry-ceiling-exclusive-deadline-at-ceiling",
+    "retry-ceiling-reevaluated-at-finish",
+    "retry-ceiling-cancel-precedes-failure",
+    "retry-ceiling-unknown-effects-not-failed"
   ],
   "retry.reason": [
     "retry-reason-not-permitted-refused",

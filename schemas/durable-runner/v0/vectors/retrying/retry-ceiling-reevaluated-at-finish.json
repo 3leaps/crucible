@@ -1,0 +1,138 @@
+{
+  "v": 0,
+  "id": "retry-ceiling-reevaluated-at-finish",
+  "mode": "retrying",
+  "covers": [
+    "retry.persisted-jitter"
+  ],
+  "requires_clock": "2255-06-05T23:47:19.740991Z",
+  "definitions": {
+    "d1": {
+      "retry.max_attempts": 2,
+      "retry.horizon": null,
+      "timeouts.task_deadline": null,
+      "retry.backoff": {
+        "initial": "PT10S",
+        "max": "PT10S",
+        "jitter_milli": 0
+      }
+    }
+  },
+  "ops": [
+    {
+      "op": "submit",
+      "as": "t1",
+      "authority": "a",
+      "key": "k1",
+      "definition": "d1",
+      "expect": {
+        "ok": {
+          "disposition": "created",
+          "state": "pending"
+        }
+      }
+    },
+    {
+      "op": "transition",
+      "task": "t1",
+      "to": "running",
+      "attempt": {
+        "n": 1,
+        "phase": "start",
+        "dispatch": "intended"
+      },
+      "expect": {
+        "ok": {
+          "state": "running"
+        }
+      }
+    },
+    {
+      "op": "advance_clock",
+      "by": "PT10S",
+      "expect": {
+        "ok": {}
+      }
+    },
+    {
+      "op": "transition",
+      "task": "t1",
+      "to": "waiting",
+      "attempt": {
+        "n": 1,
+        "phase": "finish",
+        "result": "failed",
+        "effects": "none",
+        "dispatch": "confirmed",
+        "outcome": "source_unavailable"
+      },
+      "next_eligible_at": "2255-06-05T23:47:39.740991Z",
+      "reason": "retry_scheduled",
+      "expect": {
+        "refused": "counter_exhausted"
+      }
+    },
+    {
+      "op": "transition",
+      "task": "t1",
+      "to": "failed",
+      "attempt": {
+        "n": 1,
+        "phase": "finish",
+        "result": "failed",
+        "effects": "none",
+        "dispatch": "confirmed",
+        "outcome": "source_unavailable"
+      },
+      "expect": {
+        "ok": {
+          "state": "failed"
+        }
+      }
+    }
+  ],
+  "expected": {
+    "tasks": {
+      "t1": {
+        "state": "failed",
+        "attempts": [
+          {
+            "n": 1,
+            "result": "failed",
+            "effects": "none",
+            "dispatch": "confirmed",
+            "outcome": "source_unavailable"
+          }
+        ]
+      }
+    },
+    "history": [
+      {
+        "task": "t1",
+        "to": "pending"
+      },
+      {
+        "task": "t1",
+        "to": "running",
+        "attempt": {
+          "n": 1,
+          "phase": "start"
+        }
+      },
+      {
+        "task": "t1",
+        "to": "failed",
+        "attempt": {
+          "n": 1,
+          "phase": "finish",
+          "result": "failed"
+        }
+      }
+    ]
+  },
+  "notes": [
+    {
+      "competing": "at dispatch t0 = SafeMaxInt - 15s a 10s delay was representable, but by finish t1 = SafeMaxInt - 5s it exceeds SafeMaxInt; re-evaluating at finish refuses waiting (counter_exhausted) and permits terminal failure"
+    }
+  ]
+}
