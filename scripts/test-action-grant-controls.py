@@ -1372,7 +1372,7 @@ def admit_and_run(
 
 
 def documented_reasons(path: pathlib.Path) -> set:
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     section = text.split("\n## Refusal Reasons\n", 1)[1]
     return set(re.findall(r"^\| `([a-z_]+)` +\|", section, re.M))
 
@@ -1390,13 +1390,19 @@ def expect_refusal(fn, expected_reason: str, exercised: set):
 
 def main():
     # 1. Schema & defs parity checks
-    ad_schema = json.loads((AD_BASE / "approval-decision.schema.json").read_text())
-    exc_schema = json.loads((AD_BASE / "policy-exception.schema.json").read_text())
-    ag_schema = json.loads((AG_BASE / "action-grant.schema.json").read_text())
+    ad_schema = json.loads(
+        (AD_BASE / "approval-decision.schema.json").read_text(encoding="utf-8")
+    )
+    exc_schema = json.loads(
+        (AD_BASE / "policy-exception.schema.json").read_text(encoding="utf-8")
+    )
+    ag_schema = json.loads(
+        (AG_BASE / "action-grant.schema.json").read_text(encoding="utf-8")
+    )
     rrn_schema = json.loads(
         (
             ROOT / "schemas/filesystem-access/v0/root-relative-name.schema.json"
-        ).read_text()
+        ).read_text(encoding="utf-8")
     )
 
     for key in (
