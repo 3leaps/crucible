@@ -381,14 +381,41 @@ def strip_query_param(url, param_name):
     return urlunsplit((u.scheme, u.netloc, u.path, "&".join(kept), u.fragment))
 
 
+MIN_RESOLVED_SECRET_BYTES = 8
+
+
 def check_resolved_secret(secret):
     require(
         isinstance(secret, str)
+        and len(secret.encode("utf-8")) >= MIN_RESOLVED_SECRET_BYTES
         and "\r" not in secret
         and "\n" not in secret
         and "\x00" not in secret,
         "credential_resolution_failed",
     )
+
+
+def _secret_echo_variants(secret):
+    """Return raw, uppercase-%XX, and lowercase-%xx RFC 3986 forms of secret."""
+    enc_upper = rfc3986_encode(secret)
+    enc_lower = re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), enc_upper)
+    variants = [secret]
+    for v in (enc_upper, enc_lower):
+        if v not in variants:
+            variants.append(v)
+    return variants
+
+
+def _echoes_secret_bytes(data_bytes, secret):
+    if secret is None:
+        return False
+    return any(v.encode("utf-8") in data_bytes for v in _secret_echo_variants(secret))
+
+
+def _echoes_secret_str(text, secret):
+    if secret is None or text is None:
+        return False
+    return any(v in text for v in _secret_echo_variants(secret))
 
 
 def prepare_request(endpoint_uri, canonical_query, placement, resolved_secret):
@@ -1133,6 +1160,40 @@ def positive_controls():
             "resolved_secret": "trusted-store-secret",
         },
     )
+    # Resolved secret minimum 8 UTF-8 bytes (empty, 7-byte ASCII, 6-byte multi-byte refused; 8-byte accepted).
+    for short_secret in ("", "short7!", "\u00e9\u00e9\u00e9"):
+        try:
+            semantic(
+                ss_policy,
+                ss_plan,
+                None,
+                ss_policy_bytes,
+                ss_plan_bytes,
+                runtime_probe={
+                    "kind": "credential_resolution",
+                    "available_secrets": ["provider_api_key"],
+                    "resolved_secret": short_secret,
+                },
+            )
+            raise Refusal("short_secret_not_refused")
+        except Refusal as err:
+            require(
+                str(err) == "credential_resolution_failed",
+                "short_secret_wrong_refusal",
+            )
+    for ok_secret in ("exact008", "\u00e9\u00e9\u00e9\u00e9"):
+        semantic(
+            ss_policy,
+            ss_plan,
+            None,
+            ss_policy_bytes,
+            ss_plan_bytes,
+            runtime_probe={
+                "kind": "credential_resolution",
+                "available_secrets": ["provider_api_key"],
+                "resolved_secret": ok_secret,
+            },
+        )
     return result
 
 
@@ -1278,6 +1339,13 @@ def walk_pages(inp):
             )
             break
 
+        # Refuse page before keeping/committing if raw or RFC 3986-encoded secret appears in body.
+        if _echoes_secret_bytes(body_bytes, secret):
+            completion_state, stop_reason = evaluate_paging_completion(
+                pages_fetched, max_pages, True, False, True
+            )
+            break
+
         items = None
         if "items_pointer" in paging:
             found, items = resolve_json_pointer(body, paging["items_pointer"])
@@ -1330,6 +1398,11 @@ def walk_pages(inp):
                 if (found_c and isinstance(next_cur, str) and next_cur != "")
                 else None
             )
+            if cursor is not None and _echoes_secret_str(cursor, secret):
+                completion_state, stop_reason = evaluate_paging_completion(
+                    pages_fetched, max_pages, True, False, True
+                )
+                break
             if cursor is not None and cursor in seen_cursors:
                 completion_state, stop_reason = evaluate_paging_completion(
                     pages_fetched, max_pages, True, False, True
@@ -1363,12 +1436,18 @@ def walk_pages(inp):
                     raw_next,
                     request_url=current_req_uncred,
                 )
-                # Strip echoed query credential before journaling and before next dispatch
+                # Strip echoed query credential before journaling and before next dispatch;
+                # header placement strips nothing.
                 next_link_url = (
                     strip_query_param(resolved_next, cred_qparam)
                     if cred_qparam
                     else resolved_next
                 )
+                if _echoes_secret_str(next_link_url, secret):
+                    completion_state, stop_reason = evaluate_paging_completion(
+                        pages_fetched, max_pages, True, False, True
+                    )
+                    break
                 if next_link_url in seen_urls:
                     completion_state, stop_reason = evaluate_paging_completion(
                         pages_fetched, max_pages, True, False, True

@@ -137,10 +137,12 @@ Normative credential-application rules:
   different credentials against the same target and parameter profile produce
   the same target request identity; targets without `parameter_profile` or
   `placement` keep their existing identity unchanged.
-- Before dispatch, the runner MUST verify that the resolved secret value
-  contains no CR (`\r`), LF (`\n`), or NUL (`\0`) characters; any violation or
-  missing secret refuses before dispatch as `credential_resolution_failed` (not
-  started / permanent; zero requests charged) without echoing the secret value.
+- Before dispatch, the runner MUST verify that the resolved secret value is at
+  least 8 UTF-8 bytes long (rejecting empty and short secrets to avoid
+  false-positive echo detection) and contains no CR (`\r`), LF (`\n`), or NUL
+  (`\0`) characters; any violation or missing secret refuses before dispatch as
+  `credential_resolution_failed` (not started / permanent; zero requests
+  charged) without echoing the secret value.
 - Runners MUST refuse HTTP 3xx redirects by default. A credential is ONLY ever
   sent to the target's confined HTTPS origin; never forward it across redirects
   or unconfined `Link` next-page origins.
@@ -360,6 +362,19 @@ under these normative rules:
      (`path == prefix` or `path.startswith(prefix.rstrip("/") + "/")`).
   Any violation refuses with `unsafe_next_page_url` before dispatch, and
   credentials are never sent to an unconfined URL.
+- **Response secret-echo refusal:** before keeping or committing any `2xx` page
+  when a resolved credential secret is active, the runner MUST check for secret
+  echo in the response and refuse the page without rewriting it:
+  1. For `link_next` with query-parameter placement, strip all occurrences of
+     the declared placement `param_name` (matched raw or percent-encoded, e.g.
+     `api%5Fkey`) from the resolved next URL first.
+  2. For header placement, strip nothing from the next URL.
+  3. If the resolved secret — raw or RFC 3986 percent-encoded (matching `%XX`
+     hex digits case-insensitively) — appears anywhere in the raw response body
+     bytes, the extracted `cursor` value, or the remaining next URL (another
+     query parameter, the path, or a fragment), refuse the page before keeping
+     or committing it and end the walk as `aborted`. Earlier already-committed
+     pages remain effects.
 - **Typed completion states and provenance:** paging that stops early MUST NEVER
   look like a complete capture. Non-terminal continuation is `in_progress`. A
   terminated walk MUST record one of four terminal states in both the journal
@@ -606,6 +621,6 @@ applicable reasons.
 | `unsafe_parameter_value` | A parameter or paging parameter name contains whitespace/invisible/control/format characters, or a value contains non-space whitespace/control/format characters |
 | `parameter_name_collision` | Query parameter names collide across `parameter_profile`, query-placed credential, and paging parameters (or repeat across credential/paging parameters) |
 | `unsafe_credential_placement` | A credential placement uses a forbidden header name or unsafe query parameter name |
-| `credential_resolution_failed` | A configured credential cannot be resolved before dispatch or contains CR/LF/NUL (not started / permanent) |
+| `credential_resolution_failed` | A configured credential cannot be resolved before dispatch, is shorter than 8 UTF-8 bytes, or contains CR/LF/NUL (not started / permanent) |
 | `unsafe_next_page_url` | A followed `Link` next-page URL violates HTTPS, origin, ASCII-only/no-`%` host, trailing-dot, path-prefix, encoded/backslash traversal, or hygiene confinement |
 | `paging_limit_exceeded` | Paging reached `max_pages` before the completion rule was satisfied (`truncated_max_pages`) |
