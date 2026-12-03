@@ -85,6 +85,7 @@ checker must refuse with the reason before `--`; see the
 | `unsafe_target_url--empty-query-delimiter` | acquisition-plan, source-policy |
 | `unsafe_target_url--line-separator-in-path` | acquisition-plan, source-policy |
 | `unsafe_target_url--no-break-space-in-path` | acquisition-plan, source-policy |
+| `unsafe_target_url--percent-encoded-host` | acquisition-plan, source-policy |
 | `unsafe_target_url--plain-http` | acquisition-plan, source-policy |
 | `unsafe_target_url--query-string-key` | acquisition-plan, source-policy |
 | `unsafe_target_url--trailing-space` | acquisition-plan, source-policy |

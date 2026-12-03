@@ -61,6 +61,8 @@ _tspec = importlib.util.spec_from_file_location(
 _rfc3339 = importlib.util.module_from_spec(_tspec)
 _tspec.loader.exec_module(_rfc3339)
 _FRACTION = re.compile(r"[Tt]\d{2}:\d{2}:\d{2}\.(\d+)")
+_ARRAY_INDEX_RE = re.compile(r"\A(?:0|[1-9][0-9]*)\Z")
+MAX_IJSON_SAFE_INT = (1 << 53) - 1
 # This checker's profile: exact instants to the microsecond, response-body
 # byte meters only. Vectors that depend on it are labelled.
 PROFILE = {"timestamp_resolution": "microsecond", "byte_basis": ["response_body"]}
@@ -87,13 +89,38 @@ def require(condition, reason):
         raise Refusal(reason)
 
 
+def _check_decoded_json(obj, max_depth=256):
+    """Iterative check for lone UTF-16 surrogates (U+D800..U+DFFF) and nesting depth."""
+    stack = [(obj, 0)]
+    while stack:
+        cur, depth = stack.pop()
+        if depth > max_depth:
+            raise ValueError("JSON nesting depth exceeded")
+        if isinstance(cur, str):
+            for ch in cur:
+                if 0xD800 <= ord(ch) <= 0xDFFF:
+                    raise ValueError("lone surrogate in decoded JSON")
+        elif isinstance(cur, dict):
+            for k, v in cur.items():
+                stack.append((k, depth + 1))
+                stack.append((v, depth + 1))
+        elif isinstance(cur, list):
+            for item in cur:
+                stack.append((item, depth + 1))
+
+
 def strict_load(raw):
     def pairs(items):
         keys = [k for k, _ in items]
         require(len(keys) == len(set(keys)), "duplicate_key")
         return dict(items)
 
-    return json.loads(raw, object_pairs_hook=pairs)
+    def reject_constant(_val):
+        raise ValueError("non-JSON constant")
+
+    parsed = json.loads(raw, object_pairs_hook=pairs, parse_constant=reject_constant)
+    _check_decoded_json(parsed)
+    return parsed
 
 
 def instant(value):
@@ -167,11 +194,11 @@ def canonicalize_query(profile):
 
 
 def normalized_host_port(u, reason="unsafe_next_page_url"):
-    """Deterministic ASCII-only case-insensitive host profile; refuses raw IDN and trailing dots."""
-    require(bool(u.netloc) and u.netloc.isascii(), reason)
+    """Deterministic ASCII-only case-insensitive host profile; refuses raw IDN, percent-encoded hosts, and trailing dots."""
+    require(bool(u.netloc) and u.netloc.isascii() and "%" not in u.netloc, reason)
     host = u.hostname
     require(bool(host), reason)
-    require(host.isascii() and not host.endswith("."), reason)
+    require(host.isascii() and "%" not in host and not host.endswith("."), reason)
     port = u.port if u.port is not None else 443
     return host.lower(), port
 
@@ -327,7 +354,11 @@ def resolve_json_pointer(doc, pointer):
         tok = raw_tok.replace("~1", "/").replace("~0", "~")
         if isinstance(cur, dict) and tok in cur:
             cur = cur[tok]
-        elif isinstance(cur, list) and tok.isdigit() and int(tok) < len(cur):
+        elif (
+            isinstance(cur, list)
+            and _ARRAY_INDEX_RE.fullmatch(tok) is not None
+            and int(tok) < len(cur)
+        ):
             cur = cur[int(tok)]
         else:
             return False, None
@@ -563,13 +594,18 @@ def semantic(
     if runtime_probe is not None:
         pkind = runtime_probe["kind"]
         if pkind == "credential_resolution":
-            if cred_ref["kind"] != "none":
+            if cred_ref["kind"] == "environment":
                 require(
                     cred_ref["name"] in runtime_probe.get("available_env", []),
                     "credential_resolution_failed",
                 )
-                if "resolved_secret" in runtime_probe:
-                    check_resolved_secret(runtime_probe["resolved_secret"])
+            elif cred_ref["kind"] == "secret_store":
+                require(
+                    cred_ref["name"] in runtime_probe.get("available_secrets", []),
+                    "credential_resolution_failed",
+                )
+            if cred_ref["kind"] != "none" and "resolved_secret" in runtime_probe:
+                check_resolved_secret(runtime_probe["resolved_secret"])
         elif pkind == "next_page_url":
             t0 = targets[0]
             paging = t0.get("paging") or {}
@@ -982,6 +1018,121 @@ def positive_controls():
         and coverage["gaps"][0]["note"] == choice["exclusions"][0],
         "coverage_overclaim",
     )
+    # RFC 6901 array indices are ASCII digits only (no non-ASCII digits, no leading zeros, no trailing newline).
+    require(
+        resolve_json_pointer({"items": [10, 20]}, "/items/0") == (True, 10),
+        "pointer_ascii_zero",
+    )
+    require(
+        resolve_json_pointer({"items": [10, 20]}, "/items/01") == (False, None),
+        "pointer_leading_zero",
+    )
+    require(
+        resolve_json_pointer({"items": [10, 20]}, "/items/\u00b2") == (False, None),
+        "pointer_non_ascii_digit",
+    )
+    require(
+        resolve_json_pointer({"items": [[], []]}, "/items/0\n") == (False, None),
+        "pointer_trailing_newline",
+    )
+    # Malformed body_raw (NaN, duplicate keys, oversized int, deep nesting, literal/escaped lone surrogates)
+    # must abort cleanly with zero pages committed; valid surrogate pairs must succeed.
+    for bad_raw in (
+        '{"items":[NaN],"next":null}',
+        '{"items":[1],"next":"a","next":null}',
+        '{"items":[],"next":null,"big":' + ("9" * 5000) + "}",
+        '{"next":null,"extra":' + ("[" * 10000) + ("]" * 10000) + "}",
+        '{"items":["\ud800"],"next":null}',
+        '{"items":["\\ud800"],"next":null}',
+        '{"items":["\\udfff"],"next":null}',
+        '{"\\ud800":1,"items":[],"next":null}',
+        '{"items":[1],"next":"\\ud800"}',
+        '{"items":[1],"next":"\\udfff"}',
+    ):
+        res_bad = walk_pages(
+            {
+                "endpoint_uri": "https://example.invalid/api/v1/series",
+                "paging": {
+                    "style": "cursor",
+                    "completion_rule": "no_next_cursor",
+                    "page_size_max": 10,
+                    "cursor_param": "cursor",
+                    "cursor_field": "/next",
+                    "max_pages": 5,
+                    "artifact_mode": "per_page",
+                },
+                "responses": [{"status": 200, "body_raw": bad_raw}],
+            }
+        )
+        require(
+            res_bad["completion_state"] == "aborted"
+            and res_bad["pages_fetched"] == 0
+            and res_bad["page_digests"] == [],
+            "bad_body_raw_not_aborted",
+        )
+    res_pair = walk_pages(
+        {
+            "endpoint_uri": "https://example.invalid/api/v1/series",
+            "paging": {
+                "style": "cursor",
+                "completion_rule": "no_next_cursor",
+                "page_size_max": 10,
+                "cursor_param": "cursor",
+                "cursor_field": "/next",
+                "max_pages": 5,
+                "artifact_mode": "per_page",
+            },
+            "responses": [
+                {"status": 200, "body_raw": '{"items":["\\ud83d\\ude00"],"next":null}'}
+            ],
+        }
+    )
+    require(
+        res_pair["completion_state"] == "complete"
+        and res_pair["pages_fetched"] == 1
+        and len(res_pair["page_digests"]) == 1,
+        "valid_surrogate_pair_rejected",
+    )
+    # secret_store credentials must resolve from trusted store, never from available_env.
+    ss_policy = copy.deepcopy(policy)
+    ss_policy["transport"]["credential_ref"] = {
+        "kind": "secret_store",
+        "name": "provider_api_key",
+        "placement": {"in": "header", "header_name": "X-Api-Key"},
+    }
+    ss_plan = copy.deepcopy(plan)
+    ss_policy_bytes = encoded(ss_policy)
+    ss_plan["policy"]["digest"] = digest(ss_policy_bytes)
+    ss_plan_bytes = encoded(ss_plan)
+    try:
+        semantic(
+            ss_policy,
+            ss_plan,
+            None,
+            ss_policy_bytes,
+            ss_plan_bytes,
+            runtime_probe={
+                "kind": "credential_resolution",
+                "available_env": ["provider_api_key"],
+            },
+        )
+        raise Refusal("secret_store_consulted_env")
+    except Refusal as err:
+        require(
+            str(err) == "credential_resolution_failed", "secret_store_wrong_refusal"
+        )
+    semantic(
+        ss_policy,
+        ss_plan,
+        None,
+        ss_policy_bytes,
+        ss_plan_bytes,
+        runtime_probe={
+            "kind": "credential_resolution",
+            "available_secrets": ["provider_api_key"],
+            "resolved_secret": "trusted-store-secret",
+        },
+    )
     return result
 
 
@@ -1086,24 +1237,46 @@ def walk_pages(inp):
         redacted_requests.append(redacted_url)
         redacted_headers_seq.append(req["redacted_headers"])
         status = resp.get("status", 200)
-        if 300 <= status < 400:
+        if status == 429 or status >= 500:
+            # Transient rate-limit or server error: retry same page index; request remains charged
+            continue
+        if not (200 <= status < 300):
+            # 1xx, 3xx (redirect refused), 401/403, and other 4xx never commit a page
             completion_state, stop_reason = evaluate_paging_completion(
                 pages_fetched, max_pages, True, False, True
             )
             break
-        if status >= 500:
-            # Transient server error: retry same page index; request remains charged
-            continue
 
-        body = resp.get("body", {})
+        if "body_raw" in resp:
+            raw_text = resp["body_raw"]
+            if not isinstance(raw_text, str):
+                completion_state, stop_reason = evaluate_paging_completion(
+                    pages_fetched, max_pages, True, False, True
+                )
+                break
+            try:
+                body_bytes = raw_text.encode("utf-8")
+                body = strict_load(body_bytes)
+            except (UnicodeEncodeError, ValueError, Refusal, RecursionError):
+                completion_state, stop_reason = evaluate_paging_completion(
+                    pages_fetched, max_pages, True, False, True
+                )
+                break
+        else:
+            body = resp.get("body", {})
+            if not isinstance(body, (dict, list)):
+                completion_state, stop_reason = evaluate_paging_completion(
+                    pages_fetched, max_pages, True, False, True
+                )
+                break
+            body_bytes = json.dumps(body, sort_keys=True, separators=(",", ":")).encode(
+                "utf-8"
+            )
         if not isinstance(body, (dict, list)):
             completion_state, stop_reason = evaluate_paging_completion(
                 pages_fetched, max_pages, True, False, True
             )
             break
-        body_bytes = json.dumps(body, sort_keys=True, separators=(",", ":")).encode(
-            "utf-8"
-        )
 
         items = None
         if "items_pointer" in paging:
@@ -1126,6 +1299,7 @@ def walk_pages(inp):
                     or not isinstance(total, int)
                     or isinstance(total, bool)
                     or total < 0
+                    or total > MAX_IJSON_SAFE_INT
                     or (expected_total is not None and total != expected_total)
                 ):
                     completion_state, stop_reason = evaluate_paging_completion(
@@ -1251,6 +1425,7 @@ def walk_pages(inp):
         "redacted_headers": redacted_headers_seq,
         "private_journal_last": private_journal[-1] if private_journal else None,
         "public_positions_count": len(public_positions),
+        "page_digests": page_digests,
         "secret_leaked": secret_leaked,
     }
 
@@ -1352,6 +1527,8 @@ def run_query_auth_paging_vectors():
         elif op == "walk_pages":
             try:
                 got = walk_pages(inp)
+                if "page_digests" not in exp:
+                    got.pop("page_digests", None)
             except Refusal as err:
                 got = {"ok": False, "reason": str(err)}
         else:
