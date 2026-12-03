@@ -789,22 +789,27 @@ Report recommendations, journal gates, finding verdicts, and audit outcomes are
 distinct vocabularies and MUST NOT be substituted for one another. In v0, the
 only supported `mapping_version` is `"v0"` (when omitted on an attempt record,
 `mapping_version` defaults to `"v0"`; any unsupported version MUST be rejected
-before applying a mapping). Under `mapping_version: "v0"`, canonical
-`review-event` `gate` values (`align`, `changes`, `accepted`, `blocker`) map as
-follows:
+before applying a mapping). Under `mapping_version: "v0"`, authored audit
+outcomes map to report recommendations (`accept`, `accept-with-follow-ups`,
+`request-changes`, `block`, `reject`, `no-verdict`) as follows:
 
-| Audit outcome (`mode: "audit"`) | Report recommendation (`report.recommendation`) | Journal gate (`review-event` `gate`) | Finding verdict (`review-event` `verdict`) |
-| --- | --- | --- | --- |
-| `pass` | `accept` | `accepted` (issued only by designated authority) | — |
-| `pass-with-findings` | `accept-with-follow-ups` | `accepted` (after accounting for follow-ups) | `confirmed` / `refuted` / `uncertain` |
-| `needs-info` | `no-verdict` | `align` (or awaiting disposition; no `accepted` gate) | `uncertain` |
-| `fail` | `block` or `request-changes` (by severity) | `blocker` (for `block`) or `changes` (for `request-changes`) | `confirmed` |
-| — (review mode) | `reject` | `blocker` (with rejection rationale in the event; v0 defines no separate `rejected` gate token) | `confirmed` |
+| Audit outcome (`mode: "audit"`) | Report recommendation (`report.recommendation`) |
+| --- | --- |
+| `pass` | `accept` |
+| `pass-with-findings` | `accept-with-follow-ups` |
+| `needs-info` | `no-verdict` |
+| `fail` | `block` or `request-changes` (by severity) |
 
-A report recommendation alone never issues a journal gate or establishes audit
-conformance; only the designated authority posts a gate, and an active hold on
-an earlier tree remains attributable to its seat and tree until resolved by an
-authorized disposition on the applicable tree.
+Finding verdicts (`confirmed`, `refuted`, `uncertain`) belong to individual
+findings, not to an audit outcome or report recommendation. Journal gates
+(`align`, `changes`, `accepted`, `blocker`) are decisions issued solely by a
+designated authority, not a function of a recommendation — for example, a
+designated seat may issue `accepted` after accounting for follow-ups, or
+`blocker` / `changes` when holding a tree (v0 defines no separate `rejected`
+gate token). A report recommendation alone never issues a journal gate or
+establishes audit conformance, and an active hold on an earlier tree remains
+attributable to its seat and tree until resolved by an authorized disposition on
+the applicable tree.
 
 ### 13.3 Verification layers and pilot cycle time
 
