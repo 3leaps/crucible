@@ -393,10 +393,7 @@
         {
           "if": { "properties": { "validation": { "const": "pass" } } },
           "then": {
-            "required": ["schema_ref", "digest", "recommendation"],
-            "properties": {
-              "counts": { "type": "object" }
-            }
+            "required": ["schema_ref", "digest", "recommendation"]
           }
         },
         {

@@ -180,14 +180,15 @@ def check_attempt_semantics(attempt: dict[str, Any]) -> None:
     """Single-record semantic checks beyond JSON Schema shape validation."""
     check_classification_floor(attempt["classification"], "/classification")
 
-    mapping_version = attempt.get("mapping_version", "v0")
-    if mapping_version not in SUPPORTED_MAPPING_VERSIONS:
-        raise ValidationFinding(
-            "set",
-            "/mapping_version",
-            "unsupported_mapping_version",
-            "Use a supported mapping_version (v0) before applying recommendation or audit mappings.",
-        )
+    if "mapping_version" in attempt:
+        mapping_version = attempt["mapping_version"]
+        if mapping_version not in SUPPORTED_MAPPING_VERSIONS:
+            raise ValidationFinding(
+                "set",
+                "/mapping_version",
+                "unsupported_mapping_version",
+                "Use a supported explicit mapping_version (v0) or omit mapping_version when no historical normalization occurred.",
+            )
 
     started = parse_utc(attempt["started_at"], "/started_at")
     ended = parse_utc(attempt["ended_at"], "/ended_at")
@@ -516,17 +517,8 @@ def evaluate_attempt_set(
             )
         roster_index, author_participants_by_review = build_roster_index(roster)
 
-        # Reconcile attempt participants against roster and merge author identities.
-        for attempt in ordered:
-            a_key = (attempt["review_id"], attempt["seat"])
-            if a_key in roster_index:
-                if roster_index[a_key] != attempt["participant"]["id"]:
-                    raise ValidationFinding(
-                        "set",
-                        "/participant/id",
-                        "attempt_roster_mismatch",
-                        "Ensure joined attempt participant.id matches the declared journal roster.",
-                    )
+        # Merge joined author attempt identities for author-independence checks without
+        # rejecting retries performed by a different actual participant in a review seat.
         for rev_id, auth_ids in attempt_authors_by_review.items():
             author_participants_by_review.setdefault(rev_id, set()).update(auth_ids)
 
@@ -610,31 +602,34 @@ def evaluate_attempt_set(
             gate_ts = parse_utc(gate.get("timestamp"), "/gates/timestamp")
             validated_gates.append((gate_ts, gate))
 
-    # Chronological hold folding preserving full RFC3339 fractional precision.
-    # On equal timestamps, blocking events sort after accepted (priority 1 > 0)
-    # so a simultaneous acceptance cannot clear a concurrent hold.
-    timeline: list[tuple[tuple[int, str], int, str, tuple[str, str, str], str]] = []
+    # Keep validated recommendations observable separately from authoritative issued holds.
+    # Authoritative live holds come strictly from issued journal gates (blocker/changes);
+    # a bare recommendation (including from failed execution or unverified tree) never
+    # creates an issued hold on its own.
+    observed_recommendations: list[dict[str, Any]] = []
     validated_recommendations = 0
     for attempt in ordered:
         report = attempt["report"]
         if report["validation"] == "pass":
             validated_recommendations += 1
-            rec = report["recommendation"]
-            if rec in BLOCKING_RECOMMENDATIONS:
-                timeline.append(
-                    (
-                        parse_utc(attempt["ended_at"], "/ended_at"),
-                        1,
-                        "hold",
-                        (
-                            attempt["review_id"],
-                            attempt["seat"],
-                            attempt["target"]["observed_tree"],
-                        ),
-                        rec,
-                    )
-                )
+            observed_recommendations.append(
+                {
+                    "review_id": attempt["review_id"],
+                    "attempt_id": attempt["attempt_id"],
+                    "round": attempt["round"],
+                    "seat": attempt["seat"],
+                    "participant_id": attempt["participant"]["id"],
+                    "tree": attempt["target"]["observed_tree"],
+                    "binding": attempt["target"]["binding"],
+                    "execution_outcome": attempt["execution_outcome"],
+                    "recommendation": report["recommendation"],
+                }
+            )
 
+    # Chronological hold folding over issued journal gates preserving full RFC3339 precision.
+    # On equal timestamps, blocking gates sort after accepted (priority 1 > 0)
+    # so a simultaneous acceptance cannot clear a concurrent blocking gate.
+    timeline: list[tuple[tuple[int, str], int, str, tuple[str, str, str], str]] = []
     for gate_ts, gate in validated_gates:
         g_key = (gate["review_id"], gate["seat"], gate["target_tree"])
         g_token = gate["gate"]
@@ -656,9 +651,9 @@ def evaluate_attempt_set(
             "review_id": rev_id,
             "seat": seat,
             "tree": tree,
-            "recommendation": rec,
+            "gate": gate_label,
         }
-        for (rev_id, seat, tree), rec in sorted(active_holds.items())
+        for (rev_id, seat, tree), gate_label in sorted(active_holds.items())
     ]
 
     rounds = sorted({(a["review_id"], a["round"]) for a in ordered})
@@ -695,6 +690,7 @@ def evaluate_attempt_set(
         "distinct_attempts": len(ordered),
         "seats": seats,
         "validated_recommendations": validated_recommendations,
+        "observed_recommendations": observed_recommendations,
         "journal_gates": len(validated_gates),
         "measured_runner_ms": elapsed_sum,
         "missing_elapsed_count": missing_elapsed,
@@ -875,9 +871,17 @@ def run_controls() -> None:
                 "seat": "devrev",
                 "participant_ref": "reviewer-blue",
                 "target_tree": long_hold["target"]["observed_tree"],
+                "gate": "blocker",
+                "timestamp": ts_4301_a,
+            },
+            {
+                "review_id": "sample-catalog-review",
+                "seat": "devrev",
+                "participant_ref": "reviewer-blue",
+                "target_tree": long_hold["target"]["observed_tree"],
                 "gate": "accepted",
                 "timestamp": ts_4301_b,
-            }
+            },
         ],
         milestones={
             "requested": {"timestamp": ts_4301_zeros},
@@ -896,7 +900,7 @@ def run_controls() -> None:
     assert missing_m["cycle_ms"] == "unknown"
     assert missing_m["missing_milestones"] == ["disposition-relied-on"]
 
-    # Landing check 3: amended tree under same review_id keeps earlier live hold attributable
+    # Landing check 3: amended tree under same review_id keeps earlier live gate hold attributable
     tree_a = "git-tree:sha1:" + "3" * 40
     tree_b = "git-tree:sha1:" + "4" * 40
     hold_r1 = copy.deepcopy(attempt_004)
@@ -918,8 +922,19 @@ def run_controls() -> None:
     pass_r2["target"]["observed_tree"] = tree_b
     pass_r2["report"]["recommendation"] = "accept"
 
+    r1_blocker_gate = {
+        "review_id": "sample-catalog-review",
+        "seat": "secrev",
+        "participant_ref": "reviewer-sec",
+        "target_tree": tree_a,
+        "gate": "blocker",
+        "timestamp": "2026-12-02T12:08:00Z",
+    }
     amended_unresolved = evaluate_attempt_set(
-        [hold_r1, pass_r2], evidence_by_attempt=ev_for(hold_r1, pass_r2), gates=[]
+        [hold_r1, pass_r2],
+        evidence_by_attempt=ev_for(hold_r1, pass_r2),
+        roster=base_roster,
+        gates=[r1_blocker_gate],
     )
     assert amended_unresolved["distinct_rounds"] == 2
     assert amended_unresolved["active_holds"] == [
@@ -927,7 +942,7 @@ def run_controls() -> None:
             "review_id": "sample-catalog-review",
             "seat": "secrev",
             "tree": tree_a,
-            "recommendation": "block",
+            "gate": "blocker",
         }
     ]
     amended_with_gate = evaluate_attempt_set(
@@ -935,6 +950,7 @@ def run_controls() -> None:
         evidence_by_attempt=ev_for(hold_r1, pass_r2),
         roster=base_roster,
         gates=[
+            r1_blocker_gate,
             {
                 "review_id": "sample-catalog-review",
                 "seat": "secrev",
@@ -942,16 +958,16 @@ def run_controls() -> None:
                 "target_tree": tree_b,
                 "gate": "accepted",
                 "timestamp": "2026-12-02T12:10:00Z",
-            }
+            },
         ],
     )
-    assert amended_with_gate["journal_gates"] == 1
+    assert amended_with_gate["journal_gates"] == 2
     assert amended_with_gate["active_holds"] == [
         {
             "review_id": "sample-catalog-review",
             "seat": "secrev",
             "tree": tree_a,
-            "recommendation": "block",
+            "gate": "blocker",
         }
     ]
 
@@ -963,6 +979,15 @@ def run_controls() -> None:
         evidence_by_attempt=ev_for(hold_r1, hold_rev_b),
         roster=base_roster,
         gates=[
+            r1_blocker_gate,
+            {
+                "review_id": "other-review",
+                "seat": "secrev",
+                "participant_ref": "reviewer-sec",
+                "target_tree": tree_a,
+                "gate": "blocker",
+                "timestamp": "2026-12-02T12:08:00Z",
+            },
             {
                 "review_id": "other-review",
                 "seat": "secrev",
@@ -970,7 +995,7 @@ def run_controls() -> None:
                 "target_tree": tree_a,
                 "gate": "accepted",
                 "timestamp": "2026-12-02T12:10:00Z",
-            }
+            },
         ],
     )
     assert cross_rev["active_holds"] == [
@@ -978,19 +1003,26 @@ def run_controls() -> None:
             "review_id": "sample-catalog-review",
             "seat": "secrev",
             "tree": tree_a,
-            "recommendation": "block",
+            "gate": "blocker",
         }
     ]
 
-    # Submicrosecond RFC3339 chronology: later nanosecond acceptance resolves hold,
-    # simultaneous or earlier acceptance does not.
-    sub_hold = copy.deepcopy(hold_r1)
-    sub_hold["ended_at"] = "2026-12-02T12:08:00.0000001Z"
+    # Submicrosecond RFC3339 chronology over issued gates: later nanosecond acceptance resolves
+    # hold; simultaneous or earlier acceptance does not.
+    sub_blocker = {
+        "review_id": "sample-catalog-review",
+        "seat": "secrev",
+        "participant_ref": "reviewer-sec",
+        "target_tree": tree_a,
+        "gate": "blocker",
+        "timestamp": "2026-12-02T12:08:00.0000001Z",
+    }
     sub_resolved = evaluate_attempt_set(
-        [sub_hold],
-        evidence_by_attempt=ev_for(sub_hold),
+        [hold_r1],
+        evidence_by_attempt=ev_for(hold_r1),
         roster=base_roster,
         gates=[
+            sub_blocker,
             {
                 "review_id": "sample-catalog-review",
                 "seat": "secrev",
@@ -998,16 +1030,17 @@ def run_controls() -> None:
                 "target_tree": tree_a,
                 "gate": "accepted",
                 "timestamp": "2026-12-02T12:08:00.0000002Z",
-            }
+            },
         ],
     )
     assert sub_resolved["active_holds"] == []
 
     sub_same = evaluate_attempt_set(
-        [sub_hold],
-        evidence_by_attempt=ev_for(sub_hold),
+        [hold_r1],
+        evidence_by_attempt=ev_for(hold_r1),
         roster=base_roster,
         gates=[
+            sub_blocker,
             {
                 "review_id": "sample-catalog-review",
                 "seat": "secrev",
@@ -1015,7 +1048,7 @@ def run_controls() -> None:
                 "target_tree": tree_a,
                 "gate": "accepted",
                 "timestamp": "2026-12-02T12:08:00.0000001Z",
-            }
+            },
         ],
     )
     assert len(sub_same["active_holds"]) == 1
@@ -1059,7 +1092,7 @@ def run_controls() -> None:
         )
         assert j_res["journal_gates"] == 1
 
-    # Earlier accepted gate does NOT clear a later block; later blocker reopens hold; reject creates hold
+    # Earlier accepted gate does NOT clear a later blocker gate; later blocker reopens hold.
     early_accept = evaluate_attempt_set(
         [hold_r1],
         evidence_by_attempt=ev_for(hold_r1),
@@ -1072,7 +1105,8 @@ def run_controls() -> None:
                 "target_tree": tree_a,
                 "gate": "accepted",
                 "timestamp": "2026-12-02T12:07:00Z",
-            }
+            },
+            r1_blocker_gate,
         ],
     )
     assert len(early_accept["active_holds"]) == 1
@@ -1082,6 +1116,7 @@ def run_controls() -> None:
         evidence_by_attempt=ev_for(hold_r1),
         roster=base_roster,
         gates=[
+            r1_blocker_gate,
             {
                 "review_id": "sample-catalog-review",
                 "seat": "secrev",
@@ -1105,24 +1140,64 @@ def run_controls() -> None:
             "review_id": "sample-catalog-review",
             "seat": "secrev",
             "tree": tree_a,
-            "recommendation": "blocker",
+            "gate": "blocker",
         }
     ]
 
+    # A validated reject (or failed/unverified block) with no issued gate surfaces in
+    # observed_recommendations with zero authoritative active_holds.
     reject_rec = copy.deepcopy(attempt_004)
     reject_rec.pop("retry_of", None)
     reject_rec["report"]["recommendation"] = "reject"
     reject_res = evaluate_attempt_set(
         [reject_rec], evidence_by_attempt=ev_for(reject_rec)
     )
-    assert reject_res["active_holds"] == [
-        {
-            "review_id": "sample-catalog-review",
-            "seat": "devrev",
-            "tree": tree_a,
-            "recommendation": "reject",
-        }
-    ]
+    assert reject_res["active_holds"] == []
+    assert reject_res["observed_recommendations"][0]["recommendation"] == "reject"
+
+    failed_block = copy.deepcopy(attempt_unverified)
+    failed_block["execution_outcome"] = "failed"
+    failed_block["report"]["recommendation"] = "block"
+    failed_block_res = evaluate_attempt_set([failed_block])
+    assert failed_block_res["active_holds"] == []
+    assert failed_block_res["observed_recommendations"][0]["recommendation"] == "block"
+
+    # Retry by a different actual participant in the same seat is preserved even when gates are supplied.
+    alt_retry = copy.deepcopy(attempt_004)
+    alt_retry["participant"]["id"] = "reviewer-green"
+    alt_retry_res = evaluate_attempt_set(
+        [attempt_003, alt_retry],
+        evidence_by_attempt=ev_for(attempt_003, alt_retry),
+        roster=base_roster,
+        gates=[
+            {
+                "review_id": "sample-catalog-review",
+                "seat": "devrev",
+                "participant_ref": "reviewer-blue",
+                "target_tree": tree_a,
+                "gate": "accepted",
+                "timestamp": "2026-12-02T12:10:00Z",
+            }
+        ],
+    )
+    assert alt_retry_res["journal_gates"] == 1
+    assert (
+        alt_retry_res["observed_recommendations"][0]["participant_id"]
+        == "reviewer-green"
+    )
+
+    # Native revision-v0 audit without mapping_version uses canonical compatibility without inferring provenance.
+    audit_no_mv = copy.deepcopy(attempt_audit)
+    audit_no_mv.pop("mapping_version", None)
+    check_attempt_semantics(audit_no_mv)
+
+    # Validated passing report with counts=unknown is accepted.
+    unknown_counts_ex = json.loads(
+        (BASE / "examples/review-run-attempt-unknown-counts.example.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    check_attempt_semantics(unknown_counts_ex)
 
     # Colon-delimiter tuple key collision regression control
     c1 = copy.deepcopy(attempt_003)

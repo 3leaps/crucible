@@ -786,11 +786,15 @@ report prose MUST NOT appear in a portable run-attempt record.
 ### 13.2 Vocabulary mapping (`mapping_version: "v0"`)
 
 Report recommendations, journal gates, finding verdicts, and audit outcomes are
-distinct vocabularies and MUST NOT be substituted for one another. In v0, the
-only supported `mapping_version` is `"v0"` (when omitted on an attempt record,
-`mapping_version` defaults to `"v0"`; any unsupported version MUST be rejected
-before applying a mapping). Under `mapping_version: "v0"`, authored audit
-outcomes map to report recommendations (`accept`, `accept-with-follow-ups`,
+distinct vocabularies and MUST NOT be substituted for one another. A native
+`revision: "v0"` audit record uses the canonical audit compatibility check
+below whether or not `mapping_version` is present. Omitting `mapping_version`
+means the producer asserts no historical normalization — readers MUST NOT infer
+a provenance claim from an absent field. An importer translating a historical
+spelling MUST record the `mapping_version` it actually used (`"v0"` in this
+release), and readers MUST reject any unsupported explicit `mapping_version`.
+Under the native `v0` compatibility rules, authored audit outcomes correspond
+to report recommendations (`accept`, `accept-with-follow-ups`,
 `request-changes`, `block`, `reject`, `no-verdict`) as follows:
 
 | Audit outcome (`mode: "audit"`) | Report recommendation (`report.recommendation`) |
