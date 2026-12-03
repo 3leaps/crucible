@@ -396,7 +396,7 @@ def check_resolved_secret(secret):
 
 
 def _secret_byte_regex(secret_bytes):
-    """Build a non-backtracking regex matching each secret byte raw or as %XX (case-insensitive hex)."""
+    """Build a byte-by-byte regex matching each secret byte raw or as %XX (case-insensitive hex)."""
     parts = []
     for b in secret_bytes:
         raw_pat = re.escape(bytes([b]))

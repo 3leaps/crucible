@@ -372,7 +372,12 @@ under these normative rules:
   3. Let `s` be the resolved secret's UTF-8 bytes. A byte haystack `h` echoes
      `s` if `h` contains a contiguous sequence matching each byte `b` of `s`
      either literally (`b`) or as its single-layer percent-encoded triplet
-     `%XX` (ASCII case-insensitive hex digits). Check the following haystacks:
+     `%XX` (ASCII case-insensitive hex digits). Any haystack byte, including
+     `%`, may match the same secret byte literally; a `%` that does not begin
+     a valid `%XX` is a literal byte. When `s` contains `%`, implementers MUST
+     explore both the literal `%` and `%25` alternatives (for example with an
+     NFA matcher), because a greedy single-choice matcher diverges on secrets
+     such as `%25abcde` vs `%abcdefg`. Check the following haystacks:
      - **Body:** the raw response body bytes, plus every decoded JSON object
        key and string value (recursively, encoded as UTF-8; JSON numbers,
        booleans, and `null` are covered only by the raw-bytes check). Invalid
