@@ -316,6 +316,9 @@ def resolve(case, state=None):
         actual_len = runtime.get("actual_content_length", content_length)
         if actual_len != content_length:
             raise Refusal("io_error", temporary_state="not_created")
+        if "content_digest" in case and "actual_content_digest" in runtime:
+            if runtime["actual_content_digest"] != case["content_digest"]:
+                raise Refusal("io_error", temporary_state="not_created")
         if content_length > max_bytes:
             raise Refusal("bound_exceeded", temporary_state="not_created")
         try:
@@ -335,25 +338,69 @@ def resolve(case, state=None):
         temp_path = join(directory, temp_name)
         fault_stage = runtime.get("fault_stage")
 
+        if temp_kind == "unnamed":
+            require(
+                fault_stage not in ("cleanup", "sync_parent_and_cleanup"),
+                "unnamed temp cannot have named cleanup fault",
+            )
+        else:
+            # Disjoint, exclusive staging in the held parent before publication.
+            if temp_name == leaf or (
+                runtime.get("case_insensitive_parent", False)
+                and temp_name.lower() == leaf.lower()
+            ):
+                raise Refusal("io_error", temporary_state="not_created")
+            if temp_path in tree:
+                raise Refusal("io_error", temporary_state="not_created")
+
         if fault_stage in ("before_publish", "sync_data"):
             if temp_kind == "unnamed":
                 raise Refusal("io_error", temporary_state="not_applicable")
+            if runtime.get("pre_publish_cleanup_failed", False):
+                tree[temp_path] = {
+                    "path": temp_path,
+                    "kind": "regular_file",
+                    "byte_length": content_length,
+                }
+                raise Refusal(
+                    "io_error",
+                    temporary_state="leftover",
+                    leftover_path=temp_obs_path,
+                )
             raise Refusal("io_error", temporary_state="removed")
+
+        if runtime.get("concurrent_create_before_publish", False):
+            if target not in tree:
+                tree[target] = {
+                    "path": target,
+                    "kind": "regular_file",
+                    "byte_length": 5,
+                }
 
         if leaf in (".", "..") or target in tree:
             tstate = "not_applicable" if temp_kind == "unnamed" else "removed"
             raise Refusal("already_exists", temporary_state=tstate)
+
+        if fault_stage == "publish_indeterminate":
+            if runtime.get("publish_unknown_actually_published", True):
+                tree[target] = {
+                    "path": target,
+                    "kind": "regular_file",
+                    "byte_length": content_length,
+                }
+            tstate = "not_applicable" if temp_kind == "unnamed" else "unknown"
+            raise Refusal("unknown_mutation_outcome", temporary_state=tstate)
 
         tree[target] = {
             "path": target,
             "kind": "regular_file",
             "byte_length": content_length,
         }
-        if fault_stage == "publish_indeterminate":
-            tstate = "not_applicable" if temp_kind == "unnamed" else "unknown"
-            raise Refusal("unknown_mutation_outcome", temporary_state=tstate)
 
-        cleanup_failed = fault_stage in ("cleanup", "sync_parent_and_cleanup")
+        cleanup_failed = temp_kind == "named" and fault_stage in (
+            "cleanup",
+            "sync_parent_and_cleanup",
+        )
         parent_sync_failed = sync_parent and fault_stage in (
             "sync_parent",
             "sync_parent_and_cleanup",
@@ -651,39 +698,97 @@ def check_case(case, evaluator=resolve):
             )
             continue
         require(same_json(actual.get(key), value), case["id"] + ": " + key)
-    # All reads/refusals preserve the entire graph, including contents and
-    # targets. Only successful create and explicitly ambiguous create may mutate.
-    mutating = case["operation"] in (
-        "create_exclusive",
-        "write_atomic_exclusive",
-    ) and (
-        actual["outcome"] == "accepted"
-        or actual.get("category") == "unknown_mutation_outcome"
-    )
-    if not mutating or "preserves_nodes" in expected:
-        require(state == before, case["id"] + ": mutation-before-refusal")
-    if mutating:
-        added = set(state) - set(before)
-        max_added = (
-            2
-            if (
-                case["operation"] == "write_atomic_exclusive"
-                and actual.get("temporary_cleanup") == "leftover"
+    # Enforce leftover_path consistency on write_atomic_exclusive refusals.
+    if actual_outcome == "refused" and case["operation"] == "write_atomic_exclusive":
+        if actual.get("temporary_state") == "leftover":
+            require(
+                "leftover_path" in actual,
+                case["id"]
+                + ": refusal temporary_state leftover requires leftover_path",
             )
-            else 1
+        else:
+            require(
+                "leftover_path" not in actual,
+                case["id"]
+                + ": refusal leftover_path forbidden unless temporary_state leftover",
+            )
+    # Graph mutation invariants bound to exact reported paths and byte lengths.
+    added = set(state) - set(before)
+    require(
+        all(state.get(key) == value for key, value in before.items()),
+        case["id"]
+        + ": mutation-before-refusal: operation mutated or removed pre-existing node",
+    )
+    if case["operation"] == "write_atomic_exclusive":
+        if actual_outcome == "accepted":
+            target_path = actual["resolved_path"]
+            exp_len = case["content_length"]
+            require(
+                actual["byte_length"] == exp_len,
+                case["id"] + ": reported byte_length != content_length",
+            )
+            expected_added = {target_path}
+            if actual["temporary_cleanup"] == "leftover":
+                leftover_str = "/".join(actual["leftover_path"])
+                require(
+                    parent(leftover_str) == parent(target_path)
+                    and leftover_str != target_path,
+                    case["id"] + ": leftover must be a distinct sibling in same parent",
+                )
+                expected_added.add(leftover_str)
+            require(
+                added == expected_added,
+                case["id"] + ": published graph paths mismatch reported result",
+            )
+            for p in expected_added:
+                require(
+                    state[p]["kind"] == "regular_file"
+                    and state[p].get("byte_length") == exp_len,
+                    case["id"] + ": published/leftover node kind or length mismatch",
+                )
+        elif actual.get("category") == "unknown_mutation_outcome":
+            require(
+                len(added) <= 2
+                and all(state[k]["kind"] == "regular_file" for k in added),
+                case["id"] + ": invalid indeterminate publish graph state",
+            )
+        elif actual.get("temporary_state") == "leftover":
+            leftover_str = "/".join(actual["leftover_path"])
+            require(
+                added == {leftover_str}
+                and state[leftover_str]["kind"] == "regular_file"
+                and state[leftover_str].get("byte_length") == case["content_length"],
+                case["id"] + ": refusal leftover graph mismatch",
+            )
+        elif case.get("runtime", {}).get("concurrent_create_before_publish", False):
+            require(
+                len(added) == 1,
+                case["id"] + ": concurrent competitor node missing",
+            )
+            comp = next(iter(added))
+            require(
+                state[comp]["kind"] == "regular_file"
+                and state[comp].get("byte_length") == 5,
+                case["id"] + ": competitor final entry was overwritten",
+            )
+        else:
+            require(state == before, case["id"] + ": mutation-before-refusal")
+    else:
+        mutating = case["operation"] == "create_exclusive" and (
+            actual["outcome"] == "accepted"
+            or actual.get("category") == "unknown_mutation_outcome"
         )
-        require(
-            len(added) == max_added,
-            case["id"] + ": mutating op must add expected node count",
-        )
-        require(
-            all(state[key] == value for key, value in before.items()),
-            case["id"] + ": create/publish changed existing node",
-        )
-        require(
-            all(state[k]["kind"] == "regular_file" for k in added),
-            case["id"] + ": nonregular create/publish",
-        )
+        if not mutating or "preserves_nodes" in expected:
+            require(state == before, case["id"] + ": mutation-before-refusal")
+        if mutating:
+            require(
+                len(added) == 1,
+                case["id"] + ": create must add exactly one node",
+            )
+            require(
+                state[next(iter(added))]["kind"] == "regular_file",
+                case["id"] + ": nonregular create",
+            )
     for path in expected.get("preserves_nodes", []):
         require(path in state, case["id"] + ": missing preserved node")
     return actual
@@ -1030,6 +1135,60 @@ def controls():
     def broken_cleanup_failed_as_refusal(value, state):
         raise Refusal("io_error", temporary_state="leftover")
 
+    def broken_ignore_digest_mismatch(value, state):
+        patched = copy.deepcopy(value)
+        patched.pop("content_digest", None)
+        return resolve(patched, state)
+
+    def broken_truncate_graph_bytes(value, state):
+        res = resolve(value, state)
+        state[res["resolved_path"]]["byte_length"] = 0
+        return res
+
+    def broken_wrong_graph_path(value, state):
+        res = resolve(value, state)
+        node = state.pop(res["resolved_path"])
+        state["a/wrong.bin"] = {**node, "path": "a/wrong.bin"}
+        return res
+
+    def broken_leftover_outside_parent(value, state):
+        res = resolve(value, state)
+        lf = "/".join(res["leftover_path"])
+        node = state.pop(lf)
+        state[".tmp-escaped"] = {**node, "path": ".tmp-escaped"}
+        res["leftover_path"] = [".tmp-escaped"]
+        return res
+
+    def broken_check_then_replace_concurrent(value, state):
+        state["a/out.bin"] = {
+            "path": "a/out.bin",
+            "kind": "regular_file",
+            "byte_length": value["content_length"],
+        }
+        return {
+            "outcome": "accepted",
+            "resolved_path": "a/out.bin",
+            "mutation": "published",
+            "byte_length": value["content_length"],
+            "publish_status": "complete",
+            "temporary_cleanup": "removed",
+            "durability_achieved": {"data_synced": False, "parent_synced": False},
+        }
+
+    def broken_infer_success_from_sentinel(value, state):
+        return {
+            "outcome": "accepted",
+            "resolved_path": "a/out.bin",
+            "mutation": "published",
+            "byte_length": value["content_length"],
+            "publish_status": "complete",
+            "temporary_cleanup": "removed",
+            "durability_achieved": {"data_synced": True, "parent_synced": False},
+        }
+
+    def broken_already_exists_on_sync_fault(value, state):
+        raise Refusal("already_exists", temporary_state="removed")
+
     for cid, broken_fn, label in (
         (
             "atomic-publish-existing-file-refused",
@@ -1057,6 +1216,41 @@ def controls():
             broken_cleanup_failed_as_refusal,
             "cleanup-failed reported as refusal",
         ),
+        (
+            "atomic-publish-digest-mismatch-refused",
+            broken_ignore_digest_mismatch,
+            "ignore content_digest mismatch",
+        ),
+        (
+            "atomic-publish-absent",
+            broken_truncate_graph_bytes,
+            "truncated graph byte_length",
+        ),
+        (
+            "atomic-publish-absent",
+            broken_wrong_graph_path,
+            "published at wrong graph path",
+        ),
+        (
+            "atomic-publish-cleanup-failed",
+            broken_leftover_outside_parent,
+            "leftover outside parent",
+        ),
+        (
+            "atomic-publish-concurrent-create-before-publish",
+            broken_check_then_replace_concurrent,
+            "check-then-replace concurrent competitor",
+        ),
+        (
+            "atomic-publish-pre-publish-sync-data-fault-sentinel",
+            broken_infer_success_from_sentinel,
+            "infer success from concurrent sentinel",
+        ),
+        (
+            "atomic-publish-pre-publish-sync-data-fault-sentinel",
+            broken_already_exists_on_sync_fault,
+            "already_exists on pre-publish sync fault",
+        ),
     ):
         try:
             check_case(indexed[cid], broken_fn)
@@ -1064,6 +1258,56 @@ def controls():
             witnesses += 1
         else:
             raise AssertionError(f"broken atomic adapter survived: {label}")
+
+    # Unnamed temp parity: rejects impossible named-cleanup fault; allows sync_parent durability_unmet.
+    try:
+        resolve(
+            {
+                "id": "unnamed-cleanup-impossible",
+                "operation": "write_atomic_exclusive",
+                "profile": "no-links/v0",
+                "name": "a/u.bin",
+                "max_bytes": 16,
+                "content_length": 4,
+                "runtime": {"temp_kind": "unnamed", "fault_stage": "cleanup"},
+                "recipe": [],
+                "expected": {"outcome": "accepted"},
+            },
+            {
+                "": {"path": "", "kind": "directory"},
+                "a": {"path": "a", "kind": "directory"},
+            },
+        )
+    except AssertionError:
+        witnesses += 1
+    else:
+        raise AssertionError("unnamed temp accepted impossible named cleanup fault")
+    unnamed_dur = resolve(
+        {
+            "id": "unnamed-sync-parent-unmet",
+            "operation": "write_atomic_exclusive",
+            "profile": "no-links/v0",
+            "name": "a/u2.bin",
+            "max_bytes": 16,
+            "content_length": 4,
+            "durability": {"sync_data": True, "sync_parent": True},
+            "runtime": {"temp_kind": "unnamed", "fault_stage": "sync_parent"},
+            "recipe": [],
+            "expected": {"outcome": "accepted"},
+        },
+        {
+            "": {"path": "", "kind": "directory"},
+            "a": {"path": "a", "kind": "directory"},
+        },
+    )
+    require(
+        unnamed_dur["publish_status"] == "published_durability_unmet"
+        and unnamed_dur["temporary_cleanup"] == "not_applicable"
+        and unnamed_dur["durability_achieved"]
+        == {"data_synced": True, "parent_synced": False},
+        "unnamed temp sync_parent durability_unmet mismatch",
+    )
+    witnesses += 1
 
     # Leftover temporary entry remains visible in walk/read_dir (never hidden).
     leftover_state = recipe_tree(indexed["atomic-publish-cleanup-failed"]["recipe"])

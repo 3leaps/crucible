@@ -228,11 +228,12 @@ For `write_atomic_exclusive`, the caller supplies one bounded in-memory byte
 buffer through the local API alongside mandatory `max_bytes` (`0..67108864`,
 64 MiB inclusive; empty buffer `0` bytes allowed), exact `content_length`,
 optional `content_digest` (`sha256:...`), and optional `durability`
-(`sync_data`, `sync_parent`). Before any mutation, the adapter MUST verify
-shape, lexical admission, capability and durability support
-(`unsupported_capability` if the no-replace publish primitive or a requested
-durability sync is unavailable; no fallback to check-then-rename), exact
-equality between `content_length` and the actual buffer length (`io_error` on
+(`sync_data`, `sync_parent`). Before any mutation, the adapter MUST verify shape, lexical admission,
+capability and durability support (`unsupported_capability` if the no-replace
+publish primitive or a requested durability sync is unavailable; no fallback to
+check-then-rename), exact equality between `content_length` and the actual
+buffer length (`io_error` on mismatch), exact SHA-256 equality between
+`content_digest` (when provided) and the actual buffer bytes (`io_error` on
 mismatch), and `content_length <= max_bytes` (`bound_exceeded` on overflow).
 
 Parent resolution follows the exact same F1/F3 rules as `create_exclusive`:
@@ -242,17 +243,25 @@ final name MUST reside in that same held parent directory by construction —
 cross-device staging or copy-across-mount fallbacks do not qualify. Where the
 platform qualifies an unnamed temporary object that can be linked into the held
 parent without replacement, adapters SHOULD prefer it; otherwise the adapter
-chooses and exclusively creates a collision-resistant sibling relative to the
-held parent without following links or replacing/adopting an existing name. Any
-documented diagnostic prefix on a named temporary sibling confers no ownership
-and MUST NEVER be hidden by `read_dir` or `walk`.
+chooses and exclusively creates (`O_CREAT | O_EXCL | O_NOFOLLOW` or Windows
+equivalent) a collision-resistant sibling relative to the held parent without
+following links or replacing/adopting an existing name. A named temporary
+candidate MUST be distinct from the requested final leaf and from any spelling
+equivalent to it under the qualified parent filesystem's lookup rules (for
+example case-insensitive aliases); if a candidate name already exists, the
+adapter MUST NOT follow or alter it and MUST either reselect a fresh candidate
+or refuse (`io_error`). Any documented diagnostic prefix on a named temporary
+sibling confers no ownership and MUST NEVER be hidden by `read_dir` or `walk`.
 
 While staging, prefer restrictive permissions where feasible; before
 publication, establish the intended final regular-file permissions under native
 creation semantics — on Unix `0666` subject to the process umask without
-mutating process umask, and on Windows the ordinary inherited/default security
-descriptor for new regular files under that parent. No partial content may ever
-be observable under the final name by any reader of the same root.
+mutating process umask (creating the temporary object directly with `0666`
+subject to the process umask is permitted where restrictive staging would
+require unportably reading or changing the process umask), and on Windows the
+ordinary inherited/default security descriptor for new regular files under that
+parent. No partial content may ever be observable under the final name by any
+reader of the same root.
 
 Publication MUST enforce fail-if-exists atomically within the platform
 primitive (for example `linkat` without replacement, `renameatx_np` with
@@ -295,9 +304,10 @@ can inspect identity via `stat` and compare via `same_object` while at least one
 handle spans the interval; the result makes no later ownership claim about the
 final name independently of the held handle. In capability reports (F5),
 `write_atomic_exclusive` is a separate operation (`create_exclusive` never
-implies it) and MUST declare `publish_mechanism` and `durability_support`; first
-cells cover Linux and macOS (`amd64`, `arm64`) and Windows (`amd64`, `arm64`)
-under `stable_tree` / `manual_stepwise`.
+implies it) and MUST declare `publish_mechanism` and `durability_support`; the
+named publish mechanisms are specified for Linux, macOS, and Windows (`amd64`
+and `arm64`), and adopters produce and qualify actual platform cells with
+native evidence under `stable_tree` / `manual_stepwise`.
 
 `read_dir` reports link/reparse entries as observations (`symlink` /
 `reparse_point`) even under `no-links/v0`; observing an entry is not traversal.

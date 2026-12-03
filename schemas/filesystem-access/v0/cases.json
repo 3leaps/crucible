@@ -2879,7 +2879,7 @@
           "kind": "directory"
         },
         {
-          "path": "a/sentinel.txt",
+          "path": "a/out.bin",
           "kind": "regular_file",
           "byte_length": 5
         }
@@ -2889,10 +2889,10 @@
         "category": "io_error",
         "temporary_state": "removed",
         "preserves_nodes": [
-          "a/sentinel.txt"
+          "a/out.bin"
         ]
       },
-      "note": "Pre-publish data sync failure refuses without publishing and leaves existing entries untouched."
+      "note": "Pre-publish data sync failure refuses with io_error without publishing even when another writer already placed a sentinel at the final name a/out.bin."
     },
     {
       "id": "atomic-publish-indeterminate-outcome",
@@ -2990,6 +2990,276 @@
         }
       },
       "note": "Known publication where requested post-publish parent sync fails reports published_durability_unmet with independent cleanup status."
+    },
+    {
+      "id": "atomic-publish-digest-match",
+      "operation": "write_atomic_exclusive",
+      "profile": "no-links/v0",
+      "name": "a/dig-ok.bin",
+      "max_bytes": 1024,
+      "content_length": 4,
+      "content_digest": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "runtime": {
+        "actual_content_digest": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        }
+      ],
+      "expected": {
+        "outcome": "accepted",
+        "resolved_path": "a/dig-ok.bin",
+        "mutation": "published",
+        "byte_length": 4,
+        "publish_status": "complete",
+        "temporary_cleanup": "removed",
+        "durability_achieved": {
+          "data_synced": false,
+          "parent_synced": false
+        }
+      },
+      "note": "Optional content_digest matching the exact buffer SHA-256 passes preflight and publishes."
+    },
+    {
+      "id": "atomic-publish-digest-mismatch-refused",
+      "operation": "write_atomic_exclusive",
+      "profile": "no-links/v0",
+      "name": "a/dig-bad.bin",
+      "max_bytes": 1024,
+      "content_length": 4,
+      "content_digest": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "runtime": {
+        "actual_content_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "io_error",
+        "temporary_state": "not_created"
+      },
+      "note": "Same-length buffer whose SHA-256 disagrees with content_digest refuses before any mutation."
+    },
+    {
+      "id": "atomic-publish-temp-equals-final-refused",
+      "operation": "write_atomic_exclusive",
+      "profile": "no-links/v0",
+      "name": "a/out.bin",
+      "max_bytes": 1024,
+      "content_length": 8,
+      "runtime": {
+        "temp_name": "out.bin"
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "io_error",
+        "temporary_state": "not_created"
+      },
+      "note": "Named temporary candidate equal to the requested final leaf is refused before staging."
+    },
+    {
+      "id": "atomic-publish-temp-case-alias-final-refused",
+      "operation": "write_atomic_exclusive",
+      "profile": "no-links/v0",
+      "name": "a/out.bin",
+      "max_bytes": 1024,
+      "content_length": 8,
+      "runtime": {
+        "temp_name": "OUT.BIN",
+        "case_insensitive_parent": true
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "io_error",
+        "temporary_state": "not_created"
+      },
+      "note": "Named temporary candidate aliasing the final leaf on a case-insensitive parent filesystem is refused before staging."
+    },
+    {
+      "id": "atomic-publish-temp-collision-existing-file-refused",
+      "operation": "write_atomic_exclusive",
+      "profile": "no-links/v0",
+      "name": "a/out.bin",
+      "max_bytes": 1024,
+      "content_length": 8,
+      "runtime": {
+        "temp_name": "existing-temp.tmp"
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/existing-temp.tmp",
+          "kind": "regular_file",
+          "byte_length": 3
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "io_error",
+        "temporary_state": "not_created",
+        "preserves_nodes": [
+          "a/existing-temp.tmp"
+        ]
+      },
+      "note": "Exclusive staging refuses a pre-existing regular file at the temporary candidate without altering it."
+    },
+    {
+      "id": "atomic-publish-temp-collision-existing-dir-refused",
+      "operation": "write_atomic_exclusive",
+      "profile": "no-links/v0",
+      "name": "a/out.bin",
+      "max_bytes": 1024,
+      "content_length": 8,
+      "runtime": {
+        "temp_name": "existing-temp-dir"
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/existing-temp-dir",
+          "kind": "directory"
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "io_error",
+        "temporary_state": "not_created",
+        "preserves_nodes": [
+          "a/existing-temp-dir"
+        ]
+      },
+      "note": "Exclusive staging refuses a pre-existing directory at the temporary candidate without altering it."
+    },
+    {
+      "id": "atomic-publish-temp-collision-dangling-link-refused",
+      "operation": "write_atomic_exclusive",
+      "profile": "no-links/v0",
+      "name": "a/out.bin",
+      "max_bytes": 1024,
+      "content_length": 8,
+      "runtime": {
+        "temp_name": "existing-temp-link"
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/existing-temp-link",
+          "kind": "symlink",
+          "target": "nowhere.txt"
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "io_error",
+        "temporary_state": "not_created",
+        "preserves_nodes": [
+          "a/existing-temp-link"
+        ]
+      },
+      "note": "Exclusive staging never follows or replaces a pre-existing dangling symlink at the temporary candidate."
+    },
+    {
+      "id": "atomic-publish-pre-publish-cleanup-leftover",
+      "operation": "write_atomic_exclusive",
+      "profile": "no-links/v0",
+      "name": "a/out.bin",
+      "max_bytes": 1024,
+      "content_length": 8,
+      "runtime": {
+        "fault_stage": "before_publish",
+        "pre_publish_cleanup_failed": true,
+        "temp_name": ".tmp-pre-leftover"
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "io_error",
+        "temporary_state": "leftover",
+        "leftover_path": [
+          "a",
+          ".tmp-pre-leftover"
+        ]
+      },
+      "note": "Pre-publish failure whose temporary cleanup also fails refuses io_error, leaves final name absent, and reports leftover_path."
+    },
+    {
+      "id": "atomic-publish-indeterminate-unpublished",
+      "operation": "write_atomic_exclusive",
+      "profile": "no-links/v0",
+      "name": "a/out.bin",
+      "max_bytes": 1024,
+      "content_length": 8,
+      "runtime": {
+        "fault_stage": "publish_indeterminate",
+        "publish_unknown_actually_published": false
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "unknown_mutation_outcome",
+        "temporary_state": "unknown"
+      },
+      "note": "Indeterminate publish where publication did not actually happen still yields unknown_mutation_outcome."
+    },
+    {
+      "id": "atomic-publish-concurrent-create-before-publish",
+      "operation": "write_atomic_exclusive",
+      "profile": "no-links/v0",
+      "name": "a/out.bin",
+      "max_bytes": 1024,
+      "content_length": 8,
+      "runtime": {
+        "concurrent_create_before_publish": true
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "already_exists",
+        "temporary_state": "removed"
+      },
+      "note": "Final leaf is absent during staging, then a competing writer creates a/out.bin at the publish boundary; atomic no-replace refuses already_exists and leaves the competitor untouched."
     }
   ]
 }

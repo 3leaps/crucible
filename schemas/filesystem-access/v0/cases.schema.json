@@ -346,6 +346,21 @@
               "minimum": 0,
               "maximum": 9007199254740991
             },
+            "actual_content_digest": {
+              "$ref": "contract:filesystem-access/v0/common.schema.json#/$defs/content_digest"
+            },
+            "case_insensitive_parent": {
+              "type": "boolean"
+            },
+            "pre_publish_cleanup_failed": {
+              "type": "boolean"
+            },
+            "concurrent_create_before_publish": {
+              "type": "boolean"
+            },
+            "publish_unknown_actually_published": {
+              "type": "boolean"
+            },
             "fault_stage": {
               "enum": [
                 "before_publish",

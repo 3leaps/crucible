@@ -343,15 +343,22 @@ def run_schema_controls():
             False,
             "write_atomic_exclusive refusal leftover missing leftover_path",
         )
+        read_dir_req = next(r for r in requests if r["operation"] == "read_dir")
         check(
             "access-request",
-            {**requests[3], "max_entries": 65537},
+            {**read_dir_req, "max_entries": 65536},
+            True,
+            "read_dir max_entries at 65536 ceiling",
+        )
+        check(
+            "access-request",
+            {**read_dir_req, "max_entries": 65537},
             False,
             "read_dir max_entries above 65536 ceiling",
         )
         check(
             "access-request",
-            {**requests[3], "max_depth": 2},
+            {**read_dir_req, "max_depth": 2},
             False,
             "read_dir forbids max_depth",
         )
