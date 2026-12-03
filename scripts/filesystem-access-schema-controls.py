@@ -97,6 +97,18 @@ def run_schema_controls():
             },
             {
                 **request_base,
+                "operation": "write_atomic_exclusive",
+                "root_handle": "handle:root",
+                "lifetime_generation": 1,
+                "profile": "no-links/v0",
+                "name": "dir/published.json",
+                "max_bytes": 67108864,
+                "content_length": 128,
+                "content_digest": "sha256:" + "0" * 64,
+                "durability": {"sync_data": True, "sync_parent": False},
+            },
+            {
+                **request_base,
                 "operation": "read_dir",
                 "root_handle": "handle:root",
                 "lifetime_generation": 1,
@@ -165,10 +177,12 @@ def run_schema_controls():
             )
         for index, key in (
             (1, "max_bytes"),
-            (3, "max_entries"),
+            (3, "max_bytes"),
+            (3, "content_length"),
             (4, "max_entries"),
-            (4, "max_depth"),
-            (6, "right_generation"),
+            (5, "max_entries"),
+            (5, "max_depth"),
+            (7, "right_generation"),
         ):
             value = dict(requests[index])
             del value[key]
@@ -176,37 +190,175 @@ def run_schema_controls():
         for bad_depth in (0, -1, 257, True):
             check(
                 "access-request",
-                {**requests[4], "max_depth": bad_depth},
+                {**requests[5], "max_depth": bad_depth},
                 False,
                 "walk invalid max_depth " + repr(bad_depth),
             )
         check(
             "access-request",
-            {**requests[4], "max_bytes": 10},
+            {**requests[5], "max_bytes": 10},
             False,
             "walk forbids max_bytes",
         )
         check(
             "access-request",
-            {**requests[4], "max_entries": 131072},
+            {**requests[5], "max_entries": 131072},
             True,
             "walk max_entries at 131072 ceiling",
         )
         check(
             "access-request",
-            {**requests[4], "max_entries": 131073},
+            {**requests[5], "max_entries": 131073},
             False,
             "walk max_entries above 131072 ceiling",
         )
         check(
             "access-request",
-            {**requests[3], "max_entries": 65537},
+            {**requests[3], "max_bytes": 67108864, "content_length": 67108864},
+            True,
+            "write_atomic_exclusive 64 MiB exact fit",
+        )
+        check(
+            "access-request",
+            {**requests[3], "max_bytes": 0, "content_length": 0},
+            True,
+            "write_atomic_exclusive empty buffer",
+        )
+        check(
+            "access-request",
+            {**requests[3], "max_bytes": 67108865, "content_length": 67108865},
+            False,
+            "write_atomic_exclusive max_bytes above 64 MiB ceiling",
+        )
+        check(
+            "access-request",
+            {**requests[2], "content_length": 10},
+            False,
+            "create_exclusive forbids content_length",
+        )
+        check(
+            "access-request",
+            {**requests[2], "durability": {"sync_data": True}},
+            False,
+            "create_exclusive forbids durability",
+        )
+        # write_atomic_exclusive accepted & refused result schema controls
+        atomic_ok = {
+            "outcome": "accepted",
+            "operation": "write_atomic_exclusive",
+            "handle": "handle:pub",
+            "lifetime_generation": 1,
+            "mutation": "published",
+            "byte_length": 67108864,
+            "publish_status": "complete",
+            "temporary_cleanup": "removed",
+            "durability_achieved": {"data_synced": True, "parent_synced": False},
+        }
+        check(
+            "access-result", atomic_ok, True, "write_atomic_exclusive complete result"
+        )
+        check(
+            "access-result",
+            {
+                **atomic_ok,
+                "publish_status": "published_cleanup_failed",
+                "temporary_cleanup": "leftover",
+                "leftover_path": ["dir", ".tmp-atomic-001"],
+            },
+            True,
+            "write_atomic_exclusive published_cleanup_failed with leftover_path",
+        )
+        check(
+            "access-result",
+            {
+                **atomic_ok,
+                "publish_status": "published_cleanup_failed",
+                "temporary_cleanup": "leftover",
+            },
+            False,
+            "write_atomic_exclusive leftover missing leftover_path",
+        )
+        check(
+            "access-result",
+            {
+                **atomic_ok,
+                "publish_status": "complete",
+                "temporary_cleanup": "leftover",
+                "leftover_path": ["dir", ".tmp-atomic-001"],
+            },
+            False,
+            "write_atomic_exclusive complete forbids leftover",
+        )
+        check(
+            "access-result",
+            {
+                **atomic_ok,
+                "publish_status": "published_durability_unmet",
+                "durability_achieved": {"data_synced": True, "parent_synced": False},
+            },
+            True,
+            "write_atomic_exclusive published_durability_unmet valid",
+        )
+        check(
+            "access-result",
+            {
+                **atomic_ok,
+                "publish_status": "published_durability_unmet",
+                "durability_achieved": {"data_synced": True, "parent_synced": True},
+            },
+            False,
+            "write_atomic_exclusive durability_unmet forbids parent_synced true",
+        )
+        check(
+            "access-result",
+            {
+                "outcome": "refused",
+                "operation": "write_atomic_exclusive",
+                "error": {"category": "unknown_mutation_outcome"},
+                "temporary_state": "unknown",
+            },
+            True,
+            "write_atomic_exclusive unknown_mutation_outcome refusal",
+        )
+        check(
+            "access-result",
+            {
+                "outcome": "refused",
+                "operation": "write_atomic_exclusive",
+                "error": {"category": "io_error"},
+                "temporary_state": "leftover",
+                "leftover_path": ["dir", ".tmp-atomic-001"],
+            },
+            True,
+            "write_atomic_exclusive refusal with leftover_path",
+        )
+        check(
+            "access-result",
+            {
+                "outcome": "refused",
+                "operation": "write_atomic_exclusive",
+                "error": {"category": "io_error"},
+                "temporary_state": "leftover",
+            },
+            False,
+            "write_atomic_exclusive refusal leftover missing leftover_path",
+        )
+        read_dir_req = next(r for r in requests if r["operation"] == "read_dir")
+        check(
+            "access-request",
+            {**read_dir_req, "max_entries": 65536},
+            True,
+            "read_dir max_entries at 65536 ceiling",
+        )
+        check(
+            "access-request",
+            {**read_dir_req, "max_entries": 65537},
             False,
             "read_dir max_entries above 65536 ceiling",
         )
         check(
             "access-request",
-            {**requests[3], "max_depth": 2},
+            {**read_dir_req, "max_depth": 2},
             False,
             "read_dir forbids max_depth",
         )
@@ -685,6 +837,80 @@ def run_schema_controls():
             },
             False,
             "create observation mismatch",
+        )
+        for os_name, arch_name, fs_name, backend_name, mech in (
+            ("linux", "amd64", "ext4", "linux-openat-walk", "linkat_no_replace"),
+            ("darwin", "arm64", "apfs", "darwin-openat-walk", "renameatx_np_noreplace"),
+            (
+                "windows",
+                "amd64",
+                "ntfs",
+                "windows-ntcreatefile-walk",
+                "nt_set_information_file_link_no_replace",
+            ),
+            (
+                "windows",
+                "arm64",
+                "ntfs",
+                "windows-ntcreatefile-walk",
+                "nt_set_information_file_link_no_replace",
+            ),
+        ):
+            check(
+                "capability-report",
+                {
+                    **report,
+                    "cells": [
+                        {
+                            **cell,
+                            "os": os_name,
+                            "arch": arch_name,
+                            "filesystem": fs_name,
+                            "backend": backend_name,
+                            "operation": "write_atomic_exclusive",
+                            "observation_point": "final_publish",
+                            "publish_mechanism": mech,
+                            "durability_support": {
+                                "sync_data": True,
+                                "sync_parent": os_name != "windows",
+                            },
+                        }
+                    ],
+                },
+                True,
+                f"write_atomic_exclusive cell {os_name}/{arch_name}",
+            )
+        check(
+            "capability-report",
+            {
+                **report,
+                "cells": [
+                    {
+                        **cell,
+                        "operation": "write_atomic_exclusive",
+                        "observation_point": "final_publish",
+                    }
+                ],
+            },
+            False,
+            "write_atomic_exclusive cell missing publish_mechanism and durability_support",
+        )
+        check(
+            "capability-report",
+            {
+                **report,
+                "cells": [
+                    {
+                        **cell,
+                        "operation": "create_exclusive",
+                        "observation_point": "final_open",
+                        "publish_mechanism": "linkat_no_replace",
+                        "durability_support": {"sync_data": True, "sync_parent": True},
+                    }
+                ],
+            },
+            False,
+            "create_exclusive cell forbids publish_mechanism",
         )
         for key in cell:
             changed = dict(cell)
