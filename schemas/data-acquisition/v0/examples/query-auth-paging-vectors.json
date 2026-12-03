@@ -1535,6 +1535,724 @@
         "page_digests": [],
         "secret_leaked": false
       }
+    },
+    {
+      "id": "walk.secret-echo-body-raw-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "demo-secret-raw-01",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "items": [
+                1
+              ],
+              "next": "c2"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "items": [
+                "echo:demo-secret-raw-01"
+              ],
+              "next": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 1,
+        "requests_sent": 2,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series",
+          "https://example.invalid/api/v1/series?cursor=%5BREDACTED%5D"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          },
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": {
+          "pages_fetched": 1,
+          "raw_cursor": "c2"
+        },
+        "public_positions_count": 1,
+        "page_digests": [
+          "sha256:6c107353b0996770cff689a999f191fbab8f05aa17af67bc7e38e5797635f6fa"
+        ],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.secret-echo-body-encoded-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "sec/ret+99",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "items": [
+                "echo:sec%2Fret%2B99"
+              ],
+              "next": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.secret-echo-cursor-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "secret-val",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body_raw": "{\"items\":[1],\"next\":\"cur-\\u0073ecret-val\"}"
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.secret-echo-next-url-other-param-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "query",
+          "param_name": "api_key"
+        },
+        "resolved_secret": "demo-secret-q-02",
+        "paging": {
+          "style": "link_next",
+          "completion_rule": "no_next_link",
+          "page_size_max": 10,
+          "link_rel": "next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "headers": {
+              "Link": "<https://example.invalid/api/v1/series?token=demo-secret-q-02&page=2>; rel=\"next\""
+            },
+            "body": {
+              "items": [
+                1
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series?api_key=%5BREDACTED%5D"
+        ],
+        "redacted_headers": [
+          {}
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.secret-echo-next-url-header-placement-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "demo-secret-h-03",
+        "paging": {
+          "style": "link_next",
+          "completion_rule": "no_next_link",
+          "page_size_max": 10,
+          "link_rel": "next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "headers": {
+              "Link": "<https://example.invalid/api/v1/series?api_key=demo-secret-h-03&page=2>; rel=\"next\""
+            },
+            "body": {
+              "items": [
+                1
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.query-placement-echo-percent-encoded-name-stripped",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "query",
+          "param_name": "api_key"
+        },
+        "resolved_secret": "demo-secret-q-04",
+        "paging": {
+          "style": "link_next",
+          "completion_rule": "no_next_link",
+          "page_size_max": 10,
+          "link_rel": "next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "headers": {
+              "Link": "<https://example.invalid/api/v1/series?api%5Fkey=demo-secret-q-04&page=2>; rel=\"next\""
+            },
+            "body": {
+              "items": [
+                1
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {},
+            "body": {
+              "items": [
+                2
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "complete",
+        "stop_reason": null,
+        "pages_fetched": 2,
+        "requests_sent": 2,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series?api_key=%5BREDACTED%5D",
+          "https://example.invalid/api/v1/series?%5BREDACTED%5D"
+        ],
+        "redacted_headers": [
+          {},
+          {}
+        ],
+        "private_journal_last": {
+          "pages_fetched": 2
+        },
+        "public_positions_count": 2,
+        "page_digests": [
+          "sha256:278d9fab4402d2b67f59b2d1cb9a917c7c80932439f364b75710fb1d96436ee3",
+          "sha256:7e8187108fe90073568f42b6868944f17f56d9c95eb2b0383e1111f4be2253a2"
+        ],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.secret-echo-body-mixed-case-percent-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "sec+ret:99",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "items": [
+                "echo:sec%2Bret%3a99"
+              ],
+              "next": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.secret-echo-body-unreserved-percent-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "secret-val",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "items": [
+                "echo:%73ecret-val"
+              ],
+              "next": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.secret-echo-body-json-escaped-value-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "secret-val",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body_raw": "{\"items\":[\"\\u0073ecret-val\"],\"next\":null}"
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.secret-echo-body-json-escaped-key-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "secret-val",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body_raw": "{\"\\u0073ecret-val\":1,\"items\":[1],\"next\":null}"
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.secret-echo-literal-percent-partial-encoded-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "ab%41c/de",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "items": [
+                "ab%41c/d%65"
+              ],
+              "next": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.secret-echo-adjacent-percent-boundary-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "deadbeef",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "items": [
+                "%dead%62eef"
+              ],
+              "next": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.secret-echo-percent25-literal-choice-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "%25abcde",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "items": [
+                "%25abcde"
+              ],
+              "next": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.secret-echo-percent25-encoded-choice-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "%abcdefg",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "items": [
+                "%25abcdefg"
+              ],
+              "next": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
     }
   ]
 }
