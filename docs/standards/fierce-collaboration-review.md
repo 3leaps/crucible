@@ -756,3 +756,84 @@ manifest records `{slug, version}` resolved against each org's own role catalog.
 That split is what lets an adopting org **link** the standard and the seat contract
 while running its own prompts — no fork, no drift, and cross-org panels still speak
 one seat vocabulary.
+
+## 13. Portable run-attempt record (`review-run-attempt`, `v0`)
+
+`schemas/review-journal/v0/review-run-attempt.schema.json` defines a standalone
+sibling record in `contract: review-journal/v0` (registered under
+`object_schemas` in `contract.json`, preserving `review-manifest.schema.json` as
+`entry_schema`). A producer emits one record per seat execution attempt —
+including timeouts, cancellations, and retries — without requiring an active
+journal manifest.
+
+### 13.1 Portable allowlist and digest encoding
+
+Only typed symbolic identifiers and cryptographic digests are portable. Local
+filesystem paths, command lines, environment values, prompt bodies, and raw
+report prose MUST NOT appear in a portable run-attempt record.
+
+- Structured values hashed as canonical JSON use RFC 8785 (JCS); supplied
+  artifacts (prompts, templates, scope/exclusions sections, captured reports)
+  hash their exact bytes.
+- SHA-256 digests encode as `sha256:` followed by 64 lowercase hexadecimal
+  digits.
+- Git anchors preserve their declared `target.object_format` (`sha1` -> 40 hex,
+  `sha256` -> 64 hex) using `git-commit:<alg>:<hex>` and `git-tree:<alg>:<hex>`.
+- For dirty working trees, `target.snapshot_digest` pins the frozen input
+  snapshot; an unresolved snapshot leaves `target.binding` as `unverified` with
+  an explicit `unverified_reason`.
+
+### 13.2 Vocabulary mapping (`mapping_version: "v0"`)
+
+Report recommendations, journal gates, finding verdicts, and audit outcomes are
+distinct vocabularies and MUST NOT be substituted for one another. A native
+`revision: "v0"` audit record uses the canonical audit compatibility check
+below whether or not `mapping_version` is present. Omitting `mapping_version`
+means the producer asserts no historical normalization — readers MUST NOT infer
+a provenance claim from an absent field. An importer translating a historical
+spelling MUST record the `mapping_version` it actually used (`"v0"` in this
+release), and readers MUST reject any unsupported explicit `mapping_version`.
+Under the native `v0` compatibility rules, authored audit outcomes correspond
+to report recommendations (`accept`, `accept-with-follow-ups`,
+`request-changes`, `block`, `reject`, `no-verdict`) as follows:
+
+| Audit outcome (`mode: "audit"`) | Report recommendation (`report.recommendation`) |
+| --- | --- |
+| `pass` | `accept` |
+| `pass-with-findings` | `accept-with-follow-ups` |
+| `needs-info` | `no-verdict` |
+| `fail` | `block` or `request-changes` (by severity) |
+
+Finding verdicts (`confirmed`, `refuted`, `uncertain`) belong to individual
+findings, not to an audit outcome or report recommendation. Journal gates
+(`align`, `changes`, `accepted`, `blocker`) are decisions issued solely by a
+designated authority, not a function of a recommendation — for example, a
+designated seat may issue `accepted` after accounting for follow-ups, or
+`blocker` / `changes` when holding a tree (v0 defines no separate `rejected`
+gate token). A report recommendation alone never issues a journal gate or
+establishes audit conformance, and an active hold on an earlier tree remains
+attributable to its seat and tree until resolved by an authorized disposition on
+the applicable tree.
+
+### 13.3 Verification layers and pilot cycle time
+
+Negative controls are partitioned by the layer that establishes them:
+
+- **Schema layer** (`review-run-attempt.schema.json`): field allowlist,
+  positive `round`, symbolic reference syntax, digest/Git-anchor format parity,
+  `verified` non-`unknown` anchor requirements, closed recommendation enum,
+  `no-report`/`fail` report contradictions, non-negative counts, and
+  classification floor.
+- **Set layer** (`validate-review-run-attempt-set.py`): breakdown sums vs
+  `counts.total`, `ended_at >= started_at`, idempotent vs conflicting
+  `attempt_id` reuse, `retry_of` same-seat/same-round/same-tree linkage,
+  cross-tree gate anchoring, joined journal ceiling enforcement, amended-tree
+  hold attribution, and audit-outcome mapping consistency.
+- **Execution-evidence layer**: verifying `target.binding: "verified"` against
+  runner evidence for moved targets and resolved dirty-input snapshots.
+
+When optional review-log milestones (`requested` and `disposition-relied-on`)
+are joined alongside attempt records, review cycle time is the elapsed interval
+between those UTC milestones (distinct from summed runner `elapsed_ms`). If
+either milestone is missing or unordered, cycle time MUST be reported as
+`unknown` with the missing evidence identified.

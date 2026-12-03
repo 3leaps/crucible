@@ -1,0 +1,78 @@
+{
+  "type": "review-run-attempt",
+  "revision": "v0",
+  "review_id": "sample-catalog-review",
+  "attempt_id": "attempt-004",
+  "retry_of": "attempt-003",
+  "round": 2,
+  "seat": "devrev",
+  "mode": "review",
+  "target": {
+    "repo": "example/catalog",
+    "base": "git-commit:sha1:1111111111111111111111111111111111111111",
+    "head": "git-commit:sha1:2222222222222222222222222222222222222222",
+    "tree": "git-tree:sha1:3333333333333333333333333333333333333333",
+    "object_format": "sha1",
+    "observed_base": "git-commit:sha1:1111111111111111111111111111111111111111",
+    "observed_head": "git-commit:sha1:2222222222222222222222222222222222222222",
+    "observed_tree": "git-tree:sha1:3333333333333333333333333333333333333333",
+    "binding": "verified"
+  },
+  "scope_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "exclusions_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "prior_response_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "template_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "role_prompt": {
+    "slug": "devrev",
+    "version": "1.0.0",
+    "digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  },
+  "participant": {
+    "id": "reviewer-blue",
+    "kind": "agent",
+    "reasoner": {
+      "name": "example-family",
+      "version": "1"
+    }
+  },
+  "execution": {
+    "harness": "example-runner",
+    "mode": "headless",
+    "capture": "structured-output"
+  },
+  "started_at": "2026-12-02T12:04:00Z",
+  "ended_at": "2026-12-02T12:08:00Z",
+  "elapsed_ms": 240000,
+  "elapsed_clock": "runner-monotonic",
+  "provider_ref": "example-provider",
+  "effort": "high",
+  "tier": "unknown",
+  "usage": {
+    "input_tokens": 3200,
+    "output_tokens": 480,
+    "billed_amount": "unknown"
+  },
+  "execution_outcome": "completed",
+  "report": {
+    "validation": "pass",
+    "schema_ref": "example-report-v1",
+    "digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "recommendation": "accept-with-follow-ups",
+    "counts": {
+      "total": 1,
+      "severity_rubric": "example-report-v1",
+      "by_severity": {
+        "Low": 1
+      },
+      "by_basis": "unknown",
+      "by_defect_class": "unknown",
+      "by_scope": {
+        "in-scope": 1
+      }
+    }
+  },
+  "classification": {
+    "sensitivity": "1-confidential",
+    "access_tier": "unknown"
+  }
+}

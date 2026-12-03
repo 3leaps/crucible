@@ -1,4 +1,8 @@
 {
   "capability": "contract: review-journal/v0",
-  "entry_schema": "review-manifest.schema.json"
+  "entry_schema": "review-manifest.schema.json",
+  "object_schemas": {
+    "review-event": "review-event.schema.json",
+    "review-run-attempt": "review-run-attempt.schema.json"
+  }
 }

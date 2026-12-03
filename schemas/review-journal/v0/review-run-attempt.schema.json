@@ -1,0 +1,526 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:review-journal/v0/review-run-attempt.schema.json",
+  "title": "Review Run-Attempt Record",
+  "description": "Standalone portable sibling record in contract: review-journal/v0 capturing one reviewer seat execution attempt, its pinned target binding, execution outcome, and validated report summary. Portable allowlist only: symbolic identifiers and cryptographic digests, never local filesystem paths, command lines, environment values, prompts, or raw report text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "revision",
+    "review_id",
+    "attempt_id",
+    "round",
+    "seat",
+    "mode",
+    "target",
+    "scope_digest",
+    "exclusions_digest",
+    "role_prompt",
+    "participant",
+    "execution",
+    "started_at",
+    "ended_at",
+    "elapsed_ms",
+    "elapsed_clock",
+    "execution_outcome",
+    "report",
+    "classification"
+  ],
+  "$defs": {
+    "symbolic_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "not": { "const": "unknown" }
+    },
+    "symbolic_or_unknown": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "sha256_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "sha256_or_unknown": {
+      "oneOf": [
+        { "$ref": "#/$defs/sha256_digest" },
+        { "const": "unknown" }
+      ]
+    },
+    "utc_instant": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "seat": {
+      "anyOf": [
+        {
+          "enum": [
+            "author",
+            "cxotech",
+            "entarch",
+            "secrev",
+            "devrev",
+            "devlead",
+            "qa",
+            "field",
+            "maintainer"
+          ]
+        },
+        { "type": "string", "pattern": "^x-[a-z0-9-]+$" }
+      ]
+    },
+    "sensitivity": {
+      "enum": [
+        "unknown",
+        "0-public",
+        "1-confidential",
+        "2-blinded",
+        "3-proprietary",
+        "4-personal",
+        "5-privileged",
+        "6-eyes-only"
+      ]
+    },
+    "access_tier": {
+      "enum": ["unknown", "public", "internal", "restricted", "privileged", "eyes-only"]
+    },
+    "reasoner": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {
+            "name": { "$ref": "#/$defs/symbolic_id" },
+            "version": { "$ref": "#/$defs/symbolic_or_unknown" }
+          }
+        },
+        { "const": "not-exposed" }
+      ]
+    },
+    "count_map": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "scope_count_map": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "in-scope": { "type": "integer", "minimum": 0 },
+        "outside-scope": { "type": "integer", "minimum": 0 },
+        "unresolved": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "properties": {
+    "type": { "const": "review-run-attempt" },
+    "revision": { "const": "v0" },
+    "review_id": { "$ref": "#/$defs/symbolic_id" },
+    "attempt_id": { "$ref": "#/$defs/symbolic_id" },
+    "retry_of": { "$ref": "#/$defs/symbolic_id" },
+    "round": { "type": "integer", "minimum": 1 },
+    "seat": { "$ref": "#/$defs/seat" },
+    "mode": { "enum": ["review", "audit"] },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repo",
+        "base",
+        "head",
+        "tree",
+        "object_format",
+        "observed_base",
+        "observed_head",
+        "observed_tree",
+        "binding"
+      ],
+      "properties": {
+        "repo": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+        },
+        "object_format": { "enum": ["sha1", "sha256"] },
+        "base": { "type": "string" },
+        "head": { "type": "string" },
+        "tree": { "type": "string" },
+        "observed_base": { "type": "string" },
+        "observed_head": { "type": "string" },
+        "observed_tree": { "type": "string" },
+        "snapshot_digest": { "$ref": "#/$defs/sha256_or_unknown" },
+        "binding": { "enum": ["verified", "unverified"] },
+        "unverified_reason": {
+          "enum": [
+            "dirty-inputs-unbound",
+            "target-moved",
+            "unknown-target",
+            "snapshot-unresolved",
+            "evidence-unavailable"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "object_format": { "const": "sha1" } } },
+          "then": {
+            "properties": {
+              "base": { "pattern": "^(unknown|git-commit:sha1:[0-9a-f]{40})$" },
+              "head": { "pattern": "^(unknown|git-commit:sha1:[0-9a-f]{40})$" },
+              "tree": { "pattern": "^(unknown|git-tree:sha1:[0-9a-f]{40})$" },
+              "observed_base": { "pattern": "^(unknown|git-commit:sha1:[0-9a-f]{40})$" },
+              "observed_head": { "pattern": "^(unknown|git-commit:sha1:[0-9a-f]{40})$" },
+              "observed_tree": { "pattern": "^(unknown|git-tree:sha1:[0-9a-f]{40})$" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "object_format": { "const": "sha256" } } },
+          "then": {
+            "properties": {
+              "base": { "pattern": "^(unknown|git-commit:sha256:[0-9a-f]{64})$" },
+              "head": { "pattern": "^(unknown|git-commit:sha256:[0-9a-f]{64})$" },
+              "tree": { "pattern": "^(unknown|git-tree:sha256:[0-9a-f]{64})$" },
+              "observed_base": { "pattern": "^(unknown|git-commit:sha256:[0-9a-f]{64})$" },
+              "observed_head": { "pattern": "^(unknown|git-commit:sha256:[0-9a-f]{64})$" },
+              "observed_tree": { "pattern": "^(unknown|git-tree:sha256:[0-9a-f]{64})$" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "binding": { "const": "verified" } } },
+          "then": {
+            "not": { "required": ["unverified_reason"] },
+            "properties": {
+              "base": { "not": { "const": "unknown" } },
+              "head": { "not": { "const": "unknown" } },
+              "tree": { "not": { "const": "unknown" } },
+              "observed_base": { "not": { "const": "unknown" } },
+              "observed_head": { "not": { "const": "unknown" } },
+              "observed_tree": { "not": { "const": "unknown" } },
+              "snapshot_digest": { "not": { "const": "unknown" } }
+            }
+          },
+          "else": {
+            "required": ["unverified_reason"]
+          }
+        }
+      ]
+    },
+    "scope_digest": { "$ref": "#/$defs/sha256_or_unknown" },
+    "exclusions_digest": { "$ref": "#/$defs/sha256_or_unknown" },
+    "prior_response_digest": { "$ref": "#/$defs/sha256_or_unknown" },
+    "template_digest": { "$ref": "#/$defs/sha256_or_unknown" },
+    "role_prompt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug", "version", "digest"],
+      "properties": {
+        "slug": { "$ref": "#/$defs/symbolic_id" },
+        "version": { "$ref": "#/$defs/symbolic_or_unknown" },
+        "digest": { "$ref": "#/$defs/sha256_or_unknown" }
+      }
+    },
+    "participant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind"],
+      "properties": {
+        "id": { "$ref": "#/$defs/symbolic_id" },
+        "kind": { "enum": ["agent", "human"] },
+        "reasoner": { "$ref": "#/$defs/reasoner" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "agent" } } },
+          "then": { "required": ["reasoner"] }
+        }
+      ]
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["harness", "mode", "capture"],
+      "properties": {
+        "harness": { "$ref": "#/$defs/symbolic_id" },
+        "profile_ref": { "$ref": "#/$defs/symbolic_id" },
+        "environment_ref": { "$ref": "#/$defs/symbolic_id" },
+        "mode": { "enum": ["interactive", "headless", "subagent"] },
+        "capture": {
+          "enum": [
+            "channel-post",
+            "last-message-file",
+            "structured-output",
+            "session-transcript"
+          ]
+        }
+      }
+    },
+    "provider_ref": { "$ref": "#/$defs/symbolic_or_unknown" },
+    "effort": { "$ref": "#/$defs/symbolic_or_unknown" },
+    "tier": { "$ref": "#/$defs/symbolic_or_unknown" },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input_tokens": {
+          "oneOf": [
+            { "type": "integer", "minimum": 0 },
+            { "const": "unknown" }
+          ]
+        },
+        "output_tokens": {
+          "oneOf": [
+            { "type": "integer", "minimum": 0 },
+            { "const": "unknown" }
+          ]
+        },
+        "billed_amount": {
+          "oneOf": [
+            { "const": "unknown" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["currency", "amount"],
+              "properties": {
+                "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+                "amount": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,8})?$" }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "started_at": { "$ref": "#/$defs/utc_instant" },
+    "ended_at": { "$ref": "#/$defs/utc_instant" },
+    "elapsed_ms": {
+      "oneOf": [
+        { "type": "integer", "minimum": 0 },
+        { "const": "unknown" }
+      ]
+    },
+    "elapsed_clock": { "$ref": "#/$defs/symbolic_or_unknown" },
+    "execution_outcome": {
+      "enum": ["completed", "failed", "timed-out", "cancelled", "interrupted"]
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["validation", "counts"],
+      "properties": {
+        "validation": { "enum": ["pass", "fail", "skipped", "no-report"] },
+        "schema_ref": { "$ref": "#/$defs/symbolic_id" },
+        "schema_version_or_digest": {
+          "oneOf": [
+            { "$ref": "#/$defs/sha256_digest" },
+            {
+              "allOf": [
+                { "$ref": "#/$defs/symbolic_id" },
+                { "not": { "pattern": "^sha256:" } }
+              ]
+            }
+          ]
+        },
+        "digest": { "$ref": "#/$defs/sha256_digest" },
+        "recommendation": {
+          "enum": [
+            "accept",
+            "accept-with-follow-ups",
+            "request-changes",
+            "block",
+            "reject",
+            "no-verdict"
+          ]
+        },
+        "audit_outcome": {
+          "enum": ["pass", "pass-with-findings", "needs-info", "fail"]
+        },
+        "counts": {
+          "oneOf": [
+            { "const": "unknown" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["total", "severity_rubric"],
+              "properties": {
+                "total": { "type": "integer", "minimum": 0 },
+                "severity_rubric": { "$ref": "#/$defs/symbolic_id" },
+                "by_severity": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/count_map" },
+                    { "const": "unknown" }
+                  ]
+                },
+                "by_basis": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/count_map" },
+                    { "const": "unknown" }
+                  ]
+                },
+                "by_defect_class": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/count_map" },
+                    { "const": "unknown" }
+                  ]
+                },
+                "by_scope": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/scope_count_map" },
+                    { "const": "unknown" }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "validation": { "const": "pass" } } },
+          "then": {
+            "required": ["schema_ref", "digest", "recommendation"]
+          }
+        },
+        {
+          "if": { "properties": { "validation": { "const": "fail" } } },
+          "then": {
+            "required": ["schema_ref", "digest"],
+            "not": { "anyOf": [{ "required": ["recommendation"] }, { "required": ["audit_outcome"] }] },
+            "properties": {
+              "counts": { "const": "unknown" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "validation": { "const": "skipped" } } },
+          "then": {
+            "required": ["digest"],
+            "not": { "anyOf": [{ "required": ["recommendation"] }, { "required": ["audit_outcome"] }] },
+            "properties": {
+              "counts": { "const": "unknown" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "validation": { "const": "no-report" } } },
+          "then": {
+            "not": {
+              "anyOf": [
+                { "required": ["digest"] },
+                { "required": ["recommendation"] },
+                { "required": ["audit_outcome"] },
+                { "required": ["schema_ref"] }
+              ]
+            },
+            "properties": {
+              "counts": { "const": "unknown" }
+            }
+          }
+        }
+      ]
+    },
+    "classification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sensitivity", "access_tier"],
+      "properties": {
+        "sensitivity": { "$ref": "#/$defs/sensitivity" },
+        "access_tier": { "$ref": "#/$defs/access_tier" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "sensitivity": { "const": "unknown" } } },
+          "then": { "properties": { "access_tier": { "const": "unknown" } } }
+        },
+        {
+          "if": { "properties": { "sensitivity": { "const": "0-public" } } },
+          "then": {
+            "properties": {
+              "access_tier": {
+                "enum": ["public", "internal", "restricted", "privileged", "eyes-only"]
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "sensitivity": { "const": "1-confidential" } } },
+          "then": {
+            "properties": {
+              "access_tier": { "enum": ["internal", "restricted", "privileged", "eyes-only"] }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "sensitivity": { "const": "2-blinded" } } },
+          "then": {
+            "properties": {
+              "access_tier": { "enum": ["internal", "restricted", "privileged", "eyes-only"] }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "sensitivity": { "const": "3-proprietary" } } },
+          "then": {
+            "properties": {
+              "access_tier": { "enum": ["restricted", "privileged", "eyes-only"] }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "sensitivity": { "const": "4-personal" } } },
+          "then": {
+            "properties": {
+              "access_tier": { "enum": ["privileged", "eyes-only"] }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "sensitivity": { "const": "5-privileged" } } },
+          "then": {
+            "properties": {
+              "access_tier": { "enum": ["privileged", "eyes-only"] }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "sensitivity": { "const": "6-eyes-only" } } },
+          "then": {
+            "properties": {
+              "access_tier": { "const": "eyes-only" }
+            }
+          }
+        }
+      ]
+    },
+    "job_ref": { "$ref": "#/$defs/symbolic_id" },
+    "process_run_ref": { "$ref": "#/$defs/symbolic_id" },
+    "mapping_version": { "const": "v0" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "mode": { "const": "review" } } },
+      "then": {
+        "properties": {
+          "report": {
+            "not": { "required": ["audit_outcome"] }
+          }
+        }
+      }
+    }
+  ]
+}
