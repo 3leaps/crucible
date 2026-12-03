@@ -299,6 +299,28 @@
           "if": {
             "properties": {
               "operation": {
+                "const": "walk"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "observation_point": {
+                "const": "directory_enumeration"
+              },
+              "adversary_level": {
+                "const": "stable_tree"
+              },
+              "enforcement": {
+                "const": "manual_stepwise"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
                 "const": "stat"
               }
             }

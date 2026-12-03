@@ -4,7 +4,7 @@ description: "Root-relative name admission, held-object access profiles and boun
 category: "standards"
 status: "draft"
 version: "0.0.0"
-lastUpdated: "2026-11-13"
+lastUpdated: "2026-12-02"
 maintainer: "core-standards"
 reviewers: ["architecture", "security", "development"]
 approvers: ["lead-maintainer"]
@@ -24,11 +24,12 @@ standard. MUST, MUST NOT and MAY state requirements of the candidate contract.
 Adopters pin an exact revision; v0 can change before stabilization.
 
 The operations are root acquisition, bounded regular-file read, exclusive
-regular-file creation, bounded non-recursive directory listing, and metadata or
-identity inspection of held objects. Recursive walking, replacement, deletion,
-publication, durability, storage transactions and authorization policy are outside
-this contract. Acquiring a root requires caller authority; a conforming name or
-capability report grants no authority.
+regular-file creation, bounded non-recursive directory listing, bounded
+no-follow recursive directory walking, and metadata or identity inspection of
+held objects. Replacement, deletion, publication, durability, storage
+transactions, link-following walks, filtering/globbing, and authorization policy
+are outside this contract. Acquiring a root requires caller authority; a
+conforming name or capability report grants no authority.
 
 Schema validation checks structure. The logical evaluator checks authored recipe
 expectations. Neither proves native filesystem enforcement, race resistance or
@@ -188,6 +189,7 @@ mode and filesystem policies require explicitly qualified extensions.
 | `open_read`        | Resolve under the requested profile; open a regular file, enforce `max_bytes` on bytes actually read, and refuse overflow with `bound_exceeded`. |
 | `create_exclusive` | Resolve an existing parent under the profile; create a regular file only if the final entry is absent. No automatic parent creation.             |
 | `read_dir`         | Resolve one directory; observe its immediate entries, bounded by `max_entries`; no recursion.                                                    |
+| `walk`             | Resolve one start directory under the requested profile, then descend handle-relative and no-follow, bounded by `max_entries` and `max_depth`.   |
 | `stat`             | Inspect a currently held handle, with its lifetime generation; never re-lookup a name.                                                           |
 | `same_object`      | Compare raw object identities of currently held handles under F6.                                                                                |
 
@@ -232,6 +234,88 @@ Order is unspecified and listings need not be snapshots under concurrent change.
 If invalid encoding and overflow coexist, the first observed fault may determine
 the error; native mixed-fault directories have no single portable error priority.
 Reference cases isolate these faults.
+
+`walk` resolves its start `name` under the requested profile (`containment/v0`
+or `no-links/v0`) using the same F1/F3 rules as `read_dir`, producing a held
+start directory at depth `0`. Below the start directory, descent MUST NEVER
+follow a symlink or Windows reparse point under either profile: symlinks and
+reparse points are reported as observations (`kind: "symlink"` or
+`"reparse_point"`, `descent: "not_applicable"`) and are never traversed. Each
+subdirectory opened for descent MUST be opened directory-only and no-follow
+relative to its currently held parent handle using the F2/F3 open sequences
+(`O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC` on Unix; `NtCreateFile` with
+`FILE_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT` relative to the parent handle on
+Windows). Implementations MUST NOT join observed names into a path string and
+re-resolve from the root.
+
+Both `max_entries` (`0..131072`; `read_dir` retains its separate `65536`
+ceiling) and `max_depth` (`1..256`) are mandatory on every `walk` request.
+Immediate children of the opened start directory have `depth: 1`; children of a
+descended depth-`d` directory have `depth: d + 1`. Every returned entry carries
+an `observed_path` (an ordered array of raw representable `observed-name`
+components representing the physical path relative to the held root, preserving
+reserved or aliasing spellings without normalizing them or promoting them into
+valid resolution inputs), `kind` (using the `read_dir` vocabulary), `depth`, and
+`descent`. Under `containment/v0`, because the start `name` may traverse a
+relative symlink, the leading components of `observed_path` can differ from the
+caller's request `name`. Entries omit object identity: a walk is observational
+and never establishes held-handle continuity under F6; callers needing
+continuity hold an opened handle and compare held handles via `stat` /
+`same_object`. Special objects (FIFO, socket, device) are reported as
+`kind: "other"` with `descent: "not_applicable"` and MUST NEVER be opened. `.`
+and `..` bookkeeping entries and the start directory itself are excluded from
+`entries`.
+
+`max_entries` counts every returned entry across the entire walk, including
+depth-pruned directories, symlinks, reparse points, and special objects. An
+exact fit (`len(entries) == max_entries` with no additional in-scope entry)
+succeeds; any additional in-scope entry refuses the entire walk with
+`bound_exceeded` and no success payload or partial entries. Directories observed
+at `depth < max_depth` are descended (`descent: "descended"`). Directories
+observed at `depth == max_depth` are reported with
+`descent: "not_descended_depth_limit"` and are not opened for descent; if any
+directory is pruned by depth, result-level `depth_pruned` MUST be `true`
+(otherwise `false`). A successful `walk` claims completeness within `max_depth`
+under its declared capability cell and makes no assertion about descendants of
+pruned directories or about snapshot consistency under concurrent mutation.
+
+Any failure during a required descent or enumeration refuses the entire walk
+with no success payload or partial entries, preserving the first observed F7
+category. A refused `walk` result MAY carry an optional top-level
+`observed_path` (using the same `observed-relative-path` component array, while
+keeping the shared `error` object closed) naming the first failing observed
+in-root entry or the verified directory whose enumeration failed, restricted to
+`invalid_name`, `wrong_type`, `policy_denied`, `io_error`, and `not_found`.
+Implementations MUST omit `observed_path` on `bound_exceeded`,
+`unsupported_capability`, non-`walk` refusals, and any fault without a verified,
+representable in-root observation (never copying link targets, host paths,
+unverified request names, or lossy substitutes for unrepresentable names). In
+particular:
+- When `capabilities.no_xdev: true` is requested, crossing a mount boundary
+  (including a same-device bind mount) during descent yields `policy_denied` /
+  `cross_device`; an adapter that cannot enforce `no_xdev` refuses before acting
+  with `unsupported_capability`.
+- An entry observed as a directory that turns out to be a symlink, special
+  object, or non-directory when opened for required descent refuses the whole
+  walk (`policy_denied` / `link_refused`, `policy_denied` / `special_file`, or
+  `wrong_type` under the F2/F7 first-violation rules).
+- An observed directory whose raw component spelling is inadmissible under F1
+  portable admission (for example a Windows reserved device name, a trailing
+  dot/space, or a colon) MUST NOT be silently omitted or resolved through an
+  alternate lookup: if it must be descended (`depth < max_depth`), the portable
+  contract refuses the entire walk with `invalid_name`; if it lies at
+  `depth == max_depth`, it is reported with `descent: "not_descended_depth_limit"`
+  without descent. As a practical consequence on Linux and macOS, a single
+  directory containing a colon (such as `2026-12-02T10:00`) makes a tree
+  unwalkable past its parent's depth under this revision.
+- Enumeration and traversal order are unspecified; conformance comparisons check
+  `(observed_path, kind, depth, descent)` order-independently while preserving
+  multiplicity so duplicate entries cannot be hidden by set conversion.
+
+In capability reports (F5), `walk` is a separate operation from `read_dir`: a
+`read_dir` cell never implies `walk`. Manual stepwise walkers qualify `walk`
+under `stable_tree` only; `walk` MUST NOT claim `concurrent_rename_resistant` or
+`kernel_atomic`.
 
 ## F5 — Capability selection and claim boundaries
 

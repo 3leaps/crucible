@@ -14,7 +14,7 @@
     },
     "profile": { "enum": ["containment/v0", "no-links/v0"] },
     "operation": {
-      "enum": ["open_root", "open_read", "create_exclusive", "read_dir", "stat", "same_object"]
+      "enum": ["open_root", "open_read", "create_exclusive", "read_dir", "walk", "stat", "same_object"]
     },
     "adversary": { "enum": ["stable_tree", "concurrent_rename_resistant"] },
     "backend": {

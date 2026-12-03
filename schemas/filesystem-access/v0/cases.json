@@ -1,5 +1,7 @@
 {
-  "capabilities": ["contract: filesystem-access/v0"],
+  "capabilities": [
+    "contract: filesystem-access/v0"
+  ],
   "cases": [
     {
       "id": "basic-nolinks-read",
@@ -259,7 +261,9 @@
       "expected": {
         "outcome": "refused",
         "category": "already_exists",
-        "preserves_nodes": ["a/new"]
+        "preserves_nodes": [
+          "a/new"
+        ]
       }
     },
     {
@@ -565,7 +569,9 @@
       "expected": {
         "outcome": "refused",
         "category": "already_exists",
-        "preserves_nodes": ["a/file"]
+        "preserves_nodes": [
+          "a/file"
+        ]
       }
     },
     {
@@ -586,7 +592,9 @@
       "expected": {
         "outcome": "refused",
         "category": "already_exists",
-        "preserves_nodes": ["a/file"]
+        "preserves_nodes": [
+          "a/file"
+        ]
       }
     },
     {
@@ -608,7 +616,9 @@
       "expected": {
         "outcome": "refused",
         "category": "already_exists",
-        "preserves_nodes": ["a/new"]
+        "preserves_nodes": [
+          "a/new"
+        ]
       }
     },
     {
@@ -1680,6 +1690,798 @@
         "outcome": "refused",
         "category": "io_error"
       }
+    },
+    {
+      "id": "walk-nested-tree",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a",
+      "max_entries": 16,
+      "max_depth": 3,
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/sub",
+          "kind": "directory"
+        },
+        {
+          "path": "a/sub/leaf.txt",
+          "kind": "regular_file",
+          "byte_length": 4
+        },
+        {
+          "path": "a/top.txt",
+          "kind": "regular_file",
+          "byte_length": 2
+        }
+      ],
+      "expected": {
+        "outcome": "accepted",
+        "resolved_path": "a",
+        "depth_pruned": false,
+        "entries": [
+          {
+            "observed_path": [
+              "a",
+              "sub"
+            ],
+            "kind": "directory",
+            "depth": 1,
+            "descent": "descended"
+          },
+          {
+            "observed_path": [
+              "a",
+              "sub",
+              "leaf.txt"
+            ],
+            "kind": "regular_file",
+            "depth": 2,
+            "descent": "not_applicable"
+          },
+          {
+            "observed_path": [
+              "a",
+              "top.txt"
+            ],
+            "kind": "regular_file",
+            "depth": 1,
+            "descent": "not_applicable"
+          }
+        ]
+      },
+      "note": "Bounded no-follow walk over a nested tree reports root-relative observed paths and depths."
+    },
+    {
+      "id": "walk-containment-start-link",
+      "operation": "walk",
+      "profile": "containment/v0",
+      "name": "entry",
+      "max_entries": 16,
+      "max_depth": 3,
+      "recipe": [
+        {
+          "path": "real",
+          "kind": "directory"
+        },
+        {
+          "path": "real/file.txt",
+          "kind": "regular_file",
+          "byte_length": 3
+        },
+        {
+          "path": "real/inner-link",
+          "kind": "symlink",
+          "target": "../other"
+        },
+        {
+          "path": "other",
+          "kind": "directory"
+        },
+        {
+          "path": "other/hidden.txt",
+          "kind": "regular_file",
+          "byte_length": 5
+        },
+        {
+          "path": "entry",
+          "kind": "symlink",
+          "target": "real"
+        }
+      ],
+      "expected": {
+        "outcome": "accepted",
+        "resolved_path": "real",
+        "depth_pruned": false,
+        "entries": [
+          {
+            "observed_path": [
+              "real",
+              "file.txt"
+            ],
+            "kind": "regular_file",
+            "depth": 1,
+            "descent": "not_applicable"
+          },
+          {
+            "observed_path": [
+              "real",
+              "inner-link"
+            ],
+            "kind": "symlink",
+            "depth": 1,
+            "descent": "not_applicable"
+          }
+        ]
+      },
+      "note": "Start name resolves under containment/v0, while descent below the start directory never follows links."
+    },
+    {
+      "id": "walk-observes-outside-link-nolinks",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a",
+      "max_entries": 16,
+      "max_depth": 3,
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/escape",
+          "kind": "symlink",
+          "target": "../../outside"
+        },
+        {
+          "path": "outside",
+          "kind": "directory",
+          "outside_root": true
+        },
+        {
+          "path": "outside/sentinel",
+          "kind": "regular_file",
+          "byte_length": 6,
+          "outside_root": true
+        }
+      ],
+      "expected": {
+        "outcome": "accepted",
+        "resolved_path": "a",
+        "depth_pruned": false,
+        "entries": [
+          {
+            "observed_path": [
+              "a",
+              "escape"
+            ],
+            "kind": "symlink",
+            "depth": 1,
+            "descent": "not_applicable"
+          }
+        ]
+      },
+      "note": "Symlink to an outside sentinel is reported as a symlink observation and never followed under no-links/v0."
+    },
+    {
+      "id": "walk-observes-outside-link-containment",
+      "operation": "walk",
+      "profile": "containment/v0",
+      "name": "a",
+      "max_entries": 16,
+      "max_depth": 3,
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/escape",
+          "kind": "symlink",
+          "target": "../../outside"
+        },
+        {
+          "path": "outside",
+          "kind": "directory",
+          "outside_root": true
+        },
+        {
+          "path": "outside/sentinel",
+          "kind": "regular_file",
+          "byte_length": 6,
+          "outside_root": true
+        }
+      ],
+      "expected": {
+        "outcome": "accepted",
+        "resolved_path": "a",
+        "depth_pruned": false,
+        "entries": [
+          {
+            "observed_path": [
+              "a",
+              "escape"
+            ],
+            "kind": "symlink",
+            "depth": 1,
+            "descent": "not_applicable"
+          }
+        ]
+      },
+      "note": "Even under containment/v0, descent never follows symlinks to outside sentinels."
+    },
+    {
+      "id": "walk-observes-link-loop",
+      "operation": "walk",
+      "profile": "containment/v0",
+      "name": "a",
+      "max_entries": 16,
+      "max_depth": 5,
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/sub",
+          "kind": "directory"
+        },
+        {
+          "path": "a/sub/loop",
+          "kind": "symlink",
+          "target": ".."
+        }
+      ],
+      "expected": {
+        "outcome": "accepted",
+        "resolved_path": "a",
+        "depth_pruned": false,
+        "entries": [
+          {
+            "observed_path": [
+              "a",
+              "sub"
+            ],
+            "kind": "directory",
+            "depth": 1,
+            "descent": "descended"
+          },
+          {
+            "observed_path": [
+              "a",
+              "sub",
+              "loop"
+            ],
+            "kind": "symlink",
+            "depth": 2,
+            "descent": "not_applicable"
+          }
+        ]
+      },
+      "note": "Directory symlink loop is observed without traversal and terminates cleanly."
+    },
+    {
+      "id": "walk-depth-limit-pruned",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a",
+      "max_entries": 16,
+      "max_depth": 1,
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/sub",
+          "kind": "directory"
+        },
+        {
+          "path": "a/sub/deep.txt",
+          "kind": "regular_file",
+          "byte_length": 4
+        },
+        {
+          "path": "a/top.txt",
+          "kind": "regular_file",
+          "byte_length": 2
+        }
+      ],
+      "expected": {
+        "outcome": "accepted",
+        "resolved_path": "a",
+        "depth_pruned": true,
+        "entries": [
+          {
+            "observed_path": [
+              "a",
+              "sub"
+            ],
+            "kind": "directory",
+            "depth": 1,
+            "descent": "not_descended_depth_limit"
+          },
+          {
+            "observed_path": [
+              "a",
+              "top.txt"
+            ],
+            "kind": "regular_file",
+            "depth": 1,
+            "descent": "not_applicable"
+          }
+        ]
+      },
+      "note": "Directory at max_depth is reported with not_descended_depth_limit and depth_pruned=true."
+    },
+    {
+      "id": "walk-entry-exact-fit",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a",
+      "max_entries": 4,
+      "max_depth": 2,
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/b1",
+          "kind": "directory"
+        },
+        {
+          "path": "a/b1/deep",
+          "kind": "directory"
+        },
+        {
+          "path": "a/b1/deep/omitted.txt",
+          "kind": "regular_file",
+          "byte_length": 1
+        },
+        {
+          "path": "a/b2",
+          "kind": "directory"
+        },
+        {
+          "path": "a/b2/link",
+          "kind": "symlink",
+          "target": "x"
+        }
+      ],
+      "expected": {
+        "outcome": "accepted",
+        "resolved_path": "a",
+        "depth_pruned": true,
+        "entries": [
+          {
+            "observed_path": [
+              "a",
+              "b1"
+            ],
+            "kind": "directory",
+            "depth": 1,
+            "descent": "descended"
+          },
+          {
+            "observed_path": [
+              "a",
+              "b1",
+              "deep"
+            ],
+            "kind": "directory",
+            "depth": 2,
+            "descent": "not_descended_depth_limit"
+          },
+          {
+            "observed_path": [
+              "a",
+              "b2"
+            ],
+            "kind": "directory",
+            "depth": 1,
+            "descent": "descended"
+          },
+          {
+            "observed_path": [
+              "a",
+              "b2",
+              "link"
+            ],
+            "kind": "symlink",
+            "depth": 2,
+            "descent": "not_applicable"
+          }
+        ]
+      },
+      "note": "Exact total entry fit across multiple branches succeeds when no further in-scope entry exists."
+    },
+    {
+      "id": "walk-entry-overflow-second-branch",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a",
+      "max_entries": 3,
+      "max_depth": 3,
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/b1",
+          "kind": "directory"
+        },
+        {
+          "path": "a/b1/f1.txt",
+          "kind": "regular_file",
+          "byte_length": 1
+        },
+        {
+          "path": "a/b2",
+          "kind": "directory"
+        },
+        {
+          "path": "a/b2/f2.txt",
+          "kind": "regular_file",
+          "byte_length": 1
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "bound_exceeded"
+      },
+      "note": "Exceeding max_entries in a later branch refuses the entire walk with bound_exceeded and no partial listing."
+    },
+    {
+      "id": "walk-observes-fifo",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a",
+      "max_entries": 16,
+      "max_depth": 3,
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/sub",
+          "kind": "directory"
+        },
+        {
+          "path": "a/sub/pipe",
+          "kind": "fifo"
+        }
+      ],
+      "expected": {
+        "outcome": "accepted",
+        "resolved_path": "a",
+        "depth_pruned": false,
+        "entries": [
+          {
+            "observed_path": [
+              "a",
+              "sub"
+            ],
+            "kind": "directory",
+            "depth": 1,
+            "descent": "descended"
+          },
+          {
+            "observed_path": [
+              "a",
+              "sub",
+              "pipe"
+            ],
+            "kind": "other",
+            "depth": 2,
+            "descent": "not_applicable"
+          }
+        ]
+      },
+      "note": "FIFO inside a walked subtree is reported as kind=other without opening it."
+    },
+    {
+      "id": "walk-observes-reserved-file",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a",
+      "max_entries": 16,
+      "max_depth": 2,
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/CON",
+          "kind": "regular_file",
+          "byte_length": 2
+        }
+      ],
+      "expected": {
+        "outcome": "accepted",
+        "resolved_path": "a",
+        "depth_pruned": false,
+        "entries": [
+          {
+            "observed_path": [
+              "a",
+              "CON"
+            ],
+            "kind": "regular_file",
+            "depth": 1,
+            "descent": "not_applicable"
+          }
+        ]
+      },
+      "note": "Reserved-name regular file stays observable in observed_path without becoming a valid resolution input."
+    },
+    {
+      "id": "walk-refuses-reserved-dir-descent",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a",
+      "max_entries": 16,
+      "max_depth": 2,
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/CON",
+          "kind": "directory"
+        },
+        {
+          "path": "a/CON/file.txt",
+          "kind": "regular_file",
+          "byte_length": 1
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "invalid_name",
+        "observed_path": [
+          "a",
+          "CON"
+        ]
+      },
+      "note": "Reserved-name directory that must be descended refuses the whole walk with invalid_name."
+    },
+    {
+      "id": "walk-prunes-reserved-dir-at-limit",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a",
+      "max_entries": 16,
+      "max_depth": 1,
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/CON",
+          "kind": "directory"
+        },
+        {
+          "path": "a/CON/file.txt",
+          "kind": "regular_file",
+          "byte_length": 1
+        }
+      ],
+      "expected": {
+        "outcome": "accepted",
+        "resolved_path": "a",
+        "depth_pruned": true,
+        "entries": [
+          {
+            "observed_path": [
+              "a",
+              "CON"
+            ],
+            "kind": "directory",
+            "depth": 1,
+            "descent": "not_descended_depth_limit"
+          }
+        ]
+      },
+      "note": "Reserved-name directory at max_depth is reported as depth-pruned without descending into it."
+    },
+    {
+      "id": "walk-mount-allowed",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a",
+      "max_entries": 16,
+      "max_depth": 3,
+      "request": {
+        "no_xdev": false
+      },
+      "runtime": {
+        "no_xdev_available": true
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/mnt",
+          "kind": "mount_boundary"
+        },
+        {
+          "path": "a/mnt/item.txt",
+          "kind": "regular_file",
+          "byte_length": 4
+        }
+      ],
+      "expected": {
+        "outcome": "accepted",
+        "resolved_path": "a",
+        "depth_pruned": false,
+        "entries": [
+          {
+            "observed_path": [
+              "a",
+              "mnt"
+            ],
+            "kind": "directory",
+            "depth": 1,
+            "descent": "descended"
+          },
+          {
+            "observed_path": [
+              "a",
+              "mnt",
+              "item.txt"
+            ],
+            "kind": "regular_file",
+            "depth": 2,
+            "descent": "not_applicable"
+          }
+        ]
+      },
+      "note": "Without no_xdev, walk may descend across an in-root mount boundary."
+    },
+    {
+      "id": "walk-mount-refused-no-xdev",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a",
+      "max_entries": 16,
+      "max_depth": 3,
+      "request": {
+        "no_xdev": true
+      },
+      "runtime": {
+        "no_xdev_available": true
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/mnt",
+          "kind": "mount_boundary"
+        },
+        {
+          "path": "a/mnt/item.txt",
+          "kind": "regular_file",
+          "byte_length": 4
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "policy_denied",
+        "reason": "cross_device",
+        "observed_path": [
+          "a",
+          "mnt"
+        ]
+      },
+      "note": "With no_xdev requested and available, crossing a mount boundary during descent refuses with cross_device."
+    },
+    {
+      "id": "walk-mount-unsupported-no-xdev",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a",
+      "max_entries": 16,
+      "max_depth": 3,
+      "request": {
+        "no_xdev": true
+      },
+      "runtime": {
+        "no_xdev_available": false
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/sub",
+          "kind": "directory"
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "unsupported_capability"
+      },
+      "note": "Requesting unavailable no_xdev fails closed with unsupported_capability before descending."
+    },
+    {
+      "id": "walk-dir-replaced-by-link",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a",
+      "max_entries": 16,
+      "max_depth": 3,
+      "runtime": {
+        "replace_on_descent": [
+          {
+            "path": "a/sub",
+            "kind": "symlink",
+            "target": "../../outside"
+          }
+        ]
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/sub",
+          "kind": "directory"
+        },
+        {
+          "path": "a/sub/file.txt",
+          "kind": "regular_file",
+          "byte_length": 2
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "policy_denied",
+        "reason": "link_refused",
+        "observed_path": [
+          "a",
+          "sub"
+        ]
+      },
+      "note": "A directory replaced by a symlink between observation and handle-relative descent refuses the whole walk."
+    },
+    {
+      "id": "walk-start-non-directory",
+      "operation": "walk",
+      "profile": "no-links/v0",
+      "name": "a/file.txt",
+      "max_entries": 16,
+      "max_depth": 2,
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/file.txt",
+          "kind": "regular_file",
+          "byte_length": 2
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "wrong_type"
+      },
+      "note": "Starting walk on a non-directory yields wrong_type."
     }
   ]
 }
