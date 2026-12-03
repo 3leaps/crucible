@@ -26,7 +26,14 @@ import sys
 import tempfile
 import unicodedata
 import posixpath
-from urllib.parse import parse_qsl, quote, urljoin, urlsplit, urlunsplit
+from urllib.parse import (
+    parse_qsl,
+    quote,
+    unquote_to_bytes,
+    urljoin,
+    urlsplit,
+    urlunsplit,
+)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASE = ROOT / "schemas/data-acquisition/v0"
@@ -395,27 +402,45 @@ def check_resolved_secret(secret):
     )
 
 
-def _secret_echo_variants(secret):
-    """Return raw, uppercase-%XX, and lowercase-%xx RFC 3986 forms of secret."""
-    enc_upper = rfc3986_encode(secret)
-    enc_lower = re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), enc_upper)
-    variants = [secret]
-    for v in (enc_upper, enc_lower):
-        if v not in variants:
-            variants.append(v)
-    return variants
+_PCT_HEX_BYTES_RE = re.compile(rb"%[0-9a-fA-F]{2}")
 
 
 def _echoes_secret_bytes(data_bytes, secret):
     if secret is None:
         return False
-    return any(v.encode("utf-8") in data_bytes for v in _secret_echo_variants(secret))
+    secret_bytes = secret.encode("utf-8")
+    if secret_bytes in data_bytes:
+        return True
+    enc_upper_bytes = rfc3986_encode(secret).encode("ascii")
+    norm_upper = _PCT_HEX_BYTES_RE.sub(lambda m: m.group(0).upper(), data_bytes)
+    if enc_upper_bytes in norm_upper:
+        return True
+    try:
+        decoded = unquote_to_bytes(data_bytes)
+    except Exception:
+        return False
+    return secret_bytes in decoded
 
 
 def _echoes_secret_str(text, secret):
     if secret is None or text is None:
         return False
-    return any(v in text for v in _secret_echo_variants(secret))
+    return _echoes_secret_bytes(text.encode("utf-8"), secret)
+
+
+def _echoes_secret_json(obj, secret):
+    if secret is None:
+        return False
+    if isinstance(obj, str):
+        return _echoes_secret_str(obj, secret)
+    if isinstance(obj, dict):
+        return any(
+            _echoes_secret_str(k, secret) or _echoes_secret_json(v, secret)
+            for k, v in obj.items()
+        )
+    if isinstance(obj, list):
+        return any(_echoes_secret_json(item, secret) for item in obj)
+    return False
 
 
 def prepare_request(endpoint_uri, canonical_query, placement, resolved_secret):
@@ -1339,8 +1364,10 @@ def walk_pages(inp):
             )
             break
 
-        # Refuse page before keeping/committing if raw or RFC 3986-encoded secret appears in body.
-        if _echoes_secret_bytes(body_bytes, secret):
+        # Refuse page before keeping/committing if raw or percent-encoded secret appears in raw body or decoded JSON keys/values.
+        if _echoes_secret_bytes(body_bytes, secret) or _echoes_secret_json(
+            body, secret
+        ):
             completion_state, stop_reason = evaluate_paging_completion(
                 pages_fetched, max_pages, True, False, True
             )
@@ -1491,8 +1518,16 @@ def walk_pages(inp):
         if cval:
             sensitive_tokens.extend([cval, rfc3986_encode(cval)])
     cred_tokens = [secret, rfc3986_encode(secret)] if secret is not None else []
-    secret_leaked = _contains_sensitive_token(public_surfaces, sensitive_tokens) or (
-        bool(cred_tokens) and _contains_sensitive_token(private_journal, cred_tokens)
+    secret_leaked = (
+        _contains_sensitive_token(public_surfaces, sensitive_tokens)
+        or (secret is not None and _echoes_secret_json(public_surfaces, secret))
+        or (
+            bool(cred_tokens)
+            and (
+                _contains_sensitive_token(private_journal, cred_tokens)
+                or _echoes_secret_json(private_journal, secret)
+            )
+        )
     )
 
     return {

@@ -369,12 +369,15 @@ under these normative rules:
      the declared placement `param_name` (matched raw or percent-encoded, e.g.
      `api%5Fkey`) from the resolved next URL first.
   2. For header placement, strip nothing from the next URL.
-  3. If the resolved secret — raw or RFC 3986 percent-encoded (matching `%XX`
-     hex digits case-insensitively) — appears anywhere in the raw response body
-     bytes, the extracted `cursor` value, or the remaining next URL (another
-     query parameter, the path, or a fragment), refuse the page before keeping
-     or committing it and end the walk as `aborted`. Earlier already-committed
-     pages remain effects.
+  3. If the resolved secret — raw or in any percent-encoded form (including
+     uppercase, lowercase, mixed-case `%XX` hex digits, or percent-encoded
+     unreserved characters) — appears anywhere in the raw response body bytes,
+     in any decoded JSON object key or string value of the response body, in
+     the extracted `cursor` value, or in the remaining next URL (another query
+     parameter or the path; fragments are already refused by confinement as
+     `unsafe_next_page_url`), refuse the page before keeping or committing it
+     and end the walk as `aborted`. Earlier already-committed pages remain
+     effects.
 - **Typed completion states and provenance:** paging that stops early MUST NEVER
   look like a complete capture. Non-terminal continuation is `in_progress`. A
   terminated walk MUST record one of four terminal states in both the journal
