@@ -213,6 +213,7 @@ GUARDS = [
     "slot.batch_labels",
     "catchup.lag_pinned",
     "profile.atomic",
+    "retry.ceiling_cap",
 ]
 
 
@@ -1515,14 +1516,22 @@ class Model:
         lo = math.ceil(nominal * (1 - j))
         hi = min(ceiling, math.floor(nominal * (1 + j)))
         end, name = self._bound_end(t, d)
-        hi_f = hi if end is None else min(hi, end - self.clock - 1)
+        hi_f = hi
+        if self.on("retry.ceiling_cap"):
+            hi_f = min(hi_f, SAFE_MAX - self.clock)
+        excl_cap = None if end is None else end - self.clock - 1
+        if excl_cap is not None:
+            hi_f = min(hi_f, excl_cap)
         feasible = lo <= hi_f and hi_f >= 0
+        binding = None
+        if not feasible and excl_cap is not None and (excl_cap < lo or excl_cap < 0):
+            binding = name
         return (
             lo,
             hi,
             hi_f,
             feasible,
-            (name if (end is not None and not feasible) else None),
+            binding,
         )
 
     def _lag_limit(self, t):
