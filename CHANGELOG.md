@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.19] - 2026-12-03
+
+### Added
+
+- Add the bounded write-then-publish without replacement operation
+  (`write_atomic_exclusive`) to `filesystem-access/v0`
+  (`schemas/filesystem-access/v0/` across `common`, `access-request`,
+  `access-result`, `capability-report`, and `cases` schemas; mandatory
+  `max_bytes` `0..67108864` / 64 MiB, `content_length`, optional SHA-256
+  `content_digest` preflight, optional `durability` `sync_data`/`sync_parent`,
+  same-parent disjoint exclusive temporary staging, enforced no-replace
+  publication, distinct `publish_status` outcomes `complete` /
+  `published_cleanup_failed` / `published_durability_unmet` with independent
+  `temporary_cleanup` / `leftover_path` and `durability_achieved`, live handle
+  and `lifetime_generation` on known publication, `unknown_mutation_outcome`
+  support, 30 declarative corpus cases, 307 schema controls, 120 mutation
+  witnesses, and normative documentation in
+  `docs/standards/filesystem-access.md`).
+
+### Fixed
+
+- Intersect the `durable-runner/v0` retry backoff band with `[0, SafeMaxInt - t]`
+  (inclusive) at the actual finish decision instant `t` alongside any earlier
+  exclusive deadline, horizon, lag, or slot boundary, permitting terminal
+  `failed` when the intersection is empty (after cancellation and
+  unresolved-effect precedence), documenting ceiling-only waiting refusal
+  precedence (`counter_exhausted` vs `backoff_out_of_band`), adding the
+  `retry.ceiling_cap` guard and `ceiling-cap-off-by-one` source mutant, and
+  adding six behavioral vectors under `schemas/durable-runner/v0/vectors/retrying/`
+  (419 vectors, 123 guards).
+- Harden `data-acquisition/v0` credential resolution and paging response
+  handling to enforce a minimum 8 UTF-8 byte resolved secret length
+  (`credential_resolution_failed` before dispatch) and refuse any HTTP 2xx page
+  whose raw body bytes, decoded JSON object keys/string values, extracted
+  `cursor`, or remaining next URL (after stripping query-placed credential
+  parameters raw or percent-encoded; header placement strips nothing) echoes
+  the resolved secret under single-layer byte-by-byte raw-or-`%XX` matching,
+  backed by 14 new `walk_pages` vectors (70 total) and normative rules in
+  `docs/standards/data-acquisition-contract.md`.
+
 ## [0.2.18] - 2026-12-03
 
 ### Added
@@ -2064,7 +2104,8 @@ PDR, EPR}` — as a shared standard, with a thin mandate (type set + naming)
 - Getting started guide for multiple user personas (new repo, existing repo, adopting org)
 - Migration guidance for 3leaps and adopting ecosystems
 
-[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.18...HEAD
+[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.19...HEAD
+[0.2.19]: https://github.com/3leaps/crucible/compare/v0.2.18...v0.2.19
 [0.2.18]: https://github.com/3leaps/crucible/compare/v0.2.17...v0.2.18
 [0.2.17]: https://github.com/3leaps/crucible/compare/v0.2.16...v0.2.17
 [0.2.16]: https://github.com/3leaps/crucible/compare/v0.2.15...v0.2.16

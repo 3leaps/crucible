@@ -10,6 +10,39 @@ For detailed release content, see [docs/releases/](docs/releases/).
 
 ---
 
+## v0.2.19 (2026-12-03)
+
+**Adds `write_atomic_exclusive` to `filesystem-access/v0`, intersects `durable-runner/v0` retry backoff bands with the `SafeMaxInt` ceiling at finish time, and hardens `data-acquisition/v0` with 8-byte resolved-secret enforcement and byte-by-byte response secret-echo refusal.**
+
+- Adds the bounded write-then-publish without replacement operation
+  (`write_atomic_exclusive`) to `filesystem-access/v0` (mandatory `max_bytes`
+  `0..67108864` / 64 MiB, `content_length`, optional SHA-256 `content_digest`
+  preflight, optional `durability` `sync_data`/`sync_parent`, same-parent
+  disjoint exclusive temporary staging, enforced no-replace publication,
+  distinct `complete` / `published_cleanup_failed` /
+  `published_durability_unmet` accepted outcomes with `leftover_path` and live
+  `handle`, `unknown_mutation_outcome` support, 30 declarative corpus cases,
+  307 schema controls, and 120 mutation witnesses).
+- Intersects the `durable-runner/v0` retry backoff band with
+  `[0, SafeMaxInt - t]` (inclusive) at the actual finish decision instant `t`
+  alongside any earlier exclusive bound, permitting terminal `failed` when the
+  intersection is empty (after cancellation and unresolved-effect precedence),
+  adding the `retry.ceiling_cap` guard, `ceiling-cap-off-by-one` source mutant,
+  and six new behavioral vectors (419 vectors, 123 guards).
+- Hardens `data-acquisition/v0` credential resolution and paging responses with
+  an 8 UTF-8 byte minimum resolved-secret length
+  (`credential_resolution_failed`) and normative single-layer byte-by-byte
+  secret-echo refusal across raw body bytes, decoded JSON keys/strings, cursor,
+  and remaining next URL (14 new `walk_pages` vectors, 70 total).
+
+All extended `v0` contract surfaces in this release remain `proposed` /
+experimental; downstream consumers should pin the signed `v0.2.19` release tag
+commit.
+
+See [docs/releases/v0.2.19.md](docs/releases/v0.2.19.md).
+
+---
+
 ## v0.2.18 (2026-12-03)
 
 **Adds the proposed `approval-decision/v0` and `action-grant/v0` contract families, extends `data-acquisition/v0` with query profiles, credential placement, and hardened paging execution, adds bounded no-follow `walk` to `filesystem-access/v0`, and adds the standalone `review-run-attempt` sibling record to `review-journal/v0`.**
@@ -68,35 +101,3 @@ See [docs/releases/v0.2.18.md](docs/releases/v0.2.18.md).
 presentation is strictly a lossy projection.
 
 See [docs/releases/v0.2.17.md](docs/releases/v0.2.17.md).
-
----
-
-## v0.2.16 (2026-11-30)
-
-**Adds the proposed `identity-evidence-request/v0` envelope contract and `DDR-0005`, extends `ADR-0018` and `repository-classes.md` (`0.1.3`) for pure-compute native Python and TypeScript trees under Profile B, tightens `process-identifier:v0` `host_scope` admission with the macOS vector erratum fix, and hardens `scripts/release-publish.py` with bounded post-create readback retry and doctor diagnostics.**
-
-- Adds the proposed `identity-evidence-request/v0` envelope contract
-  (`docs/standards/identity-evidence-request-contract.md`, `DDR-0005`,
-  `schemas/identity-evidence-request/v0/`, 3 synthetic examples, 62 admission
-  vectors and 2 derivation vectors, and
-  `scripts/test-identity-evidence-request-controls.py` with 33 `EPR-0002`
-  mutation gates, stateful atomic replay commit, and bounded provenance DAG /
-  source intake propagation) without modifying
-  `schemas/identity-evidence/v0/report.schema.json`.
-- Extends `ADR-0018` and `docs/standards/repository-classes.md` (`0.1.3`) so
-  pure-compute Profile B prims may ship locked native Python and/or native
-  TypeScript implementations under baseline-graded `conformance/` checks (`P3`),
-  updated per-tree sibling compatibility (`P7`, §4.1), and same-PR lockstep
-  rules across all operating native trees.
-- Fixes `schemas/identity-evidence/v0/profiles/process-identifier/vectors.json`
-  (`macos-kinfo-starttime`) to use normative macOS `macos-base-composite`
-  `host_scope` (`device` / `unknown`), tightens built-in `host_scope` admission
-  and derivation rules (rotating `process-identifier` revision pins), and adds
-  bounded post-create REST `/releases` readback retry and doctor diagnostics to
-  `scripts/release-publish.py stage`.
-
-`identity-evidence-request/v0` remains draft with
-`crypto_profile_status: "not-selected"`, and `repository-classes.md` (`0.1.3`)
-remains draft.
-
-See [docs/releases/v0.2.16.md](docs/releases/v0.2.16.md).
