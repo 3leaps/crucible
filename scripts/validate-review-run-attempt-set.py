@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
@@ -78,6 +79,9 @@ CANONICAL_SEATS = {
 }
 CUSTOM_SEAT_RE = re.compile(r"^x-[a-z0-9-]+$")
 SYMBOLIC_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+RFC3339_UTC_RE = re.compile(
+    r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?Z$"
+)
 CANONICAL_JOURNAL_GATES = {"align", "changes", "accepted", "blocker"}
 BLOCKING_RECOMMENDATIONS = {"block", "request-changes", "reject"}
 CONCRETE_TREE_RE = re.compile(r"^git-tree:(sha1:[0-9a-f]{40}|sha256:[0-9a-f]{64})$")
@@ -102,15 +106,44 @@ def sha256_bytes(raw: bytes) -> str:
     return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
-def parse_utc(value: str) -> dt.datetime:
-    if not isinstance(value, str) or not value.endswith("Z"):
+def parse_utc(value: Any, pointer: str = "/timestamp") -> tuple[int, Decimal]:
+    """Strictly parse RFC3339 UTC timestamp preserving arbitrary fractional precision."""
+    if not isinstance(value, str):
         raise ValidationFinding(
             "set",
-            "/timestamp",
+            pointer,
             "invalid_utc_timestamp",
-            "Supply an RFC3339 UTC timestamp ending in Z.",
+            "Supply an RFC3339 UTC timestamp string ending in Z.",
         )
-    return dt.datetime.fromisoformat(value[:-1] + "+00:00")
+    m = RFC3339_UTC_RE.fullmatch(value)
+    if m is None:
+        raise ValidationFinding(
+            "set",
+            pointer,
+            "invalid_utc_timestamp",
+            "Supply a valid RFC3339 UTC timestamp (YYYY-MM-DDTHH:MM:SS[.frac]Z).",
+        )
+    year, month, day, hour, minute, second = (int(m.group(i)) for i in range(1, 7))
+    frac_str = m.group(7)
+    try:
+        base_dt = dt.datetime(
+            year, month, day, hour, minute, second, tzinfo=dt.timezone.utc
+        )
+    except ValueError:
+        raise ValidationFinding(
+            "set",
+            pointer,
+            "invalid_utc_timestamp",
+            "Supply a valid calendar date and clock time in RFC3339 UTC format.",
+        ) from None
+    whole_secs = int(base_dt.timestamp())
+    frac_dec = Decimal("0." + frac_str) if frac_str else Decimal(0)
+    return (whole_secs, frac_dec)
+
+
+def diff_ms(start: tuple[int, Decimal], end: tuple[int, Decimal]) -> int:
+    delta = Decimal(end[0] - start[0]) + (end[1] - start[1])
+    return int(delta * 1000)
 
 
 def is_valid_seat(seat: Any) -> bool:
@@ -145,8 +178,8 @@ def check_attempt_semantics(attempt: dict[str, Any]) -> None:
             "Use a supported mapping_version (v0) before applying recommendation or audit mappings.",
         )
 
-    started = parse_utc(attempt["started_at"])
-    ended = parse_utc(attempt["ended_at"])
+    started = parse_utc(attempt["started_at"], "/started_at")
+    ended = parse_utc(attempt["ended_at"], "/ended_at")
     if ended < started:
         raise ValidationFinding(
             "set",
@@ -259,20 +292,115 @@ def check_execution_evidence(
             )
 
 
+def build_roster_index(
+    roster: list[dict[str, str]] | dict[tuple[str, str], str],
+) -> tuple[dict[tuple[str, str], str], dict[str, set[str]]]:
+    """Validate roster entries before projection, rejecting duplicates and malformed rows."""
+    index: dict[tuple[str, str], str] = {}
+    author_participants_by_review: dict[str, set[str]] = {}
+    if isinstance(roster, list):
+        for entry in roster:
+            if not isinstance(entry, dict):
+                raise ValidationFinding(
+                    "set",
+                    "/roster",
+                    "invalid_roster_entry",
+                    "Each roster entry must be an object with review_id, seat, and participant_id.",
+                )
+            r_rev = entry.get("review_id")
+            r_seat = entry.get("seat")
+            r_part = entry.get("participant_id")
+            if not isinstance(r_rev, str) or not SYMBOLIC_ID_RE.fullmatch(r_rev):
+                raise ValidationFinding(
+                    "set",
+                    "/roster/review_id",
+                    "invalid_roster_entry",
+                    "Provide a valid symbolic review_id on every roster entry.",
+                )
+            if not is_valid_seat(r_seat):
+                raise ValidationFinding(
+                    "set",
+                    "/roster/seat",
+                    "invalid_roster_entry",
+                    "Provide a schema-valid seat on every roster entry.",
+                )
+            if not isinstance(r_part, str) or len(r_part) < 1:
+                raise ValidationFinding(
+                    "set",
+                    "/roster/participant_id",
+                    "invalid_roster_entry",
+                    "Provide a non-empty participant_id string matching the journal manifest.",
+                )
+            r_key = (r_rev, r_seat)
+            if r_key in index:
+                raise ValidationFinding(
+                    "set",
+                    "/roster/seat",
+                    "duplicate_roster_seat",
+                    "Roster seats must be unique within each review_id.",
+                )
+            index[r_key] = r_part
+            if r_seat == "author":
+                author_participants_by_review.setdefault(r_rev, set()).add(r_part)
+    elif isinstance(roster, dict):
+        for r_key, r_part in roster.items():
+            if not isinstance(r_key, tuple) or len(r_key) != 2:
+                raise ValidationFinding(
+                    "set",
+                    "/roster",
+                    "invalid_roster_entry",
+                    "Roster dict keys must be (review_id, seat) pairs.",
+                )
+            r_rev, r_seat = r_key
+            if not isinstance(r_rev, str) or not SYMBOLIC_ID_RE.fullmatch(r_rev):
+                raise ValidationFinding(
+                    "set",
+                    "/roster/review_id",
+                    "invalid_roster_entry",
+                    "Provide a valid symbolic review_id on every roster entry.",
+                )
+            if not is_valid_seat(r_seat):
+                raise ValidationFinding(
+                    "set",
+                    "/roster/seat",
+                    "invalid_roster_entry",
+                    "Provide a schema-valid seat on every roster entry.",
+                )
+            if not isinstance(r_part, str) or len(r_part) < 1:
+                raise ValidationFinding(
+                    "set",
+                    "/roster/participant_id",
+                    "invalid_roster_entry",
+                    "Provide a non-empty participant_id string matching the journal manifest.",
+                )
+            index[(r_rev, r_seat)] = r_part
+            if r_seat == "author":
+                author_participants_by_review.setdefault(r_rev, set()).add(r_part)
+    else:
+        raise ValidationFinding(
+            "set",
+            "/roster",
+            "invalid_roster_entry",
+            "Provide roster as a list of {review_id, seat, participant_id} entries.",
+        )
+    return index, author_participants_by_review
+
+
 def evaluate_attempt_set(
     attempts: list[dict[str, Any]],
     *,
     evidence_by_attempt: dict[tuple[str, str], dict[str, Any]] | None = None,
     ceiling: dict[str, str] | None = None,
     gates: list[dict[str, Any]] | None = None,
-    roster: dict[tuple[str, str], str] | None = None,
+    roster: list[dict[str, str]] | dict[tuple[str, str], str] | None = None,
     milestones: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Validate and summarize a joined set of run-attempt records.
 
     Fail-closed: every verified attempt requires complete execution evidence in
     evidence_by_attempt keyed by (review_id, attempt_id); every journal gate
-    requires a validated roster join keyed by (review_id, seat) -> participant_id.
+    requires a validated roster join (rejecting duplicates, missing author
+    identity, or author self-approval).
     """
     deduped: dict[tuple[str, str], tuple[bytes, dict[str, Any]]] = {}
     ordered: list[dict[str, Any]] = []
@@ -378,7 +506,9 @@ def evaluate_attempt_set(
                 seen.add(ckey)
                 nxt = cursor.get("retry_of")
                 cursor = by_id.get((cursor["review_id"], nxt)) if nxt else None
-            if parse_utc(prior["started_at"]) >= parse_utc(attempt["started_at"]):
+            if parse_utc(prior["started_at"], "/started_at") >= parse_utc(
+                attempt["started_at"], "/started_at"
+            ):
                 raise ValidationFinding(
                     "set",
                     "/retry_of",
@@ -387,26 +517,42 @@ def evaluate_attempt_set(
                 )
 
     verified_trees_by_review: dict[str, set[str]] = {}
+    attempt_authors_by_review: dict[str, set[str]] = {}
     for attempt in ordered:
         if attempt["target"]["binding"] == "verified":
             verified_trees_by_review.setdefault(attempt["review_id"], set()).add(
                 attempt["target"]["observed_tree"]
             )
+        if attempt["seat"] == "author":
+            attempt_authors_by_review.setdefault(attempt["review_id"], set()).add(
+                attempt["participant"]["id"]
+            )
 
-    # Validate gates against journal roster & authority before counting or folding holds.
-    validated_gates: list[tuple[dt.datetime, dict[str, Any]]] = []
+    # Validate gates against complete journal roster & reconciled author identities.
+    validated_gates: list[tuple[tuple[int, Decimal], dict[str, Any]]] = []
     if gates:
         if roster is None:
             raise ValidationFinding(
                 "set",
                 "/gates",
                 "missing_gate_roster",
-                "Provide the journal roster mapping (review_id, seat) -> participant_id to validate gate authority.",
+                "Provide the journal roster to validate gate authority and uniqueness.",
             )
-        author_participants_by_review: dict[str, set[str]] = {}
-        for (r_rev, r_seat), r_part in roster.items():
-            if r_seat == "author":
-                author_participants_by_review.setdefault(r_rev, set()).add(r_part)
+        roster_index, author_participants_by_review = build_roster_index(roster)
+
+        # Reconcile attempt participants against roster and merge author identities.
+        for attempt in ordered:
+            a_key = (attempt["review_id"], attempt["seat"])
+            if a_key in roster_index:
+                if roster_index[a_key] != attempt["participant"]["id"]:
+                    raise ValidationFinding(
+                        "set",
+                        "/participant/id",
+                        "attempt_roster_mismatch",
+                        "Ensure joined attempt participant.id matches the declared journal roster.",
+                    )
+        for rev_id, auth_ids in attempt_authors_by_review.items():
+            author_participants_by_review.setdefault(rev_id, set()).update(auth_ids)
 
         for gate in gates:
             gate_token = gate.get("gate")
@@ -435,17 +581,16 @@ def evaluate_attempt_set(
                     "invalid_gate_seat",
                     "Supply a schema-valid seat on every journal gate.",
                 )
+            # Match review-manifest participant.id and review-event agent.participant_ref (non-empty string).
             participant_ref = gate.get("participant_ref")
-            if not isinstance(participant_ref, str) or not SYMBOLIC_ID_RE.fullmatch(
-                participant_ref
-            ):
+            if not isinstance(participant_ref, str) or len(participant_ref) < 1:
                 raise ValidationFinding(
                     "set",
                     "/gates/participant_ref",
                     "invalid_gate_participant",
-                    "Supply a valid participant_ref joining to the journal roster.",
+                    "Supply a non-empty participant_ref string joining to the journal roster.",
                 )
-            rostered_participant = roster.get((review_id, seat))
+            rostered_participant = roster_index.get((review_id, seat))
             if rostered_participant is None or rostered_participant != participant_ref:
                 raise ValidationFinding(
                     "set",
@@ -453,17 +598,22 @@ def evaluate_attempt_set(
                     "gate_unrostered_participant",
                     "Ensure every gate seat and participant_ref resolves unambiguously to the declared journal roster.",
                 )
-            if gate_token == "accepted" and (
-                seat == "author"
-                or participant_ref
-                in author_participants_by_review.get(review_id, set())
-            ):
-                raise ValidationFinding(
-                    "set",
-                    "/gates/seat",
-                    "author_cannot_accept_gate",
-                    "Neither the author seat nor an author participant may issue an accepted journal gate.",
-                )
+            if gate_token == "accepted":
+                review_authors = author_participants_by_review.get(review_id, set())
+                if not review_authors:
+                    raise ValidationFinding(
+                        "set",
+                        "/roster",
+                        "missing_author_roster",
+                        "Declare the review author seat in the roster before evaluating accepted gates.",
+                    )
+                if seat == "author" or participant_ref in review_authors:
+                    raise ValidationFinding(
+                        "set",
+                        "/gates/seat",
+                        "author_cannot_accept_gate",
+                        "Neither the author seat nor an author participant may issue an accepted journal gate.",
+                    )
             gate_tree = gate.get("target_tree")
             if not isinstance(gate_tree, str) or not CONCRETE_TREE_RE.fullmatch(
                 gate_tree
@@ -481,13 +631,13 @@ def evaluate_attempt_set(
                     "gate_cross_tree_mismatch",
                     "Anchor each journal gate to a verified target tree observed in the joined review attempts.",
                 )
-            gate_ts = parse_utc(gate.get("timestamp", ""))
+            gate_ts = parse_utc(gate.get("timestamp"), "/gates/timestamp")
             validated_gates.append((gate_ts, gate))
 
-    # Chronological hold folding: sort blocking attempts and gates by UTC timestamp.
-    # On equal timestamps, blocking events sort after accepted so a simultaneous
-    # acceptance cannot clear a concurrent hold.
-    timeline: list[tuple[dt.datetime, int, str, tuple[str, str, str], str]] = []
+    # Chronological hold folding preserving full RFC3339 fractional precision.
+    # On equal timestamps, blocking events sort after accepted (priority 1 > 0)
+    # so a simultaneous acceptance cannot clear a concurrent hold.
+    timeline: list[tuple[tuple[int, Decimal], int, str, tuple[str, str, str], str]] = []
     validated_recommendations = 0
     for attempt in ordered:
         report = attempt["report"]
@@ -497,7 +647,7 @@ def evaluate_attempt_set(
             if rec in BLOCKING_RECOMMENDATIONS:
                 timeline.append(
                     (
-                        parse_utc(attempt["ended_at"]),
+                        parse_utc(attempt["ended_at"], "/ended_at"),
                         1,
                         "hold",
                         (
@@ -555,10 +705,12 @@ def evaluate_attempt_set(
         if disp is None:
             missing_milestones.append("disposition-relied-on")
         if req is not None and disp is not None:
-            t0 = parse_utc(req["timestamp"])
-            t1 = parse_utc(disp["timestamp"])
+            t0 = parse_utc(req.get("timestamp"), "/milestones/requested/timestamp")
+            t1 = parse_utc(
+                disp.get("timestamp"), "/milestones/disposition-relied-on/timestamp"
+            )
             if t1 >= t0:
-                cycle_ms = int((t1 - t0).total_seconds() * 1000)
+                cycle_ms = diff_ms(t0, t1)
             else:
                 missing_milestones.append("milestone-order")
 
@@ -657,12 +809,33 @@ def run_controls() -> None:
         "classification_below_floor",
     )
 
-    base_roster = {
-        ("sample-catalog-review", "author"): "author-alice",
-        ("sample-catalog-review", "devrev"): "reviewer-blue",
-        ("sample-catalog-review", "secrev"): "reviewer-sec",
-        ("other-review", "secrev"): "reviewer-sec",
-    }
+    base_roster = [
+        {
+            "review_id": "sample-catalog-review",
+            "seat": "author",
+            "participant_id": "author-alice",
+        },
+        {
+            "review_id": "sample-catalog-review",
+            "seat": "devrev",
+            "participant_id": "reviewer-blue",
+        },
+        {
+            "review_id": "sample-catalog-review",
+            "seat": "secrev",
+            "participant_id": "reviewer-sec",
+        },
+        {
+            "review_id": "other-review",
+            "seat": "author",
+            "participant_id": "author-bob",
+        },
+        {
+            "review_id": "other-review",
+            "seat": "secrev",
+            "participant_id": "reviewer-sec",
+        },
+    ]
 
     # Landing check 2: retry join (attempt-003 timed-out + attempt-004 completed)
     # Also proves identical re-delivery of attempt-004 counts once.
@@ -701,6 +874,7 @@ def run_controls() -> None:
     hold_r1.pop("retry_of", None)
     hold_r1["round"] = 1
     hold_r1["seat"] = "secrev"
+    hold_r1["participant"]["id"] = "reviewer-sec"
     hold_r1["ended_at"] = "2026-12-02T12:08:00Z"
     hold_r1["report"]["recommendation"] = "block"
 
@@ -709,6 +883,7 @@ def run_controls() -> None:
     pass_r2.pop("retry_of", None)
     pass_r2["round"] = 2
     pass_r2["seat"] = "secrev"
+    pass_r2["participant"]["id"] = "reviewer-sec"
     pass_r2["target"]["tree"] = tree_b
     pass_r2["target"]["observed_tree"] = tree_b
     pass_r2["report"]["recommendation"] = "accept"
@@ -777,8 +952,84 @@ def run_controls() -> None:
         }
     ]
 
-    # Chronological hold folding: earlier accepted gate does NOT clear a later block;
-    # later blocker/changes gate reopens a previously resolved hold; reject creates a hold.
+    # Submicrosecond RFC3339 chronology: later nanosecond acceptance resolves hold,
+    # simultaneous or earlier acceptance does not.
+    sub_hold = copy.deepcopy(hold_r1)
+    sub_hold["ended_at"] = "2026-12-02T12:08:00.0000001Z"
+    sub_resolved = evaluate_attempt_set(
+        [sub_hold],
+        evidence_by_attempt=ev_for(sub_hold),
+        roster=base_roster,
+        gates=[
+            {
+                "review_id": "sample-catalog-review",
+                "seat": "secrev",
+                "participant_ref": "reviewer-sec",
+                "target_tree": tree_a,
+                "gate": "accepted",
+                "timestamp": "2026-12-02T12:08:00.0000002Z",
+            }
+        ],
+    )
+    assert sub_resolved["active_holds"] == []
+
+    sub_same = evaluate_attempt_set(
+        [sub_hold],
+        evidence_by_attempt=ev_for(sub_hold),
+        roster=base_roster,
+        gates=[
+            {
+                "review_id": "sample-catalog-review",
+                "seat": "secrev",
+                "participant_ref": "reviewer-sec",
+                "target_tree": tree_a,
+                "gate": "accepted",
+                "timestamp": "2026-12-02T12:08:00.0000001Z",
+            }
+        ],
+    )
+    assert len(sub_same["active_holds"]) == 1
+
+    # Journal-compatible participant IDs (non-symbolic chars & >128 chars) must be accepted
+    for jid in ("reviewer@blue", "reviewer+blue", "rev/" + "x" * 135):
+        j_hold = copy.deepcopy(hold_r1)
+        j_hold["seat"] = "devrev"
+        j_hold["participant"]["id"] = "reviewer-blue"
+        j_roster = [
+            {
+                "review_id": "sample-catalog-review",
+                "seat": "author",
+                "participant_id": "author-alice",
+            },
+            {
+                "review_id": "sample-catalog-review",
+                "seat": "devrev",
+                "participant_id": "reviewer-blue",
+            },
+            {
+                "review_id": "sample-catalog-review",
+                "seat": "secrev",
+                "participant_id": jid,
+            },
+        ]
+        j_res = evaluate_attempt_set(
+            [j_hold],
+            evidence_by_attempt=ev_for(j_hold),
+            roster=j_roster,
+            gates=[
+                {
+                    "review_id": "sample-catalog-review",
+                    "seat": "secrev",
+                    "participant_ref": jid,
+                    "target_tree": tree_a,
+                    "gate": "accepted",
+                    "timestamp": "2026-12-02T12:10:00Z",
+                }
+            ],
+        )
+        assert j_res["journal_gates"] == 1
+
+    # Earlier accepted gate does NOT clear a later block; later blocker reopens hold; reject creates hold
     early_accept = evaluate_attempt_set(
         [hold_r1],
         evidence_by_attempt=ev_for(hold_r1),
@@ -926,8 +1177,10 @@ def run_controls() -> None:
         "retry_not_earlier",
     )
 
-    # 4d. Gate validation: missing roster, invalid seat, unrostered participant, cross-tree,
-    # foreign token, author seat accepted, author participant accepted under another seat, unknown tree
+    # 4d. Gate & roster validation: missing roster, duplicate roster seat, missing author roster,
+    # invalid seat, unrostered participant, cross-tree, foreign token, author seat accepted,
+    # author participant accepted under another seat (via roster or joined author attempt),
+    # unknown tree, non-RFC3339 gate timestamps
     expect_finding(
         lambda: evaluate_attempt_set(
             [attempt_003, attempt_004],
@@ -945,6 +1198,78 @@ def run_controls() -> None:
         ),
         "set",
         "missing_gate_roster",
+    )
+    expect_finding(
+        lambda: evaluate_attempt_set(
+            [attempt_003, attempt_004],
+            evidence_by_attempt=ev_map,
+            roster=[
+                *base_roster,
+                {
+                    "review_id": "sample-catalog-review",
+                    "seat": "devrev",
+                    "participant_id": "reviewer-other",
+                },
+            ],
+            gates=[
+                {
+                    "review_id": "sample-catalog-review",
+                    "seat": "devrev",
+                    "participant_ref": "reviewer-blue",
+                    "target_tree": tree_a,
+                    "gate": "accepted",
+                    "timestamp": "2026-12-02T12:10:00Z",
+                }
+            ],
+        ),
+        "set",
+        "duplicate_roster_seat",
+    )
+    # Missing author entry in roster fails closed on accepted gate
+    roster_no_author = [r for r in base_roster if r["seat"] != "author"]
+    expect_finding(
+        lambda: evaluate_attempt_set(
+            [attempt_003, attempt_004],
+            evidence_by_attempt=ev_map,
+            roster=roster_no_author,
+            gates=[
+                {
+                    "review_id": "sample-catalog-review",
+                    "seat": "devrev",
+                    "participant_ref": "reviewer-blue",
+                    "target_tree": tree_a,
+                    "gate": "accepted",
+                    "timestamp": "2026-12-02T12:10:00Z",
+                }
+            ],
+        ),
+        "set",
+        "missing_author_roster",
+    )
+    # Author participant identified via joined author attempt cannot accept via devrev
+    auth_attempt = copy.deepcopy(attempt_004)
+    auth_attempt["attempt_id"] = "attempt-author-001"
+    auth_attempt.pop("retry_of", None)
+    auth_attempt["seat"] = "author"
+    auth_attempt["participant"]["id"] = "reviewer-blue"
+    expect_finding(
+        lambda: evaluate_attempt_set(
+            [attempt_003, attempt_004, auth_attempt],
+            evidence_by_attempt=ev_for(attempt_003, attempt_004, auth_attempt),
+            roster=roster_no_author,
+            gates=[
+                {
+                    "review_id": "sample-catalog-review",
+                    "seat": "devrev",
+                    "participant_ref": "reviewer-blue",
+                    "target_tree": tree_a,
+                    "gate": "accepted",
+                    "timestamp": "2026-12-02T12:10:00Z",
+                }
+            ],
+        ),
+        "set",
+        "author_cannot_accept_gate",
     )
     expect_finding(
         lambda: evaluate_attempt_set(
@@ -1041,14 +1366,25 @@ def run_controls() -> None:
         "set",
         "author_cannot_accept_gate",
     )
-    author_dual_roster = {
-        **base_roster,
-        ("sample-catalog-review", "devrev"): "author-alice",
-    }
+    author_dual_roster = [
+        {
+            "review_id": "sample-catalog-review",
+            "seat": "author",
+            "participant_id": "author-alice",
+        },
+        {
+            "review_id": "sample-catalog-review",
+            "seat": "devrev",
+            "participant_id": "author-alice",
+        },
+    ]
+    alice_devrev = copy.deepcopy(attempt_004)
+    alice_devrev.pop("retry_of", None)
+    alice_devrev["participant"]["id"] = "author-alice"
     expect_finding(
         lambda: evaluate_attempt_set(
-            [attempt_003, attempt_004],
-            evidence_by_attempt=ev_map,
+            [alice_devrev],
+            evidence_by_attempt=ev_for(alice_devrev),
             roster=author_dual_roster,
             gates=[
                 {
@@ -1082,6 +1418,26 @@ def run_controls() -> None:
         "set",
         "gate_unverified_tree",
     )
+    for bad_ts in ("2026-W49-4T12:09:00Z", "2026-12-03Z", "2026-12-02T25:00:00Z"):
+        expect_finding(
+            lambda ts=bad_ts: evaluate_attempt_set(
+                [attempt_003, attempt_004],
+                evidence_by_attempt=ev_map,
+                roster=base_roster,
+                gates=[
+                    {
+                        "review_id": "sample-catalog-review",
+                        "seat": "devrev",
+                        "participant_ref": "reviewer-blue",
+                        "target_tree": tree_a,
+                        "gate": "accepted",
+                        "timestamp": ts,
+                    }
+                ],
+            ),
+            "set",
+            "invalid_utc_timestamp",
+        )
 
     # 4e. Attempt classification exceeds joined journal ceiling
     expect_finding(
@@ -1175,7 +1531,7 @@ def run_controls() -> None:
 
     print(
         "[ok] review-run-attempt set & execution-evidence controls: "
-        "4 landing checks, 28 negative controls passed"
+        "4 landing checks, 34 negative controls passed"
     )
 
 
