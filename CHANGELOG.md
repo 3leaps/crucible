@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.18] - 2026-12-03
+
+### Added
+
+- Add the proposed `approval-decision/v0` and `action-grant/v0` contract
+  families (`schemas/approval-decision/v0/` with `approval-request`,
+  `approval-decision`, `review-decision-companion`, `policy-exception`, and
+  `signer-profile-registry` schemas; `schemas/action-grant/v0/` with
+  `action-grant`, `grant-consumption`, and `grant-receipt` schemas; shared
+  assurance dimensions `user-presence`, `user-verification`, and
+  `effect-reversibility` in `config/classifiers/dimensions/`; shared signer
+  registry `config/approval-decision/signer-profiles.json`; normative standards
+  `docs/standards/approval-decision-contract.md` and
+  `docs/standards/action-grant-contract.md`; synthetic offline examples and
+  single-fault schema rejects; and `scripts/test-action-grant-controls.py`
+  wired into `lint-contracts-1`).
+- Extend `data-acquisition/v0` additively with digest-pinned query parameter
+  profiles (`schemas/data-acquisition/v0/parameter-profile.schema.json` and
+  `target.parameter_profile`), HTTPS-only `header` and `query` credential
+  placement (`transport.credential_ref.placement`), and executable paging
+  (`target.paging`: `offset_limit`, `cursor`, and `link_next` with RFC 6901
+  JSON Pointers, RFC 8288 `Link` parsing, `per_page` provenance, behavioral
+  vectors, single-fault schema/semantic rejects, normative updates in
+  `docs/standards/data-acquisition-contract.md`, and offline controls in
+  `scripts/test-data-acquisition-controls.py`).
+- Add the bounded no-follow recursive listing operation (`walk`) to
+  `filesystem-access/v0` (`schemas/filesystem-access/v0/` including
+  `observed-relative-path.schema.json`, mandatory `max_entries` `0..131072` and
+  `max_depth` `1..256`, handle-relative no-follow descent, explicit depth
+  pruning, optional `observed_path` on eligible `walk` refusals, 17 declarative
+  `walk` corpus cases, broken-adapter mutation witnesses, nested FIFO native
+  probes, and normative updates in `docs/standards/filesystem-access.md`).
+- Add the standalone `review-run-attempt` (`v0`) sibling record to
+  `review-journal/v0`
+  (`schemas/review-journal/v0/review-run-attempt.schema.json` registered under
+  `object_schemas` in `contract.json` while preserving
+  `review-manifest.schema.json` as `entry_schema`, portable allowlist and
+  sensitivity/access-tier floors, `mapping_version: "v0"` audit-outcome
+  correspondence, 6 positive examples, 22 single-fault `ndiff=1` baseline/reject
+  pairs, `scripts/validate-review-run-attempt-set.py`, and normative section 13
+  in `docs/standards/fierce-collaboration-review.md`).
+
+### Fixed
+
+- Harden `data-acquisition/v0` paging walker controls and vectors to commit
+  pages only on HTTP 2xx, retry 429/5xx on the same page index (counted against
+  `max_pages`), abort on 1xx/3xx/other 4xx with zero pages committed, hash
+  exact received bytes (`body_raw`) for `page_digests`, enforce strict JSON
+  decoding and ASCII-only RFC 6901 array indices, bound `total_field` to I-JSON
+  `2^53 - 1`, and refuse `%`-encoded target and `Link` next-page hosts.
+
 ## [0.2.17] - 2026-12-02
 
 ### Added
@@ -2013,7 +2064,8 @@ PDR, EPR}` — as a shared standard, with a thin mandate (type set + naming)
 - Getting started guide for multiple user personas (new repo, existing repo, adopting org)
 - Migration guidance for 3leaps and adopting ecosystems
 
-[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.17...HEAD
+[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.18...HEAD
+[0.2.18]: https://github.com/3leaps/crucible/compare/v0.2.17...v0.2.18
 [0.2.17]: https://github.com/3leaps/crucible/compare/v0.2.16...v0.2.17
 [0.2.16]: https://github.com/3leaps/crucible/compare/v0.2.15...v0.2.16
 [0.2.15]: https://github.com/3leaps/crucible/compare/v0.2.14...v0.2.15

@@ -10,6 +10,44 @@ For detailed release content, see [docs/releases/](docs/releases/).
 
 ---
 
+## v0.2.18 (2026-12-03)
+
+**Adds the proposed `approval-decision/v0` and `action-grant/v0` contract families, extends `data-acquisition/v0` with query profiles, credential placement, and hardened paging execution, adds bounded no-follow `walk` to `filesystem-access/v0`, and adds the standalone `review-run-attempt` sibling record to `review-journal/v0`.**
+
+- Adds the proposed `approval-decision/v0` and `action-grant/v0` contract
+  families (`schemas/approval-decision/v0/`, `schemas/action-grant/v0/`, shared
+  assurance dimensions `user-presence`, `user-verification`, and
+  `effect-reversibility`, shared signer-profile registry, normative standards
+  `docs/standards/approval-decision-contract.md` and
+  `docs/standards/action-grant-contract.md`, synthetic examples, single-fault
+  schema rejects, and `scripts/test-action-grant-controls.py` wired into
+  `lint-contracts-1`).
+- Extends `data-acquisition/v0` with digest-pinned query parameter profiles
+  (`parameter-profile.schema.json`), HTTPS-only `header` and `query` credential
+  placement, and hardened executable paging (`offset_limit`, `cursor`,
+  `link_next` with HTTP 2xx-only page commit, 429/5xx same-index retry, exact
+  `body_raw` `page_digests`, strict JSON decoding, and `%`-encoded host
+  refusal).
+- Adds bounded no-follow recursive listing (`walk`) to `filesystem-access/v0`
+  (`observed-relative-path.schema.json`, mandatory `max_entries` `0..131072`
+  and `max_depth` `1..256`, handle-relative no-follow descent, explicit depth
+  pruning, optional `observed_path` on eligible `walk` refusals, 17 declarative
+  corpus cases, mutation witnesses, and native FIFO probes).
+- Adds the standalone `review-run-attempt` (`v0`) sibling record to
+  `review-journal/v0` (`review-run-attempt.schema.json` under `object_schemas`,
+  preserving `review-manifest.schema.json` as `entry_schema`, portable
+  allowlist, sensitivity/access-tier floors, 6 positive examples, 22 `ndiff=1`
+  baseline/reject pairs, `scripts/validate-review-run-attempt-set.py`, and
+  section 13 in `docs/standards/fierce-collaboration-review.md`).
+
+All new and extended `v0` contract surfaces in this release remain `proposed` /
+experimental; downstream consumers should pin the signed `v0.2.18` release tag
+commit.
+
+See [docs/releases/v0.2.18.md](docs/releases/v0.2.18.md).
+
+---
+
 ## v0.2.17 (2026-12-02)
 
 **Adds the proposed `process-catalog/v0` contract family with deterministic RFC 8785 canonical JSON exports for process signals, exit-code profiles, directional BSD `sysexits.h` mappings, lossy `128 + N` shell presentation, integrity manifest, conformance vectors, and fail-closed CI controls, and clarifies ephemeral publication environment variables in `RELEASE_CHECKLIST.md`.**
@@ -62,33 +100,3 @@ See [docs/releases/v0.2.17.md](docs/releases/v0.2.17.md).
 remains draft.
 
 See [docs/releases/v0.2.16.md](docs/releases/v0.2.16.md).
-
----
-
-## v0.2.15 (2026-11-29)
-
-**Adopts tag-only PDR-0010 release publication (first covered release) and PDR-0013 byte-exact CI verification, accepts ADR-0018 and PDR-0010, adds four additive `identity-evidence/v0` host/process identifier and declaration profiles with a reader guide, records `durable-record/v1` implementations, and adds per-tree capability-boundary guidance.**
-
-- Accepts `PDR-0010`, adds `config/release/release-definition.json`,
-  `scripts/release-publish.py`, and `scripts/test-release-publish.py`, removes
-  `contents: write` from `.github/workflows/release.yml` so release CI is
-  strictly read-only, and adopts proposed `PDR-0013` byte-exact verification in
-  Linux and Windows (`core.autocrlf=true`) CI.
-- Adds four additive `identity-evidence/v0` profiles (`host-identifier`,
-  `host-declaration`, `process-identifier`, `process-declaration`) with
-  contract-authored positive and negative-control vectors,
-  `scripts/test-identity-identifier-controls.py`, the reader guide
-  `docs/guides/using-identity-evidence-reports.md`, and `0.1.1` contract
-  clarifications, leaving `report.schema.json` and
-  `profiles/native-process-observation/` byte-untouched.
-- Accepts `ADR-0018`, adds `docs/guides/per-tree-capability-boundary.md`,
-  records `3leaps/recordprims` in `docs/standards/durable-record-v1-contract.md`,
-  updates `docs/knowledge/cicd/registry/npm-oidc.md` and
-  `docs/standards/durable-runner-contract.md`, and fixes `make version-set` to
-  preserve single-line `keywords` in `package.json`.
-
-`v0.2.15` is the first release published under tag-only PDR-0010 and covered by
-PDR-0013 CI (`PDR-0013` remains proposed). The new `identity-evidence/v0`
-profiles remain draft and `durable-record/v1` remains proposed/experimental.
-
-See [docs/releases/v0.2.15.md](docs/releases/v0.2.15.md).
