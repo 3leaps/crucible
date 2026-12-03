@@ -108,6 +108,21 @@ def join(current, component):
     return current + "/" + component if current else component
 
 
+def _entry_exists_in_dir(tree, directory, name, case_insensitive=False):
+    target = join(directory, name)
+    if target in tree:
+        return True
+    if not case_insensitive:
+        return False
+    low = name.lower()
+    for key in tree:
+        if not key or parent(key) != directory or tree[key].get("outside_root"):
+            continue
+        if key.rsplit("/", 1)[-1].lower() == low:
+            return True
+    return False
+
+
 def recipe_tree(nodes):
     tree = {"": {"path": "", "kind": "directory"}}
     for node in nodes:
@@ -340,17 +355,16 @@ def resolve(case, state=None):
 
         if temp_kind == "unnamed":
             require(
-                fault_stage not in ("cleanup", "sync_parent_and_cleanup"),
+                fault_stage not in ("cleanup", "sync_parent_and_cleanup")
+                and not runtime.get("pre_publish_cleanup_failed", False),
                 "unnamed temp cannot have named cleanup fault",
             )
         else:
+            ci = runtime.get("case_insensitive_parent", False)
             # Disjoint, exclusive staging in the held parent before publication.
-            if temp_name == leaf or (
-                runtime.get("case_insensitive_parent", False)
-                and temp_name.lower() == leaf.lower()
-            ):
+            if temp_name == leaf or (ci and temp_name.lower() == leaf.lower()):
                 raise Refusal("io_error", temporary_state="not_created")
-            if temp_path in tree:
+            if _entry_exists_in_dir(tree, directory, temp_name, ci):
                 raise Refusal("io_error", temporary_state="not_created")
 
         if fault_stage in ("before_publish", "sync_data"):
@@ -369,15 +383,16 @@ def resolve(case, state=None):
                 )
             raise Refusal("io_error", temporary_state="removed")
 
+        ci = runtime.get("case_insensitive_parent", False)
         if runtime.get("concurrent_create_before_publish", False):
-            if target not in tree:
+            if not _entry_exists_in_dir(tree, directory, leaf, ci):
                 tree[target] = {
                     "path": target,
                     "kind": "regular_file",
                     "byte_length": 5,
                 }
 
-        if leaf in (".", "..") or target in tree:
+        if leaf in (".", "..") or _entry_exists_in_dir(tree, directory, leaf, ci):
             tstate = "not_applicable" if temp_kind == "unnamed" else "removed"
             raise Refusal("already_exists", temporary_state=tstate)
 
@@ -720,9 +735,41 @@ def check_case(case, evaluator=resolve):
         + ": mutation-before-refusal: operation mutated or removed pre-existing node",
     )
     if case["operation"] == "write_atomic_exclusive":
+        # Every added node must be an in-root regular file with matching path field.
+        for p in added:
+            require(
+                state[p].get("path") == p
+                and not state[p].get("outside_root", False)
+                and state[p].get("kind") == "regular_file",
+                case["id"]
+                + ": added atomic node must be in-root regular_file with matching path",
+            )
+        # Independently resolve expected parent & target from pre-operation graph when valid.
+        exp_dir = None
+        exp_target = None
+        try:
+            comps = admitted_components(case["name"], case["profile"])
+            exp_dir = walk(
+                comps[:-1],
+                before,
+                case["profile"],
+                case.get("request", {}),
+                case.get("max_symlink_hops", 40),
+            )
+            if before[exp_dir]["kind"] in DIRECTORIES:
+                exp_target = join(exp_dir, comps[-1])
+        except Refusal:
+            exp_dir = None
+            exp_target = None
+
         if actual_outcome == "accepted":
             target_path = actual["resolved_path"]
             exp_len = case["content_length"]
+            require(
+                exp_target is not None and target_path == exp_target,
+                case["id"]
+                + ": resolved_path mismatch with independently resolved target",
+            )
             require(
                 actual["byte_length"] == exp_len,
                 case["id"] + ": reported byte_length != content_length",
@@ -742,34 +789,41 @@ def check_case(case, evaluator=resolve):
             )
             for p in expected_added:
                 require(
-                    state[p]["kind"] == "regular_file"
-                    and state[p].get("byte_length") == exp_len,
-                    case["id"] + ": published/leftover node kind or length mismatch",
+                    state[p].get("byte_length") == exp_len,
+                    case["id"] + ": published/leftover node length mismatch",
                 )
         elif actual.get("category") == "unknown_mutation_outcome":
-            require(
-                len(added) <= 2
-                and all(state[k]["kind"] == "regular_file" for k in added),
-                case["id"] + ": invalid indeterminate publish graph state",
+            actually_pub = case.get("runtime", {}).get(
+                "publish_unknown_actually_published", True
             )
+            if actually_pub:
+                require(
+                    exp_target is not None
+                    and added == {exp_target}
+                    and state[exp_target].get("byte_length") == case["content_length"],
+                    case["id"] + ": published indeterminate graph mismatch",
+                )
+            else:
+                require(
+                    added == set(),
+                    case["id"] + ": unpublished indeterminate must not add nodes",
+                )
         elif actual.get("temporary_state") == "leftover":
             leftover_str = "/".join(actual["leftover_path"])
             require(
-                added == {leftover_str}
-                and state[leftover_str]["kind"] == "regular_file"
+                exp_dir is not None
+                and parent(leftover_str) == exp_dir
+                and leftover_str != exp_target
+                and added == {leftover_str}
                 and state[leftover_str].get("byte_length") == case["content_length"],
                 case["id"] + ": refusal leftover graph mismatch",
             )
         elif case.get("runtime", {}).get("concurrent_create_before_publish", False):
             require(
-                len(added) == 1,
-                case["id"] + ": concurrent competitor node missing",
-            )
-            comp = next(iter(added))
-            require(
-                state[comp]["kind"] == "regular_file"
-                and state[comp].get("byte_length") == 5,
-                case["id"] + ": competitor final entry was overwritten",
+                exp_target is not None
+                and added == {exp_target}
+                and state[exp_target].get("byte_length") == 5,
+                case["id"] + ": competitor final entry relocated or overwritten",
             )
         else:
             require(state == before, case["id"] + ": mutation-before-refusal")
@@ -1259,29 +1313,141 @@ def controls():
         else:
             raise AssertionError(f"broken atomic adapter survived: {label}")
 
-    # Unnamed temp parity: rejects impossible named-cleanup fault; allows sync_parent durability_unmet.
-    try:
-        resolve(
+    # Unnamed temp parity: rejects impossible named-cleanup faults (post- and pre-publish); allows sync_parent durability_unmet.
+    for bad_rt, bad_id in (
+        (
+            {"temp_kind": "unnamed", "fault_stage": "cleanup"},
+            "unnamed-cleanup-impossible",
+        ),
+        (
             {
-                "id": "unnamed-cleanup-impossible",
-                "operation": "write_atomic_exclusive",
-                "profile": "no-links/v0",
-                "name": "a/u.bin",
-                "max_bytes": 16,
-                "content_length": 4,
-                "runtime": {"temp_kind": "unnamed", "fault_stage": "cleanup"},
-                "recipe": [],
-                "expected": {"outcome": "accepted"},
+                "temp_kind": "unnamed",
+                "fault_stage": "before_publish",
+                "pre_publish_cleanup_failed": True,
             },
+            "unnamed-pre-publish-cleanup-impossible",
+        ),
+        (
             {
-                "": {"path": "", "kind": "directory"},
-                "a": {"path": "a", "kind": "directory"},
+                "temp_kind": "unnamed",
+                "fault_stage": "sync_data",
+                "pre_publish_cleanup_failed": True,
             },
-        )
-    except AssertionError:
-        witnesses += 1
-    else:
-        raise AssertionError("unnamed temp accepted impossible named cleanup fault")
+            "unnamed-sync-data-cleanup-impossible",
+        ),
+    ):
+        try:
+            resolve(
+                {
+                    "id": bad_id,
+                    "operation": "write_atomic_exclusive",
+                    "profile": "no-links/v0",
+                    "name": "a/u.bin",
+                    "max_bytes": 16,
+                    "content_length": 4,
+                    "runtime": bad_rt,
+                    "recipe": [],
+                    "expected": {"outcome": "accepted"},
+                },
+                {
+                    "": {"path": "", "kind": "directory"},
+                    "a": {"path": "a", "kind": "directory"},
+                },
+            )
+        except AssertionError:
+            witnesses += 1
+        else:
+            raise AssertionError(f"unnamed temp accepted impossible fault: {bad_id}")
+
+    # Additional graph-binding witnesses: outside_root, indeterminate wrong-path/inverted, competitor relocated.
+    def broken_outside_root_publish(value, state):
+        res = resolve(value, state)
+        state[res["resolved_path"]]["outside_root"] = True
+        return res
+
+    def broken_indeterminate_wrong_path(value, state):
+        state["outside/wrong.bin"] = {
+            "path": "outside/wrong.bin",
+            "kind": "regular_file",
+            "byte_length": 0,
+        }
+        raise Refusal("unknown_mutation_outcome", temporary_state="unknown")
+
+    def broken_indeterminate_inverted(value, state):
+        state["a/out.bin"] = {
+            "path": "a/out.bin",
+            "kind": "regular_file",
+            "byte_length": value["content_length"],
+        }
+        raise Refusal("unknown_mutation_outcome", temporary_state="unknown")
+
+    def broken_competitor_relocated(value, state):
+        state["escaped-competitor"] = {
+            "path": "escaped-competitor",
+            "kind": "regular_file",
+            "byte_length": 5,
+        }
+        raise Refusal("already_exists", temporary_state="removed")
+
+    for cid, broken_fn, label in (
+        (
+            "atomic-publish-absent",
+            broken_outside_root_publish,
+            "outside_root published node",
+        ),
+        (
+            "atomic-publish-indeterminate-outcome",
+            broken_indeterminate_wrong_path,
+            "indeterminate wrong path/length",
+        ),
+        (
+            "atomic-publish-indeterminate-unpublished",
+            broken_indeterminate_inverted,
+            "indeterminate inverted published state",
+        ),
+        (
+            "atomic-publish-concurrent-create-before-publish",
+            broken_competitor_relocated,
+            "competitor relocated",
+        ),
+    ):
+        try:
+            check_case(indexed[cid], broken_fn)
+        except AssertionError:
+            witnesses += 1
+        else:
+            raise AssertionError(f"broken atomic graph witness survived: {label}")
+
+    # Case-insensitive existing directory & symlink alias collisions for temp_name and final leaf.
+    for kind, extra in (("directory", {}), ("symlink", {"target": "nowhere.txt"})):
+        ci_tree = {
+            "": {"path": "", "kind": "directory"},
+            "a": {"path": "a", "kind": "directory"},
+            "a/existing-temp": {"path": "a/existing-temp", "kind": kind, **extra},
+        }
+        try:
+            resolve(
+                {
+                    "id": f"ci-temp-alias-{kind}",
+                    "operation": "write_atomic_exclusive",
+                    "profile": "no-links/v0",
+                    "name": "a/out.bin",
+                    "max_bytes": 16,
+                    "content_length": 4,
+                    "runtime": {
+                        "temp_name": "EXISTING-TEMP",
+                        "case_insensitive_parent": True,
+                    },
+                    "recipe": [],
+                    "expected": {"outcome": "refused", "category": "io_error"},
+                },
+                ci_tree,
+            )
+        except Refusal as err:
+            require(err.category == "io_error", f"ci temp alias {kind} wrong category")
+            witnesses += 1
+        else:
+            raise AssertionError(f"ci temp alias {kind} accepted")
     unnamed_dur = resolve(
         {
             "id": "unnamed-sync-parent-unmet",

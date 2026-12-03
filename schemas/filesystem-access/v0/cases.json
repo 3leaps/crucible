@@ -3260,6 +3260,69 @@
         "temporary_state": "removed"
       },
       "note": "Final leaf is absent during staging, then a competing writer creates a/out.bin at the publish boundary; atomic no-replace refuses already_exists and leaves the competitor untouched."
+    },
+    {
+      "id": "atomic-publish-temp-case-collision-existing-file-refused",
+      "operation": "write_atomic_exclusive",
+      "profile": "no-links/v0",
+      "name": "a/out.bin",
+      "max_bytes": 1024,
+      "content_length": 8,
+      "runtime": {
+        "temp_name": "EXISTING-TEMP.TMP",
+        "case_insensitive_parent": true
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/existing-temp.tmp",
+          "kind": "regular_file",
+          "byte_length": 3
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "io_error",
+        "temporary_state": "not_created",
+        "preserves_nodes": [
+          "a/existing-temp.tmp"
+        ]
+      },
+      "note": "On a case-insensitive parent, a temporary candidate aliasing an existing file is refused without altering it."
+    },
+    {
+      "id": "atomic-publish-final-case-collision-existing-file-refused",
+      "operation": "write_atomic_exclusive",
+      "profile": "no-links/v0",
+      "name": "a/EXIST.TXT",
+      "max_bytes": 1024,
+      "content_length": 8,
+      "runtime": {
+        "case_insensitive_parent": true
+      },
+      "recipe": [
+        {
+          "path": "a",
+          "kind": "directory"
+        },
+        {
+          "path": "a/exist.txt",
+          "kind": "regular_file",
+          "byte_length": 3
+        }
+      ],
+      "expected": {
+        "outcome": "refused",
+        "category": "already_exists",
+        "temporary_state": "removed",
+        "preserves_nodes": [
+          "a/exist.txt"
+        ]
+      },
+      "note": "On a case-insensitive parent, publishing a/EXIST.TXT when a/exist.txt exists yields already_exists and preserves the existing file."
     }
   ]
 }
