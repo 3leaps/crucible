@@ -26,14 +26,7 @@ import sys
 import tempfile
 import unicodedata
 import posixpath
-from urllib.parse import (
-    parse_qsl,
-    quote,
-    unquote_to_bytes,
-    urljoin,
-    urlsplit,
-    urlunsplit,
-)
+from urllib.parse import parse_qsl, quote, urljoin, urlsplit, urlunsplit
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASE = ROOT / "schemas/data-acquisition/v0"
@@ -402,7 +395,25 @@ def check_resolved_secret(secret):
     )
 
 
-_PCT_HEX_BYTES_RE = re.compile(rb"%[0-9a-fA-F]{2}")
+def _secret_byte_regex(secret_bytes):
+    """Build a non-backtracking regex matching each secret byte raw or as %XX (case-insensitive hex)."""
+    parts = []
+    for b in secret_bytes:
+        raw_pat = re.escape(bytes([b]))
+        hi = f"{b >> 4:x}"
+        lo = f"{b & 0xF:x}"
+        hi_pat = (
+            f"[{hi}{hi.upper()}]".encode("ascii")
+            if hi.isalpha()
+            else hi.encode("ascii")
+        )
+        lo_pat = (
+            f"[{lo}{lo.upper()}]".encode("ascii")
+            if lo.isalpha()
+            else lo.encode("ascii")
+        )
+        parts.append(b"(?:" + raw_pat + b"|%" + hi_pat + lo_pat + b")")
+    return re.compile(b"".join(parts))
 
 
 def _echoes_secret_bytes(data_bytes, secret):
@@ -411,15 +422,7 @@ def _echoes_secret_bytes(data_bytes, secret):
     secret_bytes = secret.encode("utf-8")
     if secret_bytes in data_bytes:
         return True
-    enc_upper_bytes = rfc3986_encode(secret).encode("ascii")
-    norm_upper = _PCT_HEX_BYTES_RE.sub(lambda m: m.group(0).upper(), data_bytes)
-    if enc_upper_bytes in norm_upper:
-        return True
-    try:
-        decoded = unquote_to_bytes(data_bytes)
-    except Exception:
-        return False
-    return secret_bytes in decoded
+    return _secret_byte_regex(secret_bytes).search(data_bytes) is not None
 
 
 def _echoes_secret_str(text, secret):

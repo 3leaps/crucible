@@ -2053,6 +2053,106 @@
         "page_digests": [],
         "secret_leaked": false
       }
+    },
+    {
+      "id": "walk.secret-echo-literal-percent-partial-encoded-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "ab%41c/de",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "items": [
+                "ab%41c/d%65"
+              ],
+              "next": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
+    },
+    {
+      "id": "walk.secret-echo-adjacent-percent-boundary-aborted",
+      "operation": "walk_pages",
+      "input": {
+        "endpoint_uri": "https://example.invalid/api/v1/series",
+        "placement": {
+          "in": "header",
+          "header_name": "X-Api-Key"
+        },
+        "resolved_secret": "deadbeef",
+        "paging": {
+          "style": "cursor",
+          "completion_rule": "no_next_cursor",
+          "page_size_max": 10,
+          "cursor_param": "cursor",
+          "cursor_field": "/next",
+          "max_pages": 5,
+          "artifact_mode": "per_page"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "items": [
+                "%dead%62eef"
+              ],
+              "next": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion_state": "aborted",
+        "stop_reason": null,
+        "pages_fetched": 0,
+        "requests_sent": 1,
+        "redacted_requests": [
+          "https://example.invalid/api/v1/series"
+        ],
+        "redacted_headers": [
+          {
+            "X-Api-Key": "[REDACTED]"
+          }
+        ],
+        "private_journal_last": null,
+        "public_positions_count": 0,
+        "page_digests": [],
+        "secret_leaked": false
+      }
     }
   ]
 }

@@ -369,15 +369,24 @@ under these normative rules:
      the declared placement `param_name` (matched raw or percent-encoded, e.g.
      `api%5Fkey`) from the resolved next URL first.
   2. For header placement, strip nothing from the next URL.
-  3. If the resolved secret — raw or in any percent-encoded form (including
-     uppercase, lowercase, mixed-case `%XX` hex digits, or percent-encoded
-     unreserved characters) — appears anywhere in the raw response body bytes,
-     in any decoded JSON object key or string value of the response body, in
-     the extracted `cursor` value, or in the remaining next URL (another query
-     parameter or the path; fragments are already refused by confinement as
-     `unsafe_next_page_url`), refuse the page before keeping or committing it
-     and end the walk as `aborted`. Earlier already-committed pages remain
-     effects.
+  3. Let `s` be the resolved secret's UTF-8 bytes. A byte haystack `h` echoes
+     `s` if `h` contains a contiguous sequence matching each byte `b` of `s`
+     either literally (`b`) or as its single-layer percent-encoded triplet
+     `%XX` (ASCII case-insensitive hex digits). Check the following haystacks:
+     - **Body:** the raw response body bytes, plus every decoded JSON object
+       key and string value (recursively, encoded as UTF-8; JSON numbers,
+       booleans, and `null` are covered only by the raw-bytes check). Invalid
+       JSON bodies are refused as `aborted` regardless of echo-check order.
+     - **Cursor:** the extracted `cursor` string encoded as UTF-8.
+     - **Next URL:** the remaining next URL after step 1 (fragments are already
+       refused by confinement as `unsafe_next_page_url`).
+     If any haystack echoes `s`, refuse the page before keeping or committing
+     it and end the walk as `aborted`. Earlier already-committed pages remain
+     effects. Double-encoding (`%25XX`), `+`-for-space, HTML entities, base64,
+     case-changed secrets, secrets split across JSON strings, and numeric
+     re-forms are out of scope (source-side residuals). Low-entropy secrets
+     (even at 8+ bytes) or APIs that legitimately echo the secret value as an
+     identifier can abort valid walks.
 - **Typed completion states and provenance:** paging that stops early MUST NEVER
   look like a complete capture. Non-terminal continuation is `in_progress`. A
   terminated walk MUST record one of four terminal states in both the journal
