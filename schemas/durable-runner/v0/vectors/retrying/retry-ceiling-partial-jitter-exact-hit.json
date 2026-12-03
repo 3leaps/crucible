@@ -125,7 +125,7 @@
   },
   "notes": [
     {
-      "competing": "jitter band [6s, 18s] intersected with [0, 10s] leaves [6s, 10s] feasible so failed is refused retry_required; a draw above SafeMaxInt is refused counter_exhausted; a draw landing exactly on SafeMaxInt succeeds and appends once"
+      "competing": "jitter band [6s, 12s] (capped by max PT12S) intersected with [0, 10s] leaves [6s, 10s] feasible so failed is refused retry_required; a draw landing exactly on SafeMaxInt succeeds and appends once"
     }
   ]
 }

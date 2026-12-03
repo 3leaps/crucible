@@ -213,7 +213,10 @@ also with `[0, E - t - 1]` microseconds for any earlier exclusive bound `E`
 (task deadline, retry horizon, lag bound, or slot end). If the intersection is
 empty, retry is infeasible and terminal `failed` is permitted, retaining the
 failed attempt and its actual outcome (after applying existing cancellation and
-unresolved-effect rules first). If any valid delay survives in the intersection
+unresolved-effect rules first); a `waiting` transition when only the ceiling
+empties the band is refused `counter_exhausted` for an in-band draw (above
+`SafeMaxInt`) or `backoff_out_of_band` for a draw below the band. If any valid
+delay survives in the intersection
 (including a draw that lands exactly on `SafeMaxInt` when no exclusive bound
 sits at `SafeMaxInt`), retry is still required and a draw above the intersected
 upper bound is refused so a caller cannot overshoot a bound to evade a required
