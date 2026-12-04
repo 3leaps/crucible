@@ -186,9 +186,11 @@ cap debit with admission.
   is effective.
 - Receipts cite `exception_ref` and set `floor_posture:
   "below_recommended_floor"`.
-- Contract maximum exception lifetime is parameterized pending security review
-  freeze (draft default ceiling: 30 days / `2592000` seconds; deployments may
-  impose shorter ceilings).
+- The contract maximum exception lifetime is **`2592000` seconds** (30 days),
+  measured as the signed span `expires_at - issued_at` in exact UTC seconds. A
+  longer span is refused as `exception_expired` and is not issuable. Deployments
+  may impose a shorter ceiling; `2592000` seconds is the contract maximum, not
+  the recommended lifetime for a destructive-effect exception.
 
 ## Refusal Reasons
 
