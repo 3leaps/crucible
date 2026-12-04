@@ -26,9 +26,9 @@ SIGNER_REGISTRY_PATH = ROOT / "config/approval-decision/signer-profiles.json"
 AD_STANDARD = ROOT / "docs/standards/approval-decision-contract.md"
 AG_STANDARD = ROOT / "docs/standards/action-grant-contract.md"
 
-DEFAULT_EXCEPTION_MAX_LIFETIME_SECONDS = (
+CONTRACT_EXCEPTION_MAX_LIFETIME_SECONDS = (
     30 * 86400
-)  # 2592000s (draft ceiling pending secrev)
+)  # 2592000s (frozen contract maximum)
 MAX_IJSON_SAFE_INT = (1 << 53) - 1
 _UTC_RE = re.compile(
     r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z\Z"
@@ -609,13 +609,20 @@ def verify_exception_from_bytes(
     now = parse_utc(now_iso, "exception_expired")
     issued = parse_utc(p["issued_at"], "exception_expired")
     expires = parse_utc(p["expires_at"], "exception_expired")
-    max_exc_life = trusted_policy.get(
-        "exception_max_lifetime_seconds", DEFAULT_EXCEPTION_MAX_LIFETIME_SECONDS
+    policy_exc_life = trusted_policy.get(
+        "exception_max_lifetime_seconds", CONTRACT_EXCEPTION_MAX_LIFETIME_SECONDS
     )
+    require(
+        isinstance(policy_exc_life, int)
+        and not isinstance(policy_exc_life, bool)
+        and policy_exc_life > 0,
+        "exception_expired",
+    )
+    max_exc_life = min(policy_exc_life, CONTRACT_EXCEPTION_MAX_LIFETIME_SECONDS)
     require(
         issued < expires
         and issued <= now < expires
-        and (expires - issued).total_seconds() <= max_exc_life,
+        and (expires - issued) <= dt.timedelta(seconds=max_exc_life),
         "exception_expired",
     )
     op = grant_payload["operation"]
@@ -1683,7 +1690,7 @@ def main():
             },
             "max_grant_lifetime_seconds": 365 * 86400,
             "max_review_horizon_seconds": 180 * 86400,
-            "exception_max_lifetime_seconds": DEFAULT_EXCEPTION_MAX_LIFETIME_SECONDS,
+            "exception_max_lifetime_seconds": CONTRACT_EXCEPTION_MAX_LIFETIME_SECONDS,
             "policy_officers": {
                 (principal_key(carol), "cleanup-daemon-lab", "policy-default-v1")
             },
@@ -2859,6 +2866,227 @@ def main():
         "exception_expired",
         exercised,
     )
+
+    def make_exc_span_bundle(tag: str, issued_at: str, expires_at: str):
+        exc_v = copy.deepcopy(exc)
+        exc_v["payload"]["issued_at"] = issued_at
+        exc_v["payload"]["expires_at"] = expires_at
+        exc_v["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+            domain_digest("3leaps.policy-exception.v0", exc_v["payload"]),
+            "3leaps-policy-exception",
+            "sk-key-carol-policy-01",
+            SK_SSH_FLAG_UP,
+        )
+        exc_v_bytes = (json.dumps(exc_v, indent=2) + "\n").encode("utf-8")
+        exc_v_payload_raw = jcs_canonical(exc_v["payload"])
+        ag_v = copy.deepcopy(ag_dest)
+        ag_v["payload"]["constraints"]["exception_ref"]["digest"] = sha256_ref(
+            exc_v_bytes
+        )
+        ag_v["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+            domain_digest("3leaps.action-grant.v0", ag_v["payload"]),
+            "3leaps-action-grant",
+            "sk-key-alice-01",
+            SK_SSH_FLAG_UP,
+        )
+        ag_v_raw = jcs_canonical(ag_v["payload"])
+        req_v = make_req(
+            "cleanup-daemon-lab",
+            f"req-exc-{tag}",
+            f"idem-exc-{tag}",
+            "2026-12-02T00:00:00Z",
+            "2026-12-20T00:00:00Z",
+            alice,
+            {
+                "profile_id": "vm-trim/v1",
+                "profile_digest": "sha256:" + "55" * 32,
+                "subject_digest": compute_execution_subject_digest(
+                    ag_v["payload"], {"profile": "default"}
+                ),
+            },
+        )
+        dec_v_intent = copy.deepcopy(dec4_intent)
+        dec_v_intent["decision_id"] = f"dec-exc-{tag}"
+        dec_v_intent["challenge"] = req_v["challenge"]
+        dec_v_intent["request_id"] = req_v["request_id"]
+        dec_v_intent["request_fingerprint"] = req_v["request_fingerprint"]
+        dec_v_intent["subject"] = req_v["subject"]
+        dec_v = copy.deepcopy(dec4)
+        dec_v["decision_id"] = dec_v_intent["decision_id"]
+        dec_v["intent"] = dec_v_intent
+        dec_v["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+            domain_digest("3leaps.approval-decision.v0", dec_v_intent),
+            "3leaps-approval-decision",
+            "sk-key-alice-01",
+            SK_SSH_FLAG_UP | SK_SSH_FLAG_UV,
+        )
+        return (
+            ag_v,
+            ag_v_raw,
+            req_v,
+            dec_v,
+            jcs_canonical(dec_v_intent),
+            exc_v_bytes,
+            exc_v_payload_raw,
+        )
+
+    # Exact frozen contract maximum (2592000s = 30d) is accepted.
+    (
+        ag_30d,
+        ag_30d_raw,
+        req_30d,
+        dec_30d,
+        dec_30d_raw,
+        exc_30d_bytes,
+        exc_30d_payload_raw,
+    ) = make_exc_span_bundle(
+        "exact-30d", "2026-12-01T00:00:00Z", "2026-12-31T00:00:00Z"
+    )
+    r4_30d = admit_and_run(
+        [ag_30d],
+        ag_30d_raw,
+        req_30d,
+        fresh_state("cleanup-daemon-lab"),
+        make_trusted_policy(),
+        reg_digest,
+        profiles,
+        enrolled,
+        renderer_keys,
+        "2026-12-05T00:00:00Z",
+        maint_grantee,
+        decision=dec_30d,
+        raw_decision_intent_bytes=dec_30d_raw,
+        exception_raw_bytes=exc_30d_bytes,
+        raw_exception_payload_bytes=exc_30d_payload_raw,
+        observations=dest_obs,
+        argv_params={"profile": "default"},
+    )
+    require(r4_30d["outcome"] == "applied", "exc_exact_2592000s_accepted")
+
+    # 2592001s (1s over frozen ceiling) is refused as exception_expired.
+    (
+        ag_over1s,
+        ag_over1s_raw,
+        req_over1s,
+        dec_over1s,
+        dec_over1s_raw,
+        exc_over1s_bytes,
+        exc_over1s_payload_raw,
+    ) = make_exc_span_bundle("over-1s", "2026-12-01T00:00:00Z", "2026-12-31T00:00:01Z")
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_over1s],
+            ag_over1s_raw,
+            req_over1s,
+            fresh_state("cleanup-daemon-lab"),
+            make_trusted_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-05T00:00:00Z",
+            maint_grantee,
+            decision=dec_over1s,
+            raw_decision_intent_bytes=dec_over1s_raw,
+            exception_raw_bytes=exc_over1s_bytes,
+            raw_exception_payload_bytes=exc_over1s_payload_raw,
+            observations=dest_obs,
+            argv_params={"profile": "default"},
+        ),
+        "exception_expired",
+        exercised,
+    )
+
+    # 2592000.000001s (1 microsecond over frozen ceiling) is also refused.
+    (
+        ag_over1us,
+        ag_over1us_raw,
+        req_over1us,
+        dec_over1us,
+        dec_over1us_raw,
+        exc_over1us_bytes,
+        exc_over1us_payload_raw,
+    ) = make_exc_span_bundle(
+        "over-1us", "2026-12-01T00:00:00Z", "2026-12-31T00:00:00.000001Z"
+    )
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_over1us],
+            ag_over1us_raw,
+            req_over1us,
+            fresh_state("cleanup-daemon-lab"),
+            make_trusted_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-05T00:00:00Z",
+            maint_grantee,
+            decision=dec_over1us,
+            raw_decision_intent_bytes=dec_over1us_raw,
+            exception_raw_bytes=exc_over1us_bytes,
+            raw_exception_payload_bytes=exc_over1us_payload_raw,
+            observations=dest_obs,
+            argv_params={"profile": "default"},
+        ),
+        "exception_expired",
+        exercised,
+    )
+
+    # Deployment policy cannot widen the ceiling above the frozen 2592000s contract maximum.
+    pol_wide = make_trusted_policy()
+    pol_wide["exception_max_lifetime_seconds"] = 90 * 86400
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_over1s],
+            ag_over1s_raw,
+            req_over1s,
+            fresh_state("cleanup-daemon-lab"),
+            pol_wide,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-05T00:00:00Z",
+            maint_grantee,
+            decision=dec_over1s,
+            raw_decision_intent_bytes=dec_over1s_raw,
+            exception_raw_bytes=exc_over1s_bytes,
+            raw_exception_payload_bytes=exc_over1s_payload_raw,
+            observations=dest_obs,
+            argv_params={"profile": "default"},
+        ),
+        "exception_expired",
+        exercised,
+    )
+
+    # Deployment policy may impose a shorter ceiling (e.g. 1 day rejects a 30-day exception).
+    pol_short = make_trusted_policy()
+    pol_short["exception_max_lifetime_seconds"] = 86400
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_30d],
+            ag_30d_raw,
+            req_30d,
+            fresh_state("cleanup-daemon-lab"),
+            pol_short,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-05T00:00:00Z",
+            maint_grantee,
+            decision=dec_30d,
+            raw_decision_intent_bytes=dec_30d_raw,
+            exception_raw_bytes=exc_30d_bytes,
+            raw_exception_payload_bytes=exc_30d_payload_raw,
+            observations=dest_obs,
+            argv_params={"profile": "default"},
+        ),
+        "exception_expired",
+        exercised,
+    )
+
     st4_rev = fresh_state("cleanup-daemon-lab")
     st4_rev["revoked_exceptions"].add(exc["exception_id"])
     expect_refusal(
