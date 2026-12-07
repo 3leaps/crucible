@@ -25,15 +25,15 @@ exact schema and semantic-layer revision; this is not a stable-format freeze.
 
 ### Keep distinct identities
 
-| Identity | Meaning |
-| --- | --- |
-| Store/dataset | The namespace in which a snapshot is selected |
-| Snapshot | One immutable published artifact graph within that namespace |
-| Artifact | The data-artifact discovery identity bound by the publication |
-| Grain | What a logical row/item means |
-| Representation | One exact physical way to read the grain |
-| Segment | One immutable physical member of that representation |
-| Publication | A recorded completion fact binding the selected graph |
+| Identity       | Meaning                                                       |
+| -------------- | ------------------------------------------------------------- |
+| Store/dataset  | The namespace in which a snapshot is selected                 |
+| Snapshot       | One immutable published artifact graph within that namespace  |
+| Artifact       | The data-artifact discovery identity bound by the publication |
+| Grain          | What a logical row/item means                                 |
+| Representation | One exact physical way to read the grain                      |
+| Segment        | One immutable physical member of that representation          |
+| Publication    | A recorded completion fact binding the selected graph         |
 
 A timestamp, path, file name or row count is not an identity substitute. A
 mutable alias selects a snapshot once; verification and result provenance retain

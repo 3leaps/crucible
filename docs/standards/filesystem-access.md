@@ -184,16 +184,16 @@ mode and filesystem policies require explicitly qualified extensions.
 
 ## F4 — Operations, bounds and result semantics
 
-| Operation          | Required semantics                                                                                                                               |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `open_root`        | Trusted acquisition under F2; return a held directory reference.                                                                                 |
-| `open_read`        | Resolve under the requested profile; open a regular file, enforce `max_bytes` on bytes actually read, and refuse overflow with `bound_exceeded`. |
-| `create_exclusive` | Resolve an existing parent under the profile; create a regular file only if the final entry is absent. No automatic parent creation.             |
+| Operation                | Required semantics                                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open_root`              | Trusted acquisition under F2; return a held directory reference.                                                                                                    |
+| `open_read`              | Resolve under the requested profile; open a regular file, enforce `max_bytes` on bytes actually read, and refuse overflow with `bound_exceeded`.                    |
+| `create_exclusive`       | Resolve an existing parent under the profile; create a regular file only if the final entry is absent. No automatic parent creation.                                |
 | `write_atomic_exclusive` | Resolve an existing parent under the profile; write one bounded in-memory buffer to a same-parent temporary object and publish under the final name only if absent. |
-| `read_dir`         | Resolve one directory; observe its immediate entries, bounded by `max_entries`; no recursion.                                                    |
-| `walk`             | Resolve one start directory under the requested profile, then descend handle-relative and no-follow, bounded by `max_entries` and `max_depth`.   |
-| `stat`             | Inspect a currently held handle, with its lifetime generation; never re-lookup a name.                                                           |
-| `same_object`      | Compare raw object identities of currently held handles under F6.                                                                                |
+| `read_dir`               | Resolve one directory; observe its immediate entries, bounded by `max_entries`; no recursion.                                                                       |
+| `walk`                   | Resolve one start directory under the requested profile, then descend handle-relative and no-follow, bounded by `max_entries` and `max_depth`.                      |
+| `stat`                   | Inspect a currently held handle, with its lifetime generation; never re-lookup a name.                                                                              |
+| `same_object`            | Compare raw object identities of currently held handles under F6.                                                                                                   |
 
 The JSON request/result vocabulary describes operation metadata and outcomes.
 It is not an RPC transport or a file-content encoding. Adapters deliver read
@@ -378,6 +378,7 @@ Implementations MUST omit `observed_path` on `bound_exceeded`,
 representable in-root observation (never copying link targets, host paths,
 unverified request names, or lossy substitutes for unrepresentable names). In
 particular:
+
 - When `capabilities.no_xdev: true` is requested, crossing a mount boundary
   (including a same-device bind mount) during descent yields `policy_denied` /
   `cross_device`; an adapter that cannot enforce `no_xdev` refuses before acting

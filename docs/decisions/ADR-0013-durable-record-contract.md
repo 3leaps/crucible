@@ -9,7 +9,15 @@ deciders:
   - "cxotech"
   - "entarch"
 scope: "Crucible foundation / portable storage contracts"
-tags: ["records", "journal", "storage", "retention", "provenance", "interchange-contract"]
+tags:
+  [
+    "records",
+    "journal",
+    "storage",
+    "retention",
+    "provenance",
+    "interchange-contract",
+  ]
 ---
 
 # ADR-0013: Durable Record as a Portable Contract with Declared Stratum Guarantees
@@ -42,6 +50,7 @@ guarantees no store provides.
 ## Decision
 
 Define `contract: durable-record/v0` as a **logical contract only**:
+
 - a thin record envelope with stable identity, exact digest-pinned revisions, provenance, a required retention and sensitivity classification, and either an inline payload or a digest-bound body reference;
 - an append-only journal with gap-free sequence and the atomic-group consistent-cut rule shared with the durable queue;
 - a closed write-outcome vocabulary;

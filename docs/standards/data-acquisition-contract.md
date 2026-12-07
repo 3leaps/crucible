@@ -124,6 +124,7 @@ request time (HTTPS-only):
   which exposure class applied.
 
 Normative credential-application rules:
+
 - The resolved secret value MUST NEVER appear in journals, manifests, ledgers,
   artifact provenance, errors, or logs — including any rendered request URL or
   `Link`-derived URL. Redaction MUST cover every surface where a URL is recorded
@@ -198,10 +199,10 @@ digest-pinned parameter profile (`parameter-profile.schema.json`), referenced by
   independently of whether `parameter_profile` is present. Repetition within
   `parameter_profile` is governed by `duplicate_names`. Any cross-source or
   credential/paging collision refuses with `parameter_name_collision`. This is not a general detector of secrets hidden in paths or
-arbitrary text. Passing these checks is not a claim that a URL is safe to
-request: loopback, link-local, private and metadata destinations remain
-syntactically valid, and a qualified runner applies its own destination policy
-before any fetch.
+  arbitrary text. Passing these checks is not a claim that a URL is safe to
+  request: loopback, link-local, private and metadata destinations remain
+  syntactically valid, and a qualified runner applies its own destination policy
+  before any fetch.
 
 ### Budgets and defaults
 
@@ -360,8 +361,8 @@ under these normative rules:
      after RFC 3986 §6.2.2 normalization, its path matches `allowed_path_prefix`
      (defaulting to the target `endpoint_uri` path) on a segment boundary
      (`path == prefix` or `path.startswith(prefix.rstrip("/") + "/")`).
-  Any violation refuses with `unsafe_next_page_url` before dispatch, and
-  credentials are never sent to an unconfined URL.
+     Any violation refuses with `unsafe_next_page_url` before dispatch, and
+     credentials are never sent to an unconfined URL.
 - **Response secret-echo refusal:** before keeping or committing any `2xx` page
   when a resolved credential secret is active, the runner MUST check for secret
   echo in the response and refuse the page without rewriting it:
@@ -385,13 +386,13 @@ under these normative rules:
      - **Cursor:** the extracted `cursor` string encoded as UTF-8.
      - **Next URL:** the remaining next URL after step 1 (fragments are already
        refused by confinement as `unsafe_next_page_url`).
-     If any haystack echoes `s`, refuse the page before keeping or committing
-     it and end the walk as `aborted`. Earlier already-committed pages remain
-     effects. Double-encoding (`%25XX`), `+`-for-space, HTML entities, base64,
-     case-changed secrets, secrets split across JSON strings, and numeric
-     re-forms are out of scope (source-side residuals). Low-entropy secrets
-     (even at 8+ bytes) or APIs that legitimately echo the secret value as an
-     identifier can abort valid walks.
+       If any haystack echoes `s`, refuse the page before keeping or committing
+       it and end the walk as `aborted`. Earlier already-committed pages remain
+       effects. Double-encoding (`%25XX`), `+`-for-space, HTML entities, base64,
+       case-changed secrets, secrets split across JSON strings, and numeric
+       re-forms are out of scope (source-side residuals). Low-entropy secrets
+       (even at 8+ bytes) or APIs that legitimately echo the secret value as an
+       identifier can abort valid walks.
 - **Typed completion states and provenance:** paging that stops early MUST NEVER
   look like a complete capture. Non-terminal continuation is `in_progress`. A
   terminated walk MUST record one of four terminal states in both the journal
@@ -407,16 +408,16 @@ under these normative rules:
     error; resume is impossible.
 
   Truncated walks seal committed pages individually (`artifact_mode:
-  "per_page"`) with their typed partial state and MUST NOT count as complete
+"per_page"`) with their typed partial state and MUST NOT count as complete
   coverage for recurring cadence. Run provenance records:
 
-  | Field | Meaning |
-  | --- | --- |
-  | `completion_state` | `complete`, `truncated_max_pages`, `truncated_budget`, or `aborted` |
-  | `pages_fetched` | Count of committed pages (non-negative integer) |
-  | `page_digests` | Ordered list of `sha256:` digests, one per committed page, computed over the exact response body bytes as received (after transfer decoding, identity content-coding), not re-serialized JSON |
-  | `credential_placement_class` | `none`, `header`, or `query` (exposure class applied) |
-  | `artifact_mode` | `per_page` |
+  | Field                        | Meaning                                                                                                                                                                                       |
+  | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `completion_state`           | `complete`, `truncated_max_pages`, `truncated_budget`, or `aborted`                                                                                                                           |
+  | `pages_fetched`              | Count of committed pages (non-negative integer)                                                                                                                                               |
+  | `page_digests`               | Ordered list of `sha256:` digests, one per committed page, computed over the exact response body bytes as received (after transfer decoding, identity content-coding), not re-serialized JSON |
+  | `credential_placement_class` | `none`, `header`, or `query` (exposure class applied)                                                                                                                                         |
+  | `artifact_mode`              | `per_page`                                                                                                                                                                                    |
 
 A declared source deletion window is a planning bound. Recurring effective
 cadence MUST be strictly shorter than that window. This does not prove that an
@@ -473,12 +474,12 @@ The result binds request/idempotency identities, entity/source, policy and plan
 pins, and UTC recorded time. Consumers verify those pins against the submitted
 request and trusted authority; a matching shape alone is insufficient.
 
-| Outcome | Meaning |
-| --- | --- |
-| `unavailable` | No qualified registration service was available; no allocation receipt is returned. |
-| `rejected` | The authority explicitly refused the proposal; no allocation receipt is returned. |
+| Outcome         | Meaning                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `unavailable`   | No qualified registration service was available; no allocation receipt is returned.                                      |
+| `rejected`      | The authority explicitly refused the proposal; no allocation receipt is returned.                                        |
 | `indeterminate` | The caller cannot establish whether a write occurred; a reconciliation key is required. No new capacity may be inferred. |
-| `registered` | The named authority durably recorded the named allocation under its declared failure model. |
+| `registered`    | The named authority durably recorded the named allocation under its declared failure model.                              |
 
 Only `registered` carries an authority and allocation. The first authority shape
 is `single_owner`, with epoch, digest-pinned authority profile and declared
@@ -591,53 +592,53 @@ before shape validation. Every reason has at least one single-fault vector under
 `rejects/ledger/`; `rejects/multiple/` holds multiple-fault vectors with their
 applicable reasons.
 
-| Reason | Refused when |
-| --- | --- |
-| `duplicate_key` | Any object repeats a member name |
-| `utc_required` | A timestamp is not written as a UTC `Z` instant |
-| `unrepresentable_precision` | A timestamp is finer than the consumer can represent exactly |
-| `invalid_time` | A timestamp does not parse as a strict RFC 3339 instant |
-| `plan_time_order` | The plan is created after its start |
-| `terms_changed` | Current and reviewed terms digests differ |
-| `review_after_start` | A terms or meter review is later than the plan start |
-| `unreviewed_meter_absence` | `unconfigured` does not list exactly the absent meters |
-| `zero_meter` | A configured meter has a zero limit |
-| `burst_exceeds_window` | A burst is zero or exceeds its window limit |
-| `unsupported_meter_basis` | The byte basis is not qualified by the consumer |
-| `zero_concurrency` | The transport concurrency limit is zero |
-| `duplicate_dimension` | A target set declares a dimension name twice |
-| `duplicate_target` | A target set declares a target id twice |
-| `unsafe_target_url` | A target URL is not https, uses a non-ASCII/percent-encoded/trailing-dot host, or carries userinfo, query or fragment |
-| `unknown_variant` | A target uses an undeclared dimension |
-| `missing_variant` | A target does not assign every declared dimension |
-| `variant_outside_vocabulary` | An enum variant value is not declared |
-| `policy_pin_mismatch` | The plan's policy pin does not bind the policy bytes |
-| `target_set_version` | The plan names a different target-set version |
-| `undeclared_target` | A plan scope names a target outside the target set |
-| `compromise_required_or_spurious` | Scope or cadence changed without a compromise, or a compromise has no change |
-| `choice_after_plan` | The compromise was chosen after the plan was created |
-| `scope_limit_mismatch` | The declared limit does not match the effective scope or cadence |
-| `invalid_frequency_choice` | `lower_frequency` does not only lengthen a recurring cadence |
-| `invalid_target_choice` | `fewer_targets` is not a strict target subset with unchanged time and cadence |
-| `invalid_time_scope_choice` | `time_scope` changes targets or cadence, or not the time scope |
-| `cadence_reaches_deletion` | Effective cadence is not shorter than the deletion window |
-| `registration_policy_binding` | The result's policy pin, entity or source differs from the policy |
-| `registration_plan_binding` | The result's plan pin does not bind the plan bytes |
-| `registration_time_order` | The result is recorded before the plan was created |
-| `invalid_allocation_window` | The allocation interval is empty or opens before the plan start |
-| `zero_allocation` | A registered allocation grants zero requests |
-| `allocation_missing_meter` | A configured meter has no allocation quantity |
-| `allocation_unconfigured_meter` | An allocation carries a quantity for an unconfigured meter |
-| `allocation_exceeds_policy` | One allocation exceeds its meter's ceiling for the interval |
-| `allocations_exceed_policy` | Allocations wholly inside a span together exceed its ceiling |
-| `duplicate_allocation` | Two distinct registered results reuse an allocation id |
-| `request_identity_mismatch` | A request id and idempotency key do not map one-to-one |
-| `replay_mismatch` | A key is reused for another proposal, or a replay differs from the original result |
-| `parameter_profile_pin_mismatch` | A target's `parameter_profile` pin is missing profile bytes or does not bind the profile's exact UTF-8 bytes |
-| `duplicate_parameter_name` | A parameter profile with `duplicate_names: "forbid"` repeats a parameter name |
-| `unsafe_parameter_value` | A parameter or paging parameter name contains whitespace/invisible/control/format characters, or a value contains non-space whitespace/control/format characters |
-| `parameter_name_collision` | Query parameter names collide across `parameter_profile`, query-placed credential, and paging parameters (or repeat across credential/paging parameters) |
-| `unsafe_credential_placement` | A credential placement uses a forbidden header name or unsafe query parameter name |
-| `credential_resolution_failed` | A configured credential cannot be resolved before dispatch, is shorter than 8 UTF-8 bytes, or contains CR/LF/NUL (not started / permanent) |
-| `unsafe_next_page_url` | A followed `Link` next-page URL violates HTTPS, origin, ASCII-only/no-`%` host, trailing-dot, path-prefix, encoded/backslash traversal, or hygiene confinement |
-| `paging_limit_exceeded` | Paging reached `max_pages` before the completion rule was satisfied (`truncated_max_pages`) |
+| Reason                            | Refused when                                                                                                                                                     |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `duplicate_key`                   | Any object repeats a member name                                                                                                                                 |
+| `utc_required`                    | A timestamp is not written as a UTC `Z` instant                                                                                                                  |
+| `unrepresentable_precision`       | A timestamp is finer than the consumer can represent exactly                                                                                                     |
+| `invalid_time`                    | A timestamp does not parse as a strict RFC 3339 instant                                                                                                          |
+| `plan_time_order`                 | The plan is created after its start                                                                                                                              |
+| `terms_changed`                   | Current and reviewed terms digests differ                                                                                                                        |
+| `review_after_start`              | A terms or meter review is later than the plan start                                                                                                             |
+| `unreviewed_meter_absence`        | `unconfigured` does not list exactly the absent meters                                                                                                           |
+| `zero_meter`                      | A configured meter has a zero limit                                                                                                                              |
+| `burst_exceeds_window`            | A burst is zero or exceeds its window limit                                                                                                                      |
+| `unsupported_meter_basis`         | The byte basis is not qualified by the consumer                                                                                                                  |
+| `zero_concurrency`                | The transport concurrency limit is zero                                                                                                                          |
+| `duplicate_dimension`             | A target set declares a dimension name twice                                                                                                                     |
+| `duplicate_target`                | A target set declares a target id twice                                                                                                                          |
+| `unsafe_target_url`               | A target URL is not https, uses a non-ASCII/percent-encoded/trailing-dot host, or carries userinfo, query or fragment                                            |
+| `unknown_variant`                 | A target uses an undeclared dimension                                                                                                                            |
+| `missing_variant`                 | A target does not assign every declared dimension                                                                                                                |
+| `variant_outside_vocabulary`      | An enum variant value is not declared                                                                                                                            |
+| `policy_pin_mismatch`             | The plan's policy pin does not bind the policy bytes                                                                                                             |
+| `target_set_version`              | The plan names a different target-set version                                                                                                                    |
+| `undeclared_target`               | A plan scope names a target outside the target set                                                                                                               |
+| `compromise_required_or_spurious` | Scope or cadence changed without a compromise, or a compromise has no change                                                                                     |
+| `choice_after_plan`               | The compromise was chosen after the plan was created                                                                                                             |
+| `scope_limit_mismatch`            | The declared limit does not match the effective scope or cadence                                                                                                 |
+| `invalid_frequency_choice`        | `lower_frequency` does not only lengthen a recurring cadence                                                                                                     |
+| `invalid_target_choice`           | `fewer_targets` is not a strict target subset with unchanged time and cadence                                                                                    |
+| `invalid_time_scope_choice`       | `time_scope` changes targets or cadence, or not the time scope                                                                                                   |
+| `cadence_reaches_deletion`        | Effective cadence is not shorter than the deletion window                                                                                                        |
+| `registration_policy_binding`     | The result's policy pin, entity or source differs from the policy                                                                                                |
+| `registration_plan_binding`       | The result's plan pin does not bind the plan bytes                                                                                                               |
+| `registration_time_order`         | The result is recorded before the plan was created                                                                                                               |
+| `invalid_allocation_window`       | The allocation interval is empty or opens before the plan start                                                                                                  |
+| `zero_allocation`                 | A registered allocation grants zero requests                                                                                                                     |
+| `allocation_missing_meter`        | A configured meter has no allocation quantity                                                                                                                    |
+| `allocation_unconfigured_meter`   | An allocation carries a quantity for an unconfigured meter                                                                                                       |
+| `allocation_exceeds_policy`       | One allocation exceeds its meter's ceiling for the interval                                                                                                      |
+| `allocations_exceed_policy`       | Allocations wholly inside a span together exceed its ceiling                                                                                                     |
+| `duplicate_allocation`            | Two distinct registered results reuse an allocation id                                                                                                           |
+| `request_identity_mismatch`       | A request id and idempotency key do not map one-to-one                                                                                                           |
+| `replay_mismatch`                 | A key is reused for another proposal, or a replay differs from the original result                                                                               |
+| `parameter_profile_pin_mismatch`  | A target's `parameter_profile` pin is missing profile bytes or does not bind the profile's exact UTF-8 bytes                                                     |
+| `duplicate_parameter_name`        | A parameter profile with `duplicate_names: "forbid"` repeats a parameter name                                                                                    |
+| `unsafe_parameter_value`          | A parameter or paging parameter name contains whitespace/invisible/control/format characters, or a value contains non-space whitespace/control/format characters |
+| `parameter_name_collision`        | Query parameter names collide across `parameter_profile`, query-placed credential, and paging parameters (or repeat across credential/paging parameters)         |
+| `unsafe_credential_placement`     | A credential placement uses a forbidden header name or unsafe query parameter name                                                                               |
+| `credential_resolution_failed`    | A configured credential cannot be resolved before dispatch, is shorter than 8 UTF-8 bytes, or contains CR/LF/NUL (not started / permanent)                       |
+| `unsafe_next_page_url`            | A followed `Link` next-page URL violates HTTPS, origin, ASCII-only/no-`%` host, trailing-dot, path-prefix, encoded/backslash traversal, or hygiene confinement   |
+| `paging_limit_exceeded`           | Paging reached `max_pages` before the completion rule was satisfied (`truncated_max_pages`)                                                                      |

@@ -325,6 +325,6 @@ two-assertion Git check in CI.
 
 ## Revision History
 
-| Date       | Status Change | Summary                                                     | Updated By |
-| ---------- | ------------- | ----------------------------------------------------------- | ---------- |
-| 2026-11-23 | → proposed    | Declare and verify byte-exact repository data with Git      | devlead    |
+| Date       | Status Change | Summary                                                | Updated By |
+| ---------- | ------------- | ------------------------------------------------------ | ---------- |
+| 2026-11-23 | → proposed    | Declare and verify byte-exact repository data with Git | devlead    |

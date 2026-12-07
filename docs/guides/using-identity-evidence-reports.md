@@ -34,8 +34,8 @@ Companion schemas, profiles, and vectors live under
 
 An **Identity Evidence Report** is a structured, canonicalized **point-in-time
 snapshot** of profile-pinned observations or declarations about a host, process,
-session, or key — separating *what was captured at that instant* from *how an
-evaluator or policy service later trusts it*.
+session, or key — separating _what was captured at that instant_ from _how an
+evaluator or policy service later trusts it_.
 
 ## Naming the pieces (read this first)
 
@@ -46,18 +46,18 @@ within that report (and distinct from storage-journal contracts such as
 `durable-record`). Clear terminology keeps evidence, cryptographic signing, and
 authorization from collapsing into one word:
 
-| Term | What it is | What it is **not** |
-| ---- | ---------- | ------------------ |
-| **Identity Evidence Report** | The portable, canonical RFC 8785 JSON point-in-time snapshot (`contract: "identity-evidence/v0"`, [`report.schema.json`](../../schemas/identity-evidence/v0/report.schema.json)). Observation-only reports omit `evaluator` and have `assessments: []`. | Not a narrative status update, cryptographic signature, bearer token, certificate, or authorization grant. |
-| **Identifier** (and **`HostScope`**) | A structured record in `report.identifiers[]` carrying `{ namespace, value, derivation {id, revision}, stability, clone_behavior }` for one subject. Under the host and process identifier/declaration profiles, `value` holds a `sha256:<64 lowercase hex>` token (the outer `identity-evidence/v0` envelope also accepts other `1..=512`-character values under their own pinned derivations). When passed into process observation, the host tuple is carried as `HostScope`. | Not a secret (low-entropy serials can be guessed under a public namespace), not authentication, not proof that the collection is recent (`collected_at` is a claimed timestamp), and not proof of exclusive physical-machine uniqueness. |
-| **Evidence record & payload** | An entry in `report.evidence[]` binding `method` (`os-observation`, `declaration`, …), `collector`, `collected_at`, `digest`, and a pinned `format_profile` whose schema defines the detailed source/probe payload. | Not self-authenticating: any caller can write JSON claiming `os-observation` unless bound to a verified transport, launch boundary, or key proof. |
-| **Evidence request** *(separate wrapper)* | A later, separate request contract (not in Crucible `0.2.15`) that will wrap an unmodified Identity Evidence Report with an audience, an issuer-supplied fresh value, and optional key proof of possession. | Not part of `identity-evidence/v0` itself; keeping request fields outside the report lets plain evidence consumers use reports with no issuer in the loop. |
+| Term                                      | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | What it is **not**                                                                                                                                                                                                                       |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Identity Evidence Report**              | The portable, canonical RFC 8785 JSON point-in-time snapshot (`contract: "identity-evidence/v0"`, [`report.schema.json`](../../schemas/identity-evidence/v0/report.schema.json)). Observation-only reports omit `evaluator` and have `assessments: []`.                                                                                                                                                                                                                          | Not a narrative status update, cryptographic signature, bearer token, certificate, or authorization grant.                                                                                                                               |
+| **Identifier** (and **`HostScope`**)      | A structured record in `report.identifiers[]` carrying `{ namespace, value, derivation {id, revision}, stability, clone_behavior }` for one subject. Under the host and process identifier/declaration profiles, `value` holds a `sha256:<64 lowercase hex>` token (the outer `identity-evidence/v0` envelope also accepts other `1..=512`-character values under their own pinned derivations). When passed into process observation, the host tuple is carried as `HostScope`. | Not a secret (low-entropy serials can be guessed under a public namespace), not authentication, not proof that the collection is recent (`collected_at` is a claimed timestamp), and not proof of exclusive physical-machine uniqueness. |
+| **Evidence record & payload**             | An entry in `report.evidence[]` binding `method` (`os-observation`, `declaration`, …), `collector`, `collected_at`, `digest`, and a pinned `format_profile` whose schema defines the detailed source/probe payload.                                                                                                                                                                                                                                                              | Not self-authenticating: any caller can write JSON claiming `os-observation` unless bound to a verified transport, launch boundary, or key proof.                                                                                        |
+| **Evidence request** _(separate wrapper)_ | A later, separate request contract (not in Crucible `0.2.15`) that will wrap an unmodified Identity Evidence Report with an audience, an issuer-supplied fresh value, and optional key proof of possession.                                                                                                                                                                                                                                                                      | Not part of `identity-evidence/v0` itself; keeping request fields outside the report lets plain evidence consumers use reports with no issuer in the loop.                                                                               |
 
 > [!IMPORTANT]
 > Avoid calling an Identity Evidence Report or its derived identifier a
 > **signature**. In security reviews, a signature implies cryptographic signing
 > with a private key. Informal prose may compare a deterministic identifier to a
-> *fingerprint*, while schemas and APIs use **Identity Evidence Report**,
+> _fingerprint_, while schemas and APIs use **Identity Evidence Report**,
 > **Identifier**, and **Evidence**.
 
 ## Why derived identifiers differ from a bare UUID
@@ -76,10 +76,10 @@ UUIDs leave open:
      rotates the identity; cloning a VM image or container layer silently gives
      every clone the same "unique" UUID.
    - A raw `UUIDv5` (`SHA-1(namespace, name)`) is deterministic, but discards
-     *which* source was read, *which* normalization and placeholder deny-list
+     _which_ source was read, _which_ normalization and placeholder deny-list
      ran (for example, rejecting `00000000-0000-0000-0000-000000000000` or
      `"Not Settable"` instead of hashing garbage into a valid-looking UUID), and
-     *whether* the input was observed from the OS or typed by hand.
+     _whether_ the input was observed from the OS or typed by hand.
 2. **Scoped unlinkability and pinned recipes:**
    - Identifier equality requires matching `(namespace, derivation, value)`, not
      displayed bytes alone. Two independent consumers supplying different
@@ -148,15 +148,15 @@ and advances `created_at` and `collected_at`. Old timestamps are never refreshed
 in place. Instead, an evaluator or consumer compares two reports and inspects
 which internal identifiers held steady and which moved:
 
-| Underlying event | Base-tier host composite | Per-source host identifiers | `boot_id` continuity | Process incarnation identifier | Off-host interpretation |
-| ---------------- | ------------------------ | --------------------------- | -------------------- | ------------------------------ | ----------------------- |
-| **Process restarts** (same boot) | **Unchanged** | **Unchanged** | **Unchanged** | **Normally changes** on observed path (`pid` or clock-scoped `start_identity` changes, except rare same-PID reuse within a Linux sub-tick or macOS wall-clock/microsecond window); **changes on declared path only if declared incarnation inputs change** | Same host and boot; new process incarnation when the token changes (token equality alone does not prove uninterrupted execution). |
-| **Clean host reboot** | **Unchanged** | **Unchanged** | **Changes** | **Changes** (`boot_id` and `start_identity` change) | **Same host** across a reboot. |
-| **Privilege shift** (unprivileged user vs. elevated root probe on Linux) | **Unchanged** (composite uses only the fixed unprivileged base tier) | Opt-in elevated source (`dmi-product-uuid`) flips between `inaccessible` and `available` | **Unchanged** | **Unchanged** (for the same target process) | **Same host** — elevating privileges never mimics a host replacement. |
-| **OS reimage / reinstall on the same machine** | **Changes** on Linux (new `/etc/machine-id`); **Unchanged** on macOS (`IOPlatformUUID`) | Installation source changes; hardware-scoped source stays **unchanged** where previously recorded | **Changes** | **Changes** | New OS installation; linkable to prior hardware only if an elevated/device source was captured. |
-| **Ephemeral cloud VM or sandbox replaced** | **Changes** (unless a golden image left a static `machine-id`) | Sources change (subject to `copyable` caveats on golden images) | **Changes** | **Changes** | **Host replaced** — downstream consumers trigger re-enrollment rather than silently carrying authority forward. |
-| **Live VM clone or snapshot rollback** | **Unchanged** | **Unchanged** | Unchanged on live-memory restore; changes on cold boot | May match or change | **Not detectable from one snapshot alone.** Requires off-host history (replay state, sequence regression, or session-key mismatch). |
-| **Editorial fix to profile docs vs. algorithm change** | **Unchanged** on editorial fix (preimage binds `derivation.id`, not prose hash); **Changes** only on a new `derivation.id` version | Same | **Unchanged** | Same | Documentation updates never churn deployed identifiers. |
+| Underlying event                                                         | Base-tier host composite                                                                                                           | Per-source host identifiers                                                                       | `boot_id` continuity                                   | Process incarnation identifier                                                                                                                                                                                                                             | Off-host interpretation                                                                                                             |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **Process restarts** (same boot)                                         | **Unchanged**                                                                                                                      | **Unchanged**                                                                                     | **Unchanged**                                          | **Normally changes** on observed path (`pid` or clock-scoped `start_identity` changes, except rare same-PID reuse within a Linux sub-tick or macOS wall-clock/microsecond window); **changes on declared path only if declared incarnation inputs change** | Same host and boot; new process incarnation when the token changes (token equality alone does not prove uninterrupted execution).   |
+| **Clean host reboot**                                                    | **Unchanged**                                                                                                                      | **Unchanged**                                                                                     | **Changes**                                            | **Changes** (`boot_id` and `start_identity` change)                                                                                                                                                                                                        | **Same host** across a reboot.                                                                                                      |
+| **Privilege shift** (unprivileged user vs. elevated root probe on Linux) | **Unchanged** (composite uses only the fixed unprivileged base tier)                                                               | Opt-in elevated source (`dmi-product-uuid`) flips between `inaccessible` and `available`          | **Unchanged**                                          | **Unchanged** (for the same target process)                                                                                                                                                                                                                | **Same host** — elevating privileges never mimics a host replacement.                                                               |
+| **OS reimage / reinstall on the same machine**                           | **Changes** on Linux (new `/etc/machine-id`); **Unchanged** on macOS (`IOPlatformUUID`)                                            | Installation source changes; hardware-scoped source stays **unchanged** where previously recorded | **Changes**                                            | **Changes**                                                                                                                                                                                                                                                | New OS installation; linkable to prior hardware only if an elevated/device source was captured.                                     |
+| **Ephemeral cloud VM or sandbox replaced**                               | **Changes** (unless a golden image left a static `machine-id`)                                                                     | Sources change (subject to `copyable` caveats on golden images)                                   | **Changes**                                            | **Changes**                                                                                                                                                                                                                                                | **Host replaced** — downstream consumers trigger re-enrollment rather than silently carrying authority forward.                     |
+| **Live VM clone or snapshot rollback**                                   | **Unchanged**                                                                                                                      | **Unchanged**                                                                                     | Unchanged on live-memory restore; changes on cold boot | May match or change                                                                                                                                                                                                                                        | **Not detectable from one snapshot alone.** Requires off-host history (replay state, sequence regression, or session-key mismatch). |
+| **Editorial fix to profile docs vs. algorithm change**                   | **Unchanged** on editorial fix (preimage binds `derivation.id`, not prose hash); **Changes** only on a new `derivation.id` version | Same                                                                                              | **Unchanged**                                          | Same                                                                                                                                                                                                                                                       | Documentation updates never churn deployed identifiers.                                                                             |
 
 ## Observed vs. declared evidence — how a declaration holds confidence
 
@@ -179,7 +179,7 @@ that a neighbor on a shared account did not copy the file.** For that reason:
 - Library APIs represent declared and observed identifiers as distinct types so
   a declaration cannot silently satisfy an `ObservedHostScope` parameter.
 - In an observation-only report, `method: "declaration"` is the emit-side
-   provenance label; minting an `identity-binding: declared` *assessment* still
+  provenance label; minting an `identity-binding: declared` _assessment_ still
   requires an explicit `evaluator`.
 
 ### Where confidence in a declaration actually comes from
@@ -192,7 +192,7 @@ illustrate the difference:
 #### 1. Unowned external backends and target resources (referential integrity)
 
 When naming a remote database, third-party API, or managed service where your
-collector never runs, an untrusted workload is *not* claiming its own identity.
+collector never runs, an untrusted workload is _not_ claiming its own identity.
 Instead, **an authenticated operator or infrastructure pipeline** generates the
 declaration off-host from canonical external coordinates (provider, account or
 tenant ID, region, FQDN/ARN, expected TLS issuer or SPKI pin).
@@ -210,7 +210,7 @@ tenant ID, region, FQDN/ARN, expected TLS issuer or SPKI pin).
 #### 2. Restricted or no-code hosted workloads (extrinsic ceremony + bounded policy)
 
 When an active workload running inside a locked sandbox presents a declaration
-about *itself*, the file on disk is copyable by design (`clone_behavior:
+about _itself_, the file on disk is copyable by design (`clone_behavior:
 "copyable"` or `"unknown"`). Confidence is therefore extrinsic and explicitly
 bounded across three layers:
 

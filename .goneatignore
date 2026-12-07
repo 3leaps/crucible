@@ -1,3 +1,12 @@
 # Canonical JCS bytes intentionally omit a trailing newline (RFC 8785).
 # They are verified by the service-job control battery rather than text formatters.
 schemas/service-job/v0/canonicalization/**/*.canonical.jcs
+
+# Byte-exact repository data (PDR-0013; see .gitattributes): schemas, vectors,
+# examples, manifests, config JSON data, and digest-pinned contract specifications
+# carry pinned SHA-256 / tree digests or raw numeric token fixtures and must not
+# be rewritten by Prettier or JSON indentation formatters.
+schemas/**/*.json
+schemas/**/*.md
+config/**/*.json
+docs/standards/identity-evidence-request-contract.md

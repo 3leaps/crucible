@@ -51,10 +51,10 @@ The signed grant payload (`domain: "3leaps.action-grant.v0"`) binds:
 
 ## Lifetime, Confirmation, and Ceremony Floors
 
-| Lifetime | Rule |
-| --- | --- |
-| `single_use` | Requires `exact_plan` (`plan_digest`, `candidate_set_digest`) and finite policy-bounded `expires_at > issued_at`. First durable admission consumes the grant even if the effect later fails or becomes uncertain. A new run gets `grant_already_consumed`. |
-| `expires` | Requires `issued_at < expires_at`, bounded by policy. Optional positive `max_uses` caps admitted runs. Refuse admission or subsequent batches at or after expiry (`grant_expired`). |
+| Lifetime        | Rule                                                                                                                                                                                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `single_use`    | Requires `exact_plan` (`plan_digest`, `candidate_set_digest`) and finite policy-bounded `expires_at > issued_at`. First durable admission consumes the grant even if the effect later fails or becomes uncertain. A new run gets `grant_already_consumed`.                     |
+| `expires`       | Requires `issued_at < expires_at`, bounded by policy. Optional positive `max_uses` caps admitted runs. Refuse admission or subsequent batches at or after expiry (`grant_expired`).                                                                                            |
 | `until_revoked` | Requires `review_by > issued_at` within the policy review horizon and omits `expires_at`. At or after `review_by`, receipts and inventory set `review_due: true` without revoking the grant. Forbidden by default for `deletes-possibly-unrecoverable` (`lifetime_forbidden`). |
 
 Confirmation postures:
@@ -145,17 +145,17 @@ prohibited by the control surface, the run MUST be refused.
 
 In addition to all `approval-decision/v0` refusal reasons:
 
-| Reason | Refused when |
-| --- | --- |
-| `adapter_digest_mismatch` | Observed adapter executable SHA-256 or implementation pin differs from the grant |
-| `evidence_unsatisfied` | Required evidence is missing, stale, wrong-subject, invalid, or fails its predicate |
-| `grant_already_consumed` | A `single_use` grant has already been durably admitted/consumed |
-| `grant_expired` | Grant has reached or passed `expires_at` at admission or a batch boundary |
-| `grant_revoked` | Grant, issuer key, or enrollment has been revoked before admission or a later batch |
-| `lifetime_forbidden` | Grant lifetime is forbidden for the effect class without a valid signed policy exception |
-| `limit_exceeded` | `max_uses`, `runs_per_window`, `batch_size_max`, `max_run_bytes`, or `max_objects_per_run` would be exceeded |
-| `partial_grant_forbidden` | Caller attempts to combine multiple partial grants to authorize one run |
-| `persistence_uncertain` | Consumption or external dispatch persistence is uncertain; blocks dispatch pending reconciliation |
-| `stale_plan` | Exact plan digest, candidate set, target generation, or pinned credential profile changed after sealing |
-| `unknown_effect_class` | Operation declares an unsupported or mismatched effect class |
-| `unsafe_argv_expansion` | Adapter argv template uses a shell string, unbound placeholder, unknown slot, or out-of-bounds value |
+| Reason                    | Refused when                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `adapter_digest_mismatch` | Observed adapter executable SHA-256 or implementation pin differs from the grant                             |
+| `evidence_unsatisfied`    | Required evidence is missing, stale, wrong-subject, invalid, or fails its predicate                          |
+| `grant_already_consumed`  | A `single_use` grant has already been durably admitted/consumed                                              |
+| `grant_expired`           | Grant has reached or passed `expires_at` at admission or a batch boundary                                    |
+| `grant_revoked`           | Grant, issuer key, or enrollment has been revoked before admission or a later batch                          |
+| `lifetime_forbidden`      | Grant lifetime is forbidden for the effect class without a valid signed policy exception                     |
+| `limit_exceeded`          | `max_uses`, `runs_per_window`, `batch_size_max`, `max_run_bytes`, or `max_objects_per_run` would be exceeded |
+| `partial_grant_forbidden` | Caller attempts to combine multiple partial grants to authorize one run                                      |
+| `persistence_uncertain`   | Consumption or external dispatch persistence is uncertain; blocks dispatch pending reconciliation            |
+| `stale_plan`              | Exact plan digest, candidate set, target generation, or pinned credential profile changed after sealing      |
+| `unknown_effect_class`    | Operation declares an unsupported or mismatched effect class                                                 |
+| `unsafe_argv_expansion`   | Adapter argv template uses a shell string, unbound placeholder, unknown slot, or out-of-bounds value         |

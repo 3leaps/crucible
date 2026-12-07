@@ -85,7 +85,6 @@ is Rust-core-only?
    dependency graph is acyclic; a prim may declare itself a leaf, enforced by a
    dependency check, and foundation prims should be leaves.
 
-
 4. **Unsuffixed library+CLI toolkits may adopt the profiles.** They declare
    their library and CLI surfaces (optionally TUI), with no daemon or HTTP
    server under P5. This does not assign them a suffixed class. Profile B uses

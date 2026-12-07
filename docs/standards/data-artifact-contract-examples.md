@@ -221,7 +221,11 @@ who can access what.
         "partitioned": true,
         "sharded": true,
         "appendable": false,
-        "scan_capabilities": ["columnar_scan", "predicate_pushdown", "random_access"],
+        "scan_capabilities": [
+          "columnar_scan",
+          "predicate_pushdown",
+          "random_access"
+        ],
         "read_path_granularity": "column",
         "gateable_unit_granularity": "column",
         "pushdown_withheld": ["object_key", "access_owner"],

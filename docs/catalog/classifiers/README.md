@@ -14,19 +14,19 @@ Missing classification is a policy error. Use explicit `unknown` until classific
 
 ## Dimensions
 
-| Dimension                   | Key                   | Standard                                               | Definition                                                         |
-| --------------------------- | --------------------- | ------------------------------------------------------ | ------------------------------------------------------------------ |
-| Data Sensitivity            | `sensitivity`         | `docs/standards/data-sensitivity-classification.md`    | `config/classifiers/dimensions/sensitivity.dimension.json`         |
-| Volatility & Update Cadence | `volatility`          | `docs/standards/volatility-classification.md`          | `config/classifiers/dimensions/volatility.dimension.json`          |
-| Access Tier                 | `access-tier`         | `docs/standards/access-tier-classification.md`         | `config/classifiers/dimensions/access-tier.dimension.json`         |
-| Retention & Lifecycle       | `retention-lifecycle` | `docs/standards/retention-lifecycle-classification.md` | `config/classifiers/dimensions/retention-lifecycle.dimension.json` |
-| Schema Stability            | `schema-stability`    | `docs/standards/schema-stability-classification.md`    | `config/classifiers/dimensions/schema-stability.dimension.json`    |
-| Volume Tier                 | `volume-tier`         | `docs/standards/volume-tier-classification.md`         | `config/classifiers/dimensions/volume-tier.dimension.json`         |
-| Velocity Mode               | `velocity-mode`       | `docs/standards/velocity-mode-classification.md`       | `config/classifiers/dimensions/velocity-mode.dimension.json`       |
-| Agent Seat Class (draft) | `agent-seat-class` | `docs/standards/agent-interface-classification.md` | `config/classifiers/dimensions/agent-seat-class.dimension.json` |
-| Agent Control Surface (draft) | `agent-control-surface` | `docs/standards/agent-interface-classification.md` | `config/classifiers/dimensions/agent-control-surface.dimension.json` |
-| Agent Transport (draft) | `agent-transport` | `docs/standards/agent-interface-classification.md` | `config/classifiers/dimensions/agent-transport.dimension.json` |
-| Agent Adapter Confidence (draft) | `agent-adapter-confidence` | `docs/standards/agent-interface-classification.md` | `config/classifiers/dimensions/agent-adapter-confidence.dimension.json` |
+| Dimension                        | Key                        | Standard                                               | Definition                                                              |
+| -------------------------------- | -------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Data Sensitivity                 | `sensitivity`              | `docs/standards/data-sensitivity-classification.md`    | `config/classifiers/dimensions/sensitivity.dimension.json`              |
+| Volatility & Update Cadence      | `volatility`               | `docs/standards/volatility-classification.md`          | `config/classifiers/dimensions/volatility.dimension.json`               |
+| Access Tier                      | `access-tier`              | `docs/standards/access-tier-classification.md`         | `config/classifiers/dimensions/access-tier.dimension.json`              |
+| Retention & Lifecycle            | `retention-lifecycle`      | `docs/standards/retention-lifecycle-classification.md` | `config/classifiers/dimensions/retention-lifecycle.dimension.json`      |
+| Schema Stability                 | `schema-stability`         | `docs/standards/schema-stability-classification.md`    | `config/classifiers/dimensions/schema-stability.dimension.json`         |
+| Volume Tier                      | `volume-tier`              | `docs/standards/volume-tier-classification.md`         | `config/classifiers/dimensions/volume-tier.dimension.json`              |
+| Velocity Mode                    | `velocity-mode`            | `docs/standards/velocity-mode-classification.md`       | `config/classifiers/dimensions/velocity-mode.dimension.json`            |
+| Agent Seat Class (draft)         | `agent-seat-class`         | `docs/standards/agent-interface-classification.md`     | `config/classifiers/dimensions/agent-seat-class.dimension.json`         |
+| Agent Control Surface (draft)    | `agent-control-surface`    | `docs/standards/agent-interface-classification.md`     | `config/classifiers/dimensions/agent-control-surface.dimension.json`    |
+| Agent Transport (draft)          | `agent-transport`          | `docs/standards/agent-interface-classification.md`     | `config/classifiers/dimensions/agent-transport.dimension.json`          |
+| Agent Adapter Confidence (draft) | `agent-adapter-confidence` | `docs/standards/agent-interface-classification.md`     | `config/classifiers/dimensions/agent-adapter-confidence.dimension.json` |
 
 Agent classifier values have a closed, composable validation shape at
 `schemas/classifiers/v0/agent-interface.schema.json`. It validates vocabulary,
@@ -40,12 +40,12 @@ changing their meaning. Profiles are declarations, not observations or grants.
 
 ## Identity assurance dimensions (proposed)
 
-| Dimension           | Key                   | Standard                                               | Definition                                                        |
-| ------------------- | --------------------- | ------------------------------------------------------ | ----------------------------------------------------------------- |
-| Identity binding    | `identity-binding`    | `docs/standards/identity-assurance-classification.md`  | `config/classifiers/dimensions/identity-binding.dimension.json`   |
-| Key custody         | `key-custody`         | `docs/standards/identity-assurance-classification.md`  | `config/classifiers/dimensions/key-custody.dimension.json`        |
-| Execution isolation | `execution-isolation` | `docs/standards/identity-assurance-classification.md`  | `config/classifiers/dimensions/execution-isolation.dimension.json` |
-| Platform evidence   | `platform-evidence`   | `docs/standards/identity-assurance-classification.md`  | `config/classifiers/dimensions/platform-evidence.dimension.json`  |
+| Dimension           | Key                   | Standard                                              | Definition                                                         |
+| ------------------- | --------------------- | ----------------------------------------------------- | ------------------------------------------------------------------ |
+| Identity binding    | `identity-binding`    | `docs/standards/identity-assurance-classification.md` | `config/classifiers/dimensions/identity-binding.dimension.json`    |
+| Key custody         | `key-custody`         | `docs/standards/identity-assurance-classification.md` | `config/classifiers/dimensions/key-custody.dimension.json`         |
+| Execution isolation | `execution-isolation` | `docs/standards/identity-assurance-classification.md` | `config/classifiers/dimensions/execution-isolation.dimension.json` |
+| Platform evidence   | `platform-evidence`   | `docs/standards/identity-assurance-classification.md` | `config/classifiers/dimensions/platform-evidence.dimension.json`   |
 
 The [classification standard](../../standards/identity-assurance-classification.md)
 defines these categorical values. The [evidence contract](../../standards/identity-evidence-contract.md)

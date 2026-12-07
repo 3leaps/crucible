@@ -7,7 +7,17 @@ supervised_by: "@3leapsdave"
 date: "2026-01-29"
 last_updated: "2026-01-29"
 status: "draft"
-tags: ["testing", "http", "client", "patterns", "go", "typescript", "python", "rust"]
+tags:
+  [
+    "testing",
+    "http",
+    "client",
+    "patterns",
+    "go",
+    "typescript",
+    "python",
+    "rust",
+  ]
 upstream_source: "fulmenhq/crucible docs/guides/testing/http-client-patterns.md"
 ---
 

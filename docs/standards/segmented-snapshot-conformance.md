@@ -29,24 +29,24 @@ Every refusal fixture needs a conforming positive control and a specific expecte
 reason. A parser or unrelated setup failure is not evidence that the intended
 invariant was enforced.
 
-| Case | Positive control | Required refusal or narrower claim | Evidence layer |
-| --- | --- | --- | --- |
-| Identity | Requested namespace/snapshot matches publication | Same id in another namespace; publication binds a different manifest | Cross-record semantics |
-| Alias advance | Read retains the initially resolved snapshot | Re-resolve `latest` halfway through a read | Reader runtime |
-| Schema binding | Profile/catalog bytes match committed digests | Familiar schema id resolves to different bytes | Resolution + semantics |
-| Graph closure | Exhaustive list/pages and dependencies present | Missing page, duplicate id, required-edge cycle, conflicting binding | Graph semantics |
-| Publication | Complete bound graph under declared profile | Marker absent, torn, or published before required members | Semantics + writer interruption |
-| Byte integrity | Digest and length match the consumed artifact | Segment swapped after validation; checksum checked on different bytes | Reader runtime |
-| Physical versus semantic digest | Exact emitted manifest bytes match their pin | Differently encoded but logically equivalent JSON accepted under the same physical pin | Integrity validation |
-| Read scope | Selective read reports only checked members | Selected-member check reported as whole-snapshot verification | Result semantics |
-| Streaming | Declared provisional or verified output mode | Partial output followed by error reported as complete success | Consumer integration |
-| Counts | Representation count follows declared mapping | Physical count silently treated as complete source coverage | Semantic validation |
-| Coverage subject | Attestation binds the selected immutable snapshot/grain | Attestation for a different snapshot accepted through a reused logical artifact id | Cross-record semantics |
-| Capability | Full scan supported; lookup explicitly unsupported | Unsupported key lookup reported as zero rows | Consumer integration |
-| Resource limit | Work within the advertised budget | Over-budget graph treated as complete or empty | Runtime capacity |
-| Retention | Protected pin preserves the full dependency graph | Reader absence or alias advance alone authorizes reclamation | Concurrent/restart runtime |
-| Repacking | New graph has a new exact binding | Repacked bytes substituted under an old pin | Identity + retention |
-| Protection | Authorized logical references and safe metadata | Raw protected bounds or credentials exported in a manifest | Export semantics |
+| Case                            | Positive control                                        | Required refusal or narrower claim                                                     | Evidence layer                  |
+| ------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------- |
+| Identity                        | Requested namespace/snapshot matches publication        | Same id in another namespace; publication binds a different manifest                   | Cross-record semantics          |
+| Alias advance                   | Read retains the initially resolved snapshot            | Re-resolve `latest` halfway through a read                                             | Reader runtime                  |
+| Schema binding                  | Profile/catalog bytes match committed digests           | Familiar schema id resolves to different bytes                                         | Resolution + semantics          |
+| Graph closure                   | Exhaustive list/pages and dependencies present          | Missing page, duplicate id, required-edge cycle, conflicting binding                   | Graph semantics                 |
+| Publication                     | Complete bound graph under declared profile             | Marker absent, torn, or published before required members                              | Semantics + writer interruption |
+| Byte integrity                  | Digest and length match the consumed artifact           | Segment swapped after validation; checksum checked on different bytes                  | Reader runtime                  |
+| Physical versus semantic digest | Exact emitted manifest bytes match their pin            | Differently encoded but logically equivalent JSON accepted under the same physical pin | Integrity validation            |
+| Read scope                      | Selective read reports only checked members             | Selected-member check reported as whole-snapshot verification                          | Result semantics                |
+| Streaming                       | Declared provisional or verified output mode            | Partial output followed by error reported as complete success                          | Consumer integration            |
+| Counts                          | Representation count follows declared mapping           | Physical count silently treated as complete source coverage                            | Semantic validation             |
+| Coverage subject                | Attestation binds the selected immutable snapshot/grain | Attestation for a different snapshot accepted through a reused logical artifact id     | Cross-record semantics          |
+| Capability                      | Full scan supported; lookup explicitly unsupported      | Unsupported key lookup reported as zero rows                                           | Consumer integration            |
+| Resource limit                  | Work within the advertised budget                       | Over-budget graph treated as complete or empty                                         | Runtime capacity                |
+| Retention                       | Protected pin preserves the full dependency graph       | Reader absence or alias advance alone authorizes reclamation                           | Concurrent/restart runtime      |
+| Repacking                       | New graph has a new exact binding                       | Repacked bytes substituted under an old pin                                            | Identity + retention            |
+| Protection                      | Authorized logical references and safe metadata         | Raw protected bounds or credentials exported in a manifest                             | Export semantics                |
 
 Storage-specific fault tests belong to the profile. A local-filesystem producer
 and an object-store producer do not have the same publication mechanism. Record
@@ -96,15 +96,15 @@ rules. Those are protocol work outside this companion.
 Use the existing [data-artifact adoption preview](data-artifact-contract-examples.md#producer-adoption-preview-template)
 and add:
 
-| Item | Required evidence |
-| --- | --- |
-| Pins | Exact contract/profile revision and schema digests |
-| Native mapping | Every identity, manifest, publication and read-result field |
-| Conformance scope | Producer, reader, exporter, verifier; supported operations |
-| Limitations | Unsupported or unverified invariants with closure conditions |
-| Protection | Internal versus boundary-crossing representation distinction |
-| Independent witness | Consumer/validator implementation and detected negative cases |
-| Runtime evidence | Native substrate, fault model, resource envelope, exact revision |
+| Item                | Required evidence                                                |
+| ------------------- | ---------------------------------------------------------------- |
+| Pins                | Exact contract/profile revision and schema digests               |
+| Native mapping      | Every identity, manifest, publication and read-result field      |
+| Conformance scope   | Producer, reader, exporter, verifier; supported operations       |
+| Limitations         | Unsupported or unverified invariants with closure conditions     |
+| Protection          | Internal versus boundary-crossing representation distinction     |
+| Independent witness | Consumer/validator implementation and detected negative cases    |
+| Runtime evidence    | Native substrate, fault model, resource envelope, exact revision |
 
 Neither this table nor a valid JSON instance proves durability. Evidence remains
 scoped to the mechanism and environment actually exercised.

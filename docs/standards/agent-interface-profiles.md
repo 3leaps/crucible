@@ -93,12 +93,12 @@ The consumer binds the profile to **logical session**, **native execution
 incarnation** and **controller attachment** identities separately. None of these
 is the profile ID, an endpoint role label, a process ID alone or a control grant.
 
-| Field | Meaning for the agent endpoint |
-| --- | --- |
-| `execution_lifetime` | `bounded`: native execution terminates after its assigned unit of work; `resident`: execution can remain between units; `unknown`: unestablished |
-| `context_persistence` | `volatile`: context exists only within that execution; `durable`: recoverable context can outlive it; `unknown`: unestablished |
-| `resume` | Ability to restore durable context into a new execution incarnation |
-| `reconnect` | Ability to establish a new controller attachment to the same surviving execution incarnation |
+| Field                 | Meaning for the agent endpoint                                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `execution_lifetime`  | `bounded`: native execution terminates after its assigned unit of work; `resident`: execution can remain between units; `unknown`: unestablished |
+| `context_persistence` | `volatile`: context exists only within that execution; `durable`: recoverable context can outlive it; `unknown`: unestablished                   |
+| `resume`              | Ability to restore durable context into a new execution incarnation                                                                              |
+| `reconnect`           | Ability to establish a new controller attachment to the same surviving execution incarnation                                                     |
 
 Resume support requires durable context. Durable storage alone does not imply a
 resume API, full transcript restoration, recovery of pending operations or any
@@ -132,12 +132,12 @@ an emitting endpoint and correlation scopes. It describes available observations
 not observations that have occurred. An empty list claims no signal mappings;
 absence of a meaning is not proof that the protocol can never supply it.
 
-| Meaning | Maximum claim from an authenticated, correlated observation |
-| --- | --- |
-| `delivery-received` | The named emitter received the specified operation input; not necessarily durable admission, forwarding or native execution |
-| `execution-started` | The specified native operation began |
-| `execution-completed` | The specified native operation terminated; inspect its result for success, rejection, cancellation or failure |
-| `cursor-committed` | A consumer committed a retention/continuation position for the named registration and outcome; not execution of the event payload |
+| Meaning               | Maximum claim from an authenticated, correlated observation                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `delivery-received`   | The named emitter received the specified operation input; not necessarily durable admission, forwarding or native execution       |
+| `execution-started`   | The specified native operation began                                                                                              |
+| `execution-completed` | The specified native operation terminated; inspect its result for success, rejection, cancellation or failure                     |
+| `cursor-committed`    | A consumer committed a retention/continuation position for the named registration and outcome; not execution of the event payload |
 
 Each signal emitter MUST be an endpoint of its binding. Receipt/execution signals
 require operation correlation; cursor commits require registration and outcome

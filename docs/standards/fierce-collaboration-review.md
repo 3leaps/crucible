@@ -798,11 +798,11 @@ to report recommendations (`accept`, `accept-with-follow-ups`,
 `request-changes`, `block`, `reject`, `no-verdict`) as follows:
 
 | Audit outcome (`mode: "audit"`) | Report recommendation (`report.recommendation`) |
-| --- | --- |
-| `pass` | `accept` |
-| `pass-with-findings` | `accept-with-follow-ups` |
-| `needs-info` | `no-verdict` |
-| `fail` | `block` or `request-changes` (by severity) |
+| ------------------------------- | ----------------------------------------------- |
+| `pass`                          | `accept`                                        |
+| `pass-with-findings`            | `accept-with-follow-ups`                        |
+| `needs-info`                    | `no-verdict`                                    |
+| `fail`                          | `block` or `request-changes` (by severity)      |
 
 Finding verdicts (`confirmed`, `refuted`, `uncertain`) belong to individual
 findings, not to an audit outcome or report recommendation. Journal gates

@@ -254,11 +254,11 @@ publishes. The manual undraft step is eliminated.**
 
 ## Revision History
 
-| Date       | Status Change | Summary                                                       | Updated By |
-| ---------- | ------------- | ------------------------------------------------------------- | ---------- |
-| 2026-07-17 | → proposed    | Signed tag authorizes publication; CI verifies+publishes      | cxotech    |
-| 2026-07-19 | → accepted    | Filed with its implementation; draft posture removed          | cxotech    |
-| 2026-07-20 | accepted      | Bind exact tag object; enforce ruleset and action pins        | secrev     |
-| 2026-07-20 | accepted      | Add signed policy attestation and read-only CI check          | secrev     |
-| 2026-10-23 | accepted      | Note proposed PDR-0010 successor and scoped adoption boundary | entarch    |
-| 2026-11-28 | accepted      | Note PDR-0010 acceptance and 3leaps/crucible adoption from v0.2.15 | devlead |
+| Date       | Status Change | Summary                                                            | Updated By |
+| ---------- | ------------- | ------------------------------------------------------------------ | ---------- |
+| 2026-07-17 | → proposed    | Signed tag authorizes publication; CI verifies+publishes           | cxotech    |
+| 2026-07-19 | → accepted    | Filed with its implementation; draft posture removed               | cxotech    |
+| 2026-07-20 | accepted      | Bind exact tag object; enforce ruleset and action pins             | secrev     |
+| 2026-07-20 | accepted      | Add signed policy attestation and read-only CI check               | secrev     |
+| 2026-10-23 | accepted      | Note proposed PDR-0010 successor and scoped adoption boundary      | entarch    |
+| 2026-11-28 | accepted      | Note PDR-0010 acceptance and 3leaps/crucible adoption from v0.2.15 | devlead    |

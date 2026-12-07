@@ -8,7 +8,17 @@ date: "2026-02-09"
 last_updated: "2026-02-09"
 updated_in: "kitfly v0.1.1 CI bring-up"
 status: "draft"
-tags: ["typescript", "windows", "arm64", "biome", "vitest", "rollup", "cross-platform", "cicd"]
+tags:
+  [
+    "typescript",
+    "windows",
+    "arm64",
+    "biome",
+    "vitest",
+    "rollup",
+    "cross-platform",
+    "cicd",
+  ]
 ---
 
 # Windows ARM64 Gaps in the TypeScript Stack

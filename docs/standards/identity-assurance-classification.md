@@ -35,12 +35,12 @@ be present, using `unknown` when unestablished. Unadopted dimensions may be omit
 
 ### Identity binding: `identity-binding`
 
-| Value | Established claim | Boundary |
-| --- | --- | --- |
-| `unknown` | Evaluation could not establish the requested binding | Does not mean the subject does not exist |
-| `declared` | A source supplied a label or identifier | No independent observation or proof |
-| `observed` | A collector obtained an identifier from a specified local OS or execution interface | Copyable/spoofable under that interface's trust boundary; remotely it remains that collector's report |
-| `enrolled-key` | An accepted enrollment binds the subject to a key, and a fresh proof establishes possession | Does not establish exclusive possession or hardware custody |
+| Value          | Established claim                                                                                                | Boundary                                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `unknown`      | Evaluation could not establish the requested binding                                                             | Does not mean the subject does not exist                                                                                    |
+| `declared`     | A source supplied a label or identifier                                                                          | No independent observation or proof                                                                                         |
+| `observed`     | A collector obtained an identifier from a specified local OS or execution interface                              | Copyable/spoofable under that interface's trust boundary; remotely it remains that collector's report                       |
+| `enrolled-key` | An accepted enrollment binds the subject to a key, and a fresh proof establishes possession                      | Does not establish exclusive possession or hardware custody                                                                 |
 | `attested-key` | An accepted attestation binds the exact key to the stated device/workload subject, with a fresh possession proof | Only the attested subject and properties are established; not an arbitrary hostname, operator role or uncompromised runtime |
 
 These names provide concise confidence classes without collapsing other
@@ -50,13 +50,13 @@ software key is a useful class, not a failed attempt to obtain hardware identity
 
 ### Key custody: `key-custody`
 
-| Value | Meaning |
-| --- | --- |
-| `unknown` | Custody of the exact key is unestablished |
-| `not-applicable` | The assessed subject has no key in this assessment |
-| `software` | Key material is software-held within the stated account/process boundary |
-| `os-managed` | A specified OS service manages key access; hardware non-exportability is not established |
-| `hardware-backed` | Applicable evidence establishes that the exact key's private operations remain inside the stated hardware boundary |
+| Value                     | Meaning                                                                                                                     |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `unknown`                 | Custody of the exact key is unestablished                                                                                   |
+| `not-applicable`          | The assessed subject has no key in this assessment                                                                          |
+| `software`                | Key material is software-held within the stated account/process boundary                                                    |
+| `os-managed`              | A specified OS service manages key access; hardware non-exportability is not established                                    |
+| `hardware-backed`         | Applicable evidence establishes that the exact key's private operations remain inside the stated hardware boundary          |
 | `virtual-hardware-backed` | Applicable evidence establishes a virtual security-device boundary; host/provider and migration assumptions remain explicit |
 
 `not-applicable` forbids a key reference. An existing key with unestablished
@@ -72,13 +72,13 @@ Provider location belongs in evidence scope, not in a global assurance rank.
 
 ### Execution isolation: `execution-isolation`
 
-| Value | Meaning within the named comparison boundary |
-| --- | --- |
-| `unknown` | Evaluation could not establish the requested boundary |
-| `shared-account` | Compared workloads share an OS security principal; no additional separation established |
-| `separate-account` | Distinct principals and relevant access controls separate the compared workloads |
-| `os-confined` | Applicable OS confinement policy enforces the stated separation |
-| `virtual-machine` | Guest boundary separates the subject from the specified outside workloads |
+| Value                   | Meaning within the named comparison boundary                                                                   |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `unknown`               | Evaluation could not establish the requested boundary                                                          |
+| `shared-account`        | Compared workloads share an OS security principal; no additional separation established                        |
+| `separate-account`      | Distinct principals and relevant access controls separate the compared workloads                               |
+| `os-confined`           | Applicable OS confinement policy enforces the stated separation                                                |
+| `virtual-machine`       | Guest boundary separates the subject from the specified outside workloads                                      |
 | `confidential-workload` | Applicable attestation establishes the stated protected execution boundary against the specified outside actor |
 
 Every isolation assessment has a directed boundary with comparison-subject
@@ -92,13 +92,13 @@ from UID inequality without checking namespaces, administrative paths and access
 
 ### Platform claims: `platform-evidence`
 
-| Value | Meaning |
-| --- | --- |
-| `unknown` | Platform claim cannot be assessed |
-| `declared` | OS, architecture or device type is supplied by the subject |
-| `locally-observed` | A named local interface reports the claimed properties |
+| Value                | Meaning                                                                     |
+| -------------------- | --------------------------------------------------------------------------- |
+| `unknown`            | Platform claim cannot be assessed                                           |
+| `declared`           | OS, architecture or device type is supplied by the subject                  |
+| `locally-observed`   | A named local interface reports the claimed properties                      |
 | `authority-verified` | An accepted external authority vouches for the exact properties and subject |
-| `hardware-attested` | Verified hardware-rooted evidence covers the exact properties and subject |
+| `hardware-attested`  | Verified hardware-rooted evidence covers the exact properties and subject   |
 
 Platform assessments select exact claim records: subject, property profile,
 property, value and key reference where applicable. Evidence must cover each

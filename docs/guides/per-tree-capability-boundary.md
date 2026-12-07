@@ -34,11 +34,11 @@ implements already defines the result. Who owns the contract does not decide
 this. A contract owned elsewhere, with a closed refusal list, may still
 define a refusal for an unsupported capability or mode.
 
-| Case | Answer for a missing capability |
-| ---- | ------------------------------- |
-| The governing contract defines a refusal for this operation and condition | That refusal, with the contract's spelling and precedence |
+| Case                                                                                                      | Answer for a missing capability                                                                  |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| The governing contract defines a refusal for this operation and condition                                 | That refusal, with the contract's spelling and precedence                                        |
 | The capability is an allowed optional feature and the contract's vocabulary has no result for its absence | A capability query owned by the repository, whose refusal explicitly says unsupported (recipe 1) |
-| The operation is mandatory in the contract | Not a declarable gap. A tree without it fails qualification |
+| The operation is mandatory in the contract                                                                | Not a declarable gap. A tree without it fails qualification                                      |
 
 In the second case, do not reuse a contract category that looks close. A
 contract refusal usually says something about an input, a value or a policy.

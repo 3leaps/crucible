@@ -25,11 +25,11 @@ that an adapter works. A **seat** is an agent session with tool use and session
 continuity. Bare inference calls, people and non-agent applications are not
 seats; they can still be recipients under another contract.
 
-| Dimension | Subject | Values |
-| --- | --- | --- |
-| `agent-seat-class` | Lifecycle relationship for the addressed session | `unknown`, `live`, `headless`, `hosted` |
-| `agent-control-surface` | Selected entrypoint | `unknown`, `interactive-ui`, `invocation`, `session-api`, `embedded-api` |
-| `agent-transport` | Carrier at one connection boundary | `unknown`, `stdio`, `unix-socket`, `named-pipe`, `tcp`, `in-process` |
+| Dimension                  | Subject                                                 | Values                                                                                           |
+| -------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `agent-seat-class`         | Lifecycle relationship for the addressed session        | `unknown`, `live`, `headless`, `hosted`                                                          |
+| `agent-control-surface`    | Selected entrypoint                                     | `unknown`, `interactive-ui`, `invocation`, `session-api`, `embedded-api`                         |
+| `agent-transport`          | Carrier at one connection boundary                      | `unknown`, `stdio`, `unix-socket`, `named-pipe`, `tcp`, `in-process`                             |
 | `agent-adapter-confidence` | Assessment for an exact adapter/surface/operation scope | `unknown`, `never-qualified`, `known-broken`, `drift-or-stale`, `untested-no-drift`, `qualified` |
 
 Canonical definitions are in `config/classifiers/dimensions/agent-*.dimension.json`.
@@ -59,14 +59,14 @@ session left running without an attendant is not automatically delegated.
 Classification records describe an established relationship; class labels
 are never evidence of that delegation.
 
-| Case | Class | Selected surface and carrier |
-| --- | --- | --- |
-| Host-supervised agent on a rented VM | `headless` | Native API: `session-api`; actual carrier recorded separately |
-| UI attaches to an already host-supervised session | `headless` remains | UI: `interactive-ui`; separate controller connection: `session-api` |
-| Provider-managed agent opened in a browser | `hosted` | Browser entrypoint: `interactive-ui`; trigger entrypoint, if offered: `session-api` |
-| Interactive session left unattended | `live` | No new connection or control permission follows |
-| Shared backend serving independently owned sessions | Per addressed session | `session-api`; sharing describes topology, not ownership |
-| One executable invocation streams results and exits | Depends on lifecycle relationship | `invocation`; streaming output alone does not make a session API |
+| Case                                                | Class                             | Selected surface and carrier                                                        |
+| --------------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------- |
+| Host-supervised agent on a rented VM                | `headless`                        | Native API: `session-api`; actual carrier recorded separately                       |
+| UI attaches to an already host-supervised session   | `headless` remains                | UI: `interactive-ui`; separate controller connection: `session-api`                 |
+| Provider-managed agent opened in a browser          | `hosted`                          | Browser entrypoint: `interactive-ui`; trigger entrypoint, if offered: `session-api` |
+| Interactive session left unattended                 | `live`                            | No new connection or control permission follows                                     |
+| Shared backend serving independently owned sessions | Per addressed session             | `session-api`; sharing describes topology, not ownership                            |
+| One executable invocation streams results and exits | Depends on lifecycle relationship | `invocation`; streaming output alone does not make a session API                    |
 
 Where different entrypoints or hops are used, keep separate scoped
 classifications. For example, a proxy can accept `unix-socket` and speak `stdio`
@@ -153,12 +153,12 @@ expiry, revocation and other authorization requirements.
 
 ## Shape, instance, observation, authority
 
-| Kind | Changes when | Home |
-| --- | --- | --- |
-| Shape and normative meaning | Consumers must interpret a different contract | Versioned schema and standard |
-| Reference instance | New vendor, model, product or protocol fact | Revisioned catalog records |
-| Observation | A producer measures a particular machine/build/operation | Attributed evidence with validity conditions |
-| Authority | A principal grants, expires or revokes permission | Consumer-specific authorization/registration system |
+| Kind                        | Changes when                                             | Home                                                |
+| --------------------------- | -------------------------------------------------------- | --------------------------------------------------- |
+| Shape and normative meaning | Consumers must interpret a different contract            | Versioned schema and standard                       |
+| Reference instance          | New vendor, model, product or protocol fact              | Revisioned catalog records                          |
+| Observation                 | A producer measures a particular machine/build/operation | Attributed evidence with validity conditions        |
+| Authority                   | A principal grants, expires or revokes permission        | Consumer-specific authorization/registration system |
 
 Pin schema and dimension revisions together. Reference-data publication may use
 immutable snapshots and independent query projections; it does not turn a

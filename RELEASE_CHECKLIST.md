@@ -409,7 +409,7 @@ beside the baseline record without mutating the baseline.
 - **`PUBLISHED_VERIFICATION_FAILED`**: the release is confirmed published
   (`draft: false`), but one or more post-publication checks failed (for example,
   `immutable != true`, unexpected asset, or unavailable/invalid `gh release
-  verify` attestation). Inspect the retained post-publication observation file.
+verify` attestation). Inspect the retained post-publication observation file.
   If attestation verification failed only due to a transient GitHub outage,
   re-run `make release-verify-published` against the same baseline record. Never
   delete and recreate the release as a routine repair.
@@ -537,19 +537,19 @@ git tag -d "${THREELEAPS_CRUCIBLE_RELEASE_TAG}"
 
 ### Make Targets
 
-| Target                                | Purpose                                          |
-| ------------------------------------- | ------------------------------------------------ |
-| `make release-tag`                    | Create signed git tag with all safety checks     |
-| `make release-verify-tag`             | Verify an existing signed tag and its anchors    |
-| `make release-push-tag`               | Verify, push and confirm the signed version tag  |
-| `make release-stage`                  | Stage and verify tag-only draft release (PDR-0010) |
-| `make release-publish`                | Publish verified draft and verify immutable state |
+| Target                                | Purpose                                             |
+| ------------------------------------- | --------------------------------------------------- |
+| `make release-tag`                    | Create signed git tag with all safety checks        |
+| `make release-verify-tag`             | Verify an existing signed tag and its anchors       |
+| `make release-push-tag`               | Verify, push and confirm the signed version tag     |
+| `make release-stage`                  | Stage and verify tag-only draft release (PDR-0010)  |
+| `make release-publish`                | Publish verified draft and verify immutable state   |
 | `make release-verify-published`       | Re-verify published release against baseline record |
-| `make release-check-anchors`          | Re-derive anchors with the checker and compare   |
-| `make release-guard-tag-version`      | Verify the explicit tag matches VERSION          |
-| `make test-release-identity`          | End-to-end identity controls (gpg + checker)     |
-| `make release-guard-tag-ruleset`      | Verify live version-tag publication policy       |
-| `make release-guard-release-surfaces` | Verify release notes and changelog match VERSION |
+| `make release-check-anchors`          | Re-derive anchors with the checker and compare      |
+| `make release-guard-tag-version`      | Verify the explicit tag matches VERSION             |
+| `make test-release-identity`          | End-to-end identity controls (gpg + checker)        |
+| `make release-guard-tag-ruleset`      | Verify live version-tag publication policy          |
+| `make release-guard-release-surfaces` | Verify release notes and changelog match VERSION    |
 
 ### Scripts
 
