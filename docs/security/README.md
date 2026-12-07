@@ -27,22 +27,25 @@ what to trust, then how to check the tag.
 
 ## Files
 
-| File | What it is |
-| --- | --- |
-| `release-signing-keys.asc` | Public OpenPGP export: the approved primary key and exactly one signing subkey. This is the key that signs the tag. |
-| `crucible-minisign.pub` | Minisign public pin for this repository. It signs no crucible release file. |
-| `fulmenhq-goneat-minisign.pub` | Third-party pin. Bootstrap uses it to verify goneat release manifests. |
-| `../../keys/expected-fingerprints.txt` | Two anchors, in order: the OpenPGP primary fingerprint, then the minisign public-blob SHA-256. |
-| `../../keys/expected-fingerprints.ndjson` | The checker's fingerprint records for the same two keys. |
+| File                                      | What it is                                                                                                                               |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `release-signing-keys.asc`                | Public OpenPGP export: the approved primary key and exactly one signing subkey. This is the key that signs the tag.                      |
+| `crucible-minisign.pub`                   | Current Ed25519 minisign public pin for this repository (Ed25519-only adoption state under PDR-0008). It signs no crucible release file. |
+| `fulmenhq-goneat-minisign.pub`            | Third-party pin. Bootstrap uses it to verify goneat release manifests.                                                                   |
+| `../../keys/expected-fingerprints.txt`    | Two anchors, in order: the OpenPGP primary fingerprint, then the minisign public-blob SHA-256.                                           |
+| `../../keys/expected-fingerprints.ndjson` | The checker's fingerprint records for the same two keys.                                                                                 |
 
 ## A key that signs nothing
 
-`crucible-minisign.pub` signs no file in a crucible release. The tag is
-signed by the OpenPGP subkey in `release-signing-keys.asc`, not by minisign.
-The file is still committed. The checker requires both keys as a pair: it
-recomputes both anchors and fails if either file does not match. This
-minisign public key is the same key other 3leaps repositories commit when
-they sign downloadable files. The pin records that key for this repository.
+`crucible-minisign.pub` signs no file in a crucible release. Crucible is
+currently in the **Ed25519-only** adoption state under
+[PDR-0008](../decisions/PDR-0008-release-public-identity-in-tree.md) (one
+Ed25519 minisign pin and a two-line anchor file; no `crucible-minisign2.pub`
+pin yet). The tag is signed by the OpenPGP subkey in `release-signing-keys.asc`,
+not by minisign. The file is still committed. The checker requires both keys as
+a pair: it recomputes both anchors and fails if either file does not match. This
+Ed25519 minisign public key is the same key other 3leaps repositories commit
+when they sign downloadable files. The pin records that key for this repository.
 
 ## What to trust
 

@@ -3,7 +3,7 @@ id: "ADR-0002"
 title: "Key-Material Fingerprint Contract as a Portable Schema"
 status: "proposed"
 date: "2026-06-09"
-last_updated: "2026-06-17"
+last_updated: "2026-12-07"
 scope: "Crucible foundation / key-material interchange contracts"
 tags:
   - "schemas"
@@ -12,6 +12,7 @@ tags:
   - "interchange-contract"
 relates-to:
   - "crucible ADR-0001 (schema/config versioning — the promotion gate)"
+  - "crucible PDR-0008 (committed release public identity and minisign key-algorithm discriminator)"
 ---
 
 # ADR-0002: Key-Material Fingerprint Contract as a Portable Schema
@@ -19,7 +20,9 @@ relates-to:
 ## Status
 
 **Proposed.** Draft architectural position recorded in crucible's decision lane;
-not yet accepted.
+not yet accepted. No `schemas/keymaterial/` schema is published yet; operative
+release-anchor controls are specified in accepted
+[PDR-0008](PDR-0008-release-public-identity-in-tree.md).
 
 ## Context
 
@@ -68,7 +71,52 @@ invocation / engine behavior_ (stays with the producing tool).
 down.** The producing tool remains the reference _producer_; crucible owns the
 _agreement_.
 
-### 2. Registry-first, schema-at-the-gate sequencing
+### 2. Minisign public-blob scheme and `key_algorithm` discriminator
+
+Both Ed25519 and SLH-DSA-SHA2-128s (FIPS 205) minisign public keys decode to a
+42-byte public blob (`alg[2] || key_id[8] || pubkey[32]`). Rather than
+registering a second `fingerprint_scheme` or a separate `kind: "minisign2"`,
+both use `minisign-public-blob-sha256-v1` with a `key_algorithm` discriminator
+(enforced for release anchors by
+[PDR-0008 §2.2](PDR-0008-release-public-identity-in-tree.md)):
+
+```json
+{
+  "kind": "minisign",
+  "algorithm": "sha256",
+  "fingerprint_scheme": "minisign-public-blob-sha256-v1",
+  "key_algorithm": "ed25519"
+}
+```
+
+(`key_algorithm` is closed to `"ed25519"` and `"slh-dsa-sha2-128s"`.)
+
+1. **Scheme bytes.** `minisign-public-blob-sha256-v1` is the lowercase 64-hex
+   SHA-256 over the exact 42 decoded public-blob bytes
+   (`alg[2] || key_id[8] || pubkey[32]`), excluding comment lines, base64
+   encoding, and surrounding file bytes, without normalizing `Ed` to `ED`
+   before hashing. `algorithm: "sha256"` names the fingerprint hash algorithm;
+   `key_algorithm` names the minisign key algorithm. `minisign-key-id-v1`
+   remains ineligible for trust anchors.
+2. **Writer requirement.** Checker output written under the dual-capable record
+   contract MUST include `key_algorithm` on every `kind: "minisign"` record
+   (`"ed25519"` for `Ed`/`ED` blobs; `"slh-dsa-sha2-128s"` for `SL` blobs).
+3. **Legacy-reader compatibility.** Existing and historical anchor records omit
+   `key_algorithm`. Because JSON Schema validation alone cannot inspect
+   external `.pub` blob bytes, current-output schema validation is separate
+   from legacy-input verification in the designated checker: an omitted
+   `key_algorithm` is accepted only when the supplied public blob prefix is
+   `Ed` or `ED` (so existing Ed25519-only anchors continue to verify across a
+   checker upgrade without forced regeneration), whereas an `SL` blob with an
+   omitted or `"ed25519"` discriminator, an `Ed`/`ED` blob with
+   `"slh-dsa-sha2-128s"`, or any unknown prefix or discriminator is rejected.
+4. **Reverse compatibility.** Pre-change copies of `fingerprint-record.v0.schema.json`
+   set `additionalProperties: false`, so older checkers reject records carrying
+   `key_algorithm`; a repository refreshing its anchors into the `key_algorithm`
+   form raises its pinned checker minimum, its CI checker digest pin, and its
+   vendored record schema copy in the same change.
+
+### 3. Registry-first, schema-at-the-gate sequencing
 
 Do **not** move the full schema today. The record is deliberately `v0`, and
 crucible ADR-0001 gates `v1.0.0` promotion on a proven downstream consumer.
@@ -90,7 +138,7 @@ Graduate the full record schema + normative core into
 `schemas/keymaterial/v1.0.0/fingerprint-record.schema.json`, following crucible
 ADR-0001's promotion process (review → changelog → copy to `v1.0.0/` → announce).
 
-### 3. `$id` alignment
+### 4. `$id` alignment
 
 Adopt crucible's house convention (version in the **path**, not the filename):
 
