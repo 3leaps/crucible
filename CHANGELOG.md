@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.20] - 2026-12-07
+
+### Changed
+
+- Amend `PDR-0008` in place (`docs/decisions/PDR-0008-release-public-identity-in-tree.md`)
+  to support SLH-DSA-SHA2-128s (FIPS 205) minisign release pins beside (and upon
+  future classical retirement, in place of) Ed25519 under a
+  one-current-key-per-algorithm rule: defines the three closed adoption states
+  (`Ed25519-only`, `Dual`, and `SLH-DSA-only`) for repositories committing an
+  own-release minisign pin, label-identified closed anchor files (`gpg`,
+  `minisign`, `minisign2`) in fixed relative order, the
+  `minisign-public-blob-sha256-v1` + `key_algorithm` (`"ed25519"` |
+  `"slh-dsa-sha2-128s"`) record contract with blob-validated legacy Ed25519
+  compatibility and lockstep checker/schema refresh rules, the three-way §2.11
+  manifest verification rule (including version-and-digest-pinned minisign
+  `2.0.0`+ acquisition or fail-closed refusal for standalone installers), dual
+  verification for dual third-party pins, and both Ed25519-only and dual
+  appendix reference wordings; update `ADR-0002` (`status: "proposed"`) with a
+  status note and the tool-neutral `key_algorithm` subsection; clarify in
+  `docs/security/README.md` that this repository currently remains in the
+  Ed25519-only state.
+- Pin Goneat `v0.6.11` in `Makefile` and the `fulmen-toolbox` `v0.5.18` glibc
+  runner by immutable index digest in `.github/workflows/check.yml` and
+  `.github/workflows/release.yml`, update published validator profile digests in
+  `docs/standards/durable-record-contract.md` and
+  `docs/standards/durable-record-v1-contract.md`, exclude PDR-0013 byte-exact
+  JSON/Markdown paths in `.goneatignore` from Goneat `v0.6.11` format rewrites,
+  and format non-pinned repository Markdown and root JSON files.
+
+### Fixed
+
+- Freeze the `approval-decision/v0` policy-exception contract maximum lifetime
+  at `2592000` seconds (30 days, exact UTC span `expires_at - issued_at`) in
+  `docs/standards/approval-decision-contract.md`, clamp policy overrides in
+  `scripts/test-action-grant-controls.py` with exact `timedelta` comparison and
+  invalid-ceiling refusal, and add five boundary controls (`2592000`s,
+  `2592001`s, `2592000.000001`s, policy non-widening, and shorter deployment
+  ceilings).
+
 ## [0.2.19] - 2026-12-03
 
 ### Added
@@ -2104,7 +2143,8 @@ PDR, EPR}` — as a shared standard, with a thin mandate (type set + naming)
 - Getting started guide for multiple user personas (new repo, existing repo, adopting org)
 - Migration guidance for 3leaps and adopting ecosystems
 
-[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.19...HEAD
+[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.20...HEAD
+[0.2.20]: https://github.com/3leaps/crucible/compare/v0.2.19...v0.2.20
 [0.2.19]: https://github.com/3leaps/crucible/compare/v0.2.18...v0.2.19
 [0.2.18]: https://github.com/3leaps/crucible/compare/v0.2.17...v0.2.18
 [0.2.17]: https://github.com/3leaps/crucible/compare/v0.2.16...v0.2.17

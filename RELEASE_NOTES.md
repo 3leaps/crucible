@@ -10,6 +10,41 @@ For detailed release content, see [docs/releases/](docs/releases/).
 
 ---
 
+## v0.2.20 (2026-12-07)
+
+**Amends `PDR-0008` and `ADR-0002` for dual Ed25519 and SLH-DSA-SHA2-128s (FIPS 205) minisign release pins and anchors, freezes the `approval-decision/v0` policy-exception maximum lifetime at `2592000` seconds, and pins Goneat `v0.6.11` and the `fulmen-toolbox` `v0.5.18` runner.**
+
+- Amends `PDR-0008` in place (`status: "accepted"`) for
+  one-current-key-per-algorithm minisign release identity (Ed25519 and
+  SLH-DSA-SHA2-128s under FIPS 205), defining the three closed adoption states
+  (`Ed25519-only`, `Dual`, and `SLH-DSA-only`) for repositories committing an
+  own-release minisign pin, label-identified closed anchors (`gpg`, `minisign`,
+  `minisign2`), the `minisign-public-blob-sha256-v1` + `key_algorithm` record
+  contract with blob-validated legacy Ed25519 compatibility, fail-closed active
+  pin verification (including version-and-digest-pinned minisign `2.0.0`+
+  acquisition or refusal for standalone installers), dual third-party pin
+  verification, and Ed25519-only plus dual appendix reference wordings; updates
+  `ADR-0002` (`proposed`) with the tool-neutral `key_algorithm` subsection and
+  clarifies `3leaps/crucible`'s current Ed25519-only posture in
+  `docs/security/README.md`.
+- Freezes the `approval-decision/v0` policy-exception contract maximum lifetime
+  at `2592000` seconds (30 days, exact UTC span `expires_at - issued_at`),
+  clamping policy overrides in `scripts/test-action-grant-controls.py` with
+  exact `timedelta` comparison and five boundary controls.
+- Pins Goneat `v0.6.11` and the `fulmen-toolbox` `v0.5.18` glibc runner by
+  immutable index digest across `Makefile`, `.github/workflows/check.yml`, and
+  `.github/workflows/release.yml`, updates published validator profile digests
+  in the durable-record standards, and protects PDR-0013 byte-exact JSON and
+  Markdown paths in `.goneatignore`.
+
+`3leaps/crucible` itself remains in the Ed25519-only minisign pin state until a
+SLH-DSA-capable checker release and minted organization key are published;
+downstream implementers should pin the signed `v0.2.20` release tag commit.
+
+See [docs/releases/v0.2.20.md](docs/releases/v0.2.20.md).
+
+---
+
 ## v0.2.19 (2026-12-03)
 
 **Adds `write_atomic_exclusive` to `filesystem-access/v0`, intersects `durable-runner/v0` retry backoff bands with the `SafeMaxInt` ceiling at finish time, and hardens `data-acquisition/v0` with 8-byte resolved-secret enforcement and byte-by-byte response secret-echo refusal.**
@@ -78,26 +113,3 @@ experimental; downstream consumers should pin the signed `v0.2.18` release tag
 commit.
 
 See [docs/releases/v0.2.18.md](docs/releases/v0.2.18.md).
-
----
-
-## v0.2.17 (2026-12-02)
-
-**Adds the proposed `process-catalog/v0` contract family with deterministic RFC 8785 canonical JSON exports for process signals, exit-code profiles, directional BSD `sysexits.h` mappings, lossy `128 + N` shell presentation, integrity manifest, conformance vectors, and fail-closed CI controls, and clarifies ephemeral publication environment variables in `RELEASE_CHECKLIST.md`.**
-
-- Adds the proposed `process-catalog/v0` contract family
-  (`schemas/process-catalog/v0/`, 4 closed Draft 2020-12 schemas, RFC 8785
-  canonical JSON exports `signals.data.json`, `exit-codes.data.json`, and
-  `MANIFEST.json` binding 31 artifacts and immutable upstream provenance, 36
-  curated conformance vectors, 21 fail-closed negative control fixtures,
-  byte-exact `scripts/gen-process-catalog.py`, and
-  `scripts/test-process-catalog-controls.py` wired into `lint-contracts-1`).
-- Clarifies ephemeral publication environment variables in
-  `RELEASE_CHECKLIST.md`.
-
-`process-catalog/v0` is `proposed`; Linux signal numbers cover standard
-`amd64`/`arm64` ABIs only, Windows console-event mappings are labeled with
-`convention: "fulmen-v1"` (not native support), and `128 + N` shell
-presentation is strictly a lossy projection.
-
-See [docs/releases/v0.2.17.md](docs/releases/v0.2.17.md).
