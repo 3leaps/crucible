@@ -22,11 +22,11 @@ owns its transaction boundary and idempotency ledger.
 registry (`config/approval-decision/signer-profiles.json`) and three
 categorical assurance dimensions under `config/classifiers/dimensions/`:
 
-| Dimension | Values |
-| --- | --- |
-| `key-custody` | `unknown`, `not-applicable`, `software`, `os-managed`, `hardware-backed`, `virtual-hardware-backed` |
-| `user-presence` | `unknown`, `not-applicable`, `unestablished`, `verified` |
-| `user-verification` | `unknown`, `not-applicable`, `unestablished`, `verified` |
+| Dimension           | Values                                                                                              |
+| ------------------- | --------------------------------------------------------------------------------------------------- |
+| `key-custody`       | `unknown`, `not-applicable`, `software`, `os-managed`, `hardware-backed`, `virtual-hardware-backed` |
+| `user-presence`     | `unknown`, `not-applicable`, `unestablished`, `verified`                                            |
+| `user-verification` | `unknown`, `not-applicable`, `unestablished`, `verified`                                            |
 
 Display order has no security meaning. Each assessment is scoped to the signer,
 credential, verification profile, audience, challenge, signed statement, and
@@ -70,11 +70,11 @@ Signed payloads use RFC 8785 (JCS) canonical JSON encoded as UTF-8, hashed with
 SHA-256 and formatted as lowercase `sha256:<64 hex>`. Distinct domain strings
 separate every signed record kind:
 
-| Record | Domain |
-| --- | --- |
-| Portable approval decision | `3leaps.approval-decision.v0` |
-| Action grant (`action-grant/v0`) | `3leaps.action-grant.v0` |
-| Signed policy exception | `3leaps.policy-exception.v0` |
+| Record                           | Domain                        |
+| -------------------------------- | ----------------------------- |
+| Portable approval decision       | `3leaps.approval-decision.v0` |
+| Action grant (`action-grant/v0`) | `3leaps.action-grant.v0`      |
+| Signed policy exception          | `3leaps.policy-exception.v0`  |
 
 Signing input is `<domain>\n` concatenated with the RFC 8785 canonical JSON
 bytes of the signed payload (`intent` for approval decisions, `payload` for
@@ -102,8 +102,8 @@ over the request's immutable subject, purpose, intended approver, policy pin
 
 - `request_fingerprint` is independently recomputed by the receiver as
   `SHA-256("3leaps.approval-request.v0\n" || JCS({audience, challenge,
-  expires_at, intended_approver, issued_at, policy_ref, purpose, request_id,
-  subject}))` (omitting `policy_ref` only when absent).
+expires_at, intended_approver, issued_at, policy_ref, purpose, request_id,
+subject}))` (omitting `policy_ref` only when absent).
 - `dedupe_key` may coalesce notifications; only the durable `idempotency_key`
   identifies an earlier attempt. Reusing an idempotency key for different
   content refuses with `request_conflict`.
@@ -130,7 +130,7 @@ verifiable signed record over `intent`, binding `decision_kind`,
   `client_data_json_b64`, `authenticator_data_b64`, `signature_b64`, `origin`,
   `rp_id`, and `credential_id`. Verifiers MUST check `type == "webauthn.get"`,
   challenge binding to the canonical intent digest, exact origin, `rpIdHash ==
-  SHA-256(rp_id)`, credential-to-principal mapping, and observed UP/UV flags.
+SHA-256(rp_id)`, credential-to-principal mapping, and observed UP/UV flags.
 - **Integrity vs. admission:** a verifier distinguishes historical signature
   integrity from eligibility at a new admission. Admission checks current
   principal authority, revocation, exact binding, freshness against the
@@ -185,7 +185,7 @@ cap debit with admission.
 - A grant relying on an exception may produce effects only while that exception
   is effective.
 - Receipts cite `exception_ref` and set `floor_posture:
-  "below_recommended_floor"`.
+"below_recommended_floor"`.
 - The contract maximum exception lifetime is **`2592000` seconds** (30 days),
   measured as the signed span `expires_at - issued_at` in exact UTC seconds. A
   longer span is refused as `exception_expired` and is not issuable. Deployments
@@ -194,21 +194,21 @@ cap debit with admission.
 
 ## Refusal Reasons
 
-| Reason | Refused when |
-| --- | --- |
-| `approval_missing` | Required signed decision is absent or only delivery/read/dismissal metadata was supplied |
-| `approval_replayed` | A previously consumed decision is presented for a new run |
-| `assurance_insufficient` | Observed `(key_custody, user_presence, user_verification)` tuple is outside the policy/grant/surface intersection, or signature flags were not parsed for a presence requirement |
-| `audience_mismatch` | Signed audience differs from the receiver's audience |
-| `decision_expired` | Decision is expired or not yet valid at the receiver's trusted clock |
-| `exception_expired` | Cited policy exception is expired or exceeds the contract lifetime ceiling |
-| `exception_insufficient_assurance` | Policy exception issuer proof does not meet the original floor's assurance requirement |
-| `exception_out_of_scope` | Cited policy exception does not match the policy, audience, effect, operation, or target scope |
-| `exception_revoked` | Cited policy exception has been revoked |
-| `non_canonical_payload` | Signed payload bytes violate RFC 8785 canonical JSON, repeat keys, or carry invalid Unicode |
-| `renderer_unauthorized` | A display renderer or notification relay credential attempts to enroll or approve a decision |
-| `request_conflict` | An idempotency key is reused for a different request payload |
-| `request_expired` | Approval request is expired at admission |
-| `unknown_signer_profile` | Signer profile ID/digest is unknown, deprecated, or unsupported by the verifier |
-| `webauthn_binding_mismatch` | WebAuthn challenge, origin, RP ID hash, or credential mapping fails verification |
-| `wrong_principal` | Verified signer principal does not match the authorized/intended principal |
+| Reason                             | Refused when                                                                                                                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `approval_missing`                 | Required signed decision is absent or only delivery/read/dismissal metadata was supplied                                                                                         |
+| `approval_replayed`                | A previously consumed decision is presented for a new run                                                                                                                        |
+| `assurance_insufficient`           | Observed `(key_custody, user_presence, user_verification)` tuple is outside the policy/grant/surface intersection, or signature flags were not parsed for a presence requirement |
+| `audience_mismatch`                | Signed audience differs from the receiver's audience                                                                                                                             |
+| `decision_expired`                 | Decision is expired or not yet valid at the receiver's trusted clock                                                                                                             |
+| `exception_expired`                | Cited policy exception is expired or exceeds the contract lifetime ceiling                                                                                                       |
+| `exception_insufficient_assurance` | Policy exception issuer proof does not meet the original floor's assurance requirement                                                                                           |
+| `exception_out_of_scope`           | Cited policy exception does not match the policy, audience, effect, operation, or target scope                                                                                   |
+| `exception_revoked`                | Cited policy exception has been revoked                                                                                                                                          |
+| `non_canonical_payload`            | Signed payload bytes violate RFC 8785 canonical JSON, repeat keys, or carry invalid Unicode                                                                                      |
+| `renderer_unauthorized`            | A display renderer or notification relay credential attempts to enroll or approve a decision                                                                                     |
+| `request_conflict`                 | An idempotency key is reused for a different request payload                                                                                                                     |
+| `request_expired`                  | Approval request is expired at admission                                                                                                                                         |
+| `unknown_signer_profile`           | Signer profile ID/digest is unknown, deprecated, or unsupported by the verifier                                                                                                  |
+| `webauthn_binding_mismatch`        | WebAuthn challenge, origin, RP ID hash, or credential mapping fails verification                                                                                                 |
+| `wrong_principal`                  | Verified signer principal does not match the authorized/intended principal                                                                                                       |

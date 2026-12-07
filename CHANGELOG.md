@@ -206,7 +206,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/decisions/README.md`, `RELEASE_CHECKLIST.md`, `docs/security/README.md`,
   and `scripts/release-push-tag.sh`.
 - Accept `ADR-0018` (`Prims carry a multi-language commitment and may depend on
-  sibling prims`) and update `docs/decisions/README.md`
+sibling prims`) and update `docs/decisions/README.md`
   ([ADR-0018](docs/decisions/ADR-0018-prims-multi-language-commitment.md)).
 - Update `docs/knowledge/cicd/registry/npm-oidc.md` with current npmjs.com
   trusted-publisher settings, `npm trust github` CLI usage, 2FA token

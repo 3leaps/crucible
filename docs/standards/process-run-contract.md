@@ -8,7 +8,15 @@ lastUpdated: "2026-07-06"
 maintainer: "core-standards"
 reviewers: ["architecture", "security", "operations"]
 approvers: ["lead-maintainer"]
-tags: ["telemetry", "process-control", "contract", "observability", "ipc", "interoperability"]
+tags:
+  [
+    "telemetry",
+    "process-control",
+    "contract",
+    "observability",
+    "ipc",
+    "interoperability",
+  ]
 content_license: "CC0"
 relatedDocs:
   - "docs/standards/data-artifact-contract.md"

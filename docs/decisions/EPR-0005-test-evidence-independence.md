@@ -132,8 +132,8 @@ claims. They are not a conforming end state.
 ### 3. Class invariants are stated, and every specimen inherits them
 
 Alongside per-specimen expectations, the tests state what must hold for every
-member of each class, as "must never" rules. Examples: *no specimen of class X
-ever produces outcome Y*; *no specimen of class X passes gate Z*. The invariants
+member of each class, as "must never" rules. Examples: _no specimen of class X
+ever produces outcome Y_; _no specimen of class X passes gate Z_. The invariants
 are driven by class membership, so a new specimen is covered on arrival without
 an author writing its expectation correctly.
 
@@ -280,7 +280,7 @@ stated layering keeps both citable.
 
 ## Revision History
 
-| Date       | Status Change | Summary                                                       | Updated By |
-| ---------- | ------------- | ------------------------------------------------------------- | ---------- |
-| 2026-10-09 | → proposed    | Draft: expectations, specimens, class invariants, findings    | devlead    |
+| Date       | Status Change | Summary                                                                                                                | Updated By               |
+| ---------- | ------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| 2026-10-09 | → proposed    | Draft: expectations, specimens, class invariants, findings                                                             | devlead                  |
 | 2026-10-09 | (proposed)    | Independence is derivation and review, not location; EPR-0003 cited as precedent; Obl. 4 allows control-of-the-control | devlead (entarch review) |

@@ -77,14 +77,14 @@ MUST NOT itself contain the secret or be treated as proof of access authority.
 An implementation MAY accept the following ports, with custody documented for
 each supported port:
 
-| Port | Required boundary |
-|---|---|
-| Controlling terminal | Interactive TTY, echo disabled while entering secrets and restored on exit; absent controlling TTY fails fast with a deterministic non-zero exit, never an unattended prompt or hang |
+| Port                              | Required boundary                                                                                                                                                                                                                                                                                              |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Controlling terminal              | Interactive TTY, echo disabled while entering secrets and restored on exit; absent controlling TTY fails fast with a deterministic non-zero exit, never an unattended prompt or hang                                                                                                                           |
 | Caller-named environment variable | Explicit opt-in automation selection such as `--passphrase-env <VAR_NAME>`; never implicit product-convenience lookup or an unavailable-TTY fallback; document OS and same-user process-environment exposure and enforce §4 removal and value-equality refusal before any scoped child receives an environment |
-| Standard input or file descriptor | Explicit caller-supplied pipe; the caller controls both ends and prevents logging or forwarding into a control/MCP adapter |
-| Owner-only file | Outside every detected VCS repository root; POSIX mode `0600`, correct owner and no extended ACL grants; use equivalent owner-only access controls on other platforms |
-| Hardware or native OS input | Physical token gesture, token PIN entry or native credential dialog isolated from WebView DOM and model context |
-| Library or FFI buffer | Embedding host owns in-process custody, bounded lifetime and cleanup; the buffer is never marshalled through a control-plane or MCP request |
+| Standard input or file descriptor | Explicit caller-supplied pipe; the caller controls both ends and prevents logging or forwarding into a control/MCP adapter                                                                                                                                                                                     |
+| Owner-only file                   | Outside every detected VCS repository root; POSIX mode `0600`, correct owner and no extended ACL grants; use equivalent owner-only access controls on other platforms                                                                                                                                          |
+| Hardware or native OS input       | Physical token gesture, token PIN entry or native credential dialog isolated from WebView DOM and model context                                                                                                                                                                                                |
+| Library or FFI buffer             | Embedding host owns in-process custody, bounded lifetime and cleanup; the buffer is never marshalled through a control-plane or MCP request                                                                                                                                                                    |
 
 File input MUST validate the object actually opened, refuse links or ambiguous
 ownership/access checks, and fail closed if it cannot establish the required

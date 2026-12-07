@@ -7,7 +7,14 @@ supervised_by: "@3leapsdave"
 date: "2026-02-10"
 last_updated: "2026-02-10"
 status: "draft"
-tags: ["github-actions", "artifacts", "release-engineering", "cicd", "troubleshooting"]
+tags:
+  [
+    "github-actions",
+    "artifacts",
+    "release-engineering",
+    "cicd",
+    "troubleshooting",
+  ]
 ---
 
 # Artifact Handling Patterns in GitHub Actions

@@ -8,7 +8,16 @@ lastUpdated: "2026-11-30"
 maintainer: "core-standards"
 reviewers: ["devlead", "entarch", "cxotech"]
 approvers: ["lead-maintainer"]
-tags: ["repository", "taxonomy", "naming", "prims", "bindings", "conformance", "dependencies"]
+tags:
+  [
+    "repository",
+    "taxonomy",
+    "naming",
+    "prims",
+    "bindings",
+    "conformance",
+    "dependencies",
+  ]
 content_license: "CC0"
 supervised_by: "@3leapsdave"
 relatedDocs:
@@ -29,13 +38,13 @@ repository categories and forge standards. Where those already cover a requireme
 
 Pick the class by its **primary caller**, not by language, size or how the brand sounds.
 
-| Class | Name | Primary caller | Fulmen category (base) | Public examples |
-|---|---|---|---|---|
-| **prims** | `<noun>prims` | another program, **in-process** (import, FFI, binding) | `library` (a thin diagnostic CLI is a 3leaps extension of fulmen's "without executables") | sysprims, ipcprims, docprims, waitprims, yamlprims |
-| **bolt** | `<noun>bolt` | a human or agent running **one command** that does one thing and returns | `cli` | refbolt |
-| **wit** | `<noun>wit` | an operator or automation that relies on the tool's **know-how for one job** | `microtool` while CLI-only; `cli` once it adds a daemon, exported package or endpoint (§6) | spanwit, gearwit |
-| **voy** | `<noun>voy` | **other actors** who submit work and **wait on it** through a long-running service | `workhorse` (or `service`) | chanvoy |
-| presser *(adjacent)* | `<subject>presser` | maintainers and CI qualifying a subject; **never a production caller** | `cli` | none public yet |
+| Class                | Name               | Primary caller                                                                     | Fulmen category (base)                                                                     | Public examples                                    |
+| -------------------- | ------------------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| **prims**            | `<noun>prims`      | another program, **in-process** (import, FFI, binding)                             | `library` (a thin diagnostic CLI is a 3leaps extension of fulmen's "without executables")  | sysprims, ipcprims, docprims, waitprims, yamlprims |
+| **bolt**             | `<noun>bolt`       | a human or agent running **one command** that does one thing and returns           | `cli`                                                                                      | refbolt                                            |
+| **wit**              | `<noun>wit`        | an operator or automation that relies on the tool's **know-how for one job**       | `microtool` while CLI-only; `cli` once it adds a daemon, exported package or endpoint (§6) | spanwit, gearwit                                   |
+| **voy**              | `<noun>voy`        | **other actors** who submit work and **wait on it** through a long-running service | `workhorse` (or `service`)                                                                 | chanvoy                                            |
+| presser _(adjacent)_ | `<subject>presser` | maintainers and CI qualifying a subject; **never a production caller**             | `cli`                                                                                      | none public yet                                    |
 
 A repo has exactly one class. A thin CLI over a prim does not make it a bolt. A one-shot mode of a voy does not make it a
 bolt. Unsuffixed operator CLIs are outside these classes. Choose unsuffixed on its merits, never to dodge a class decision.
@@ -51,16 +60,16 @@ manual convention: a reviewer reads the file against the shape below, and nothin
 ```yaml
 # .fulmen/repo.yaml: what this repo claims to be. The class check validates against this file.
 schema: "contract:taxonomy/v0/repo-declaration.schema.json"
-class: prims            # prims | bolt | wit | voy | presser
-profile: B              # prims or §4.2 toolkit: A (Rust core) | B (dual Go + Rust)
-profile_status: bootstrapping   # B only: bootstrapping (operating tree named in README) | locked
-leaf: false             # prims only: true = depends on no other prim, enforced by a CI dependency check (§4.1)
-category: library       # fulmen repository-categories key; MUST equal .fulmen/app.yaml metadata.repository_category if present
+class: prims # prims | bolt | wit | voy | presser
+profile: B # prims or §4.2 toolkit: A (Rust core) | B (dual Go + Rust)
+profile_status: bootstrapping # B only: bootstrapping (operating tree named in README) | locked
+leaf: false # prims only: true = depends on no other prim, enforced by a CI dependency check (§4.1)
+category: library # fulmen repository-categories key; MUST equal .fulmen/app.yaml metadata.repository_category if present
 env_prefix: EXAMPLEPRIMS_
-umbrella_prefix: null   # optional, e.g. LANYTE_ for family-shared variables only
-surfaces: [library, cli]            # any of: library, cli, daemon, pane, tui, http
-bindings: {rust: shipped, go: shipped, typescript: planned, python: planned}   # prims or §4.2 toolkit
-extensions:             # anything beyond the class or fulmen base; each one is named and justified
+umbrella_prefix: null # optional, e.g. LANYTE_ for family-shared variables only
+surfaces: [library, cli] # any of: library, cli, daemon, pane, tui, http
+bindings: { rust: shipped, go: shipped, typescript: planned, python: planned } # prims or §4.2 toolkit
+extensions: # anything beyond the class or fulmen base; each one is named and justified
   - id: go-mmap-reader
     scope: go-only
     reason: "capability only Go's runtime provides here"
@@ -77,16 +86,16 @@ not an additional class or a shipped schema alternative.
 
 ## 3. Common MUST characteristics (all classes)
 
-| # | MUST | Observable check |
-|---|---|---|
-| C1 | Declare the class | `.fulmen/repo.yaml` validates; the name suffix matches `class` |
-| C2 | VERSION is the single version source | root `VERSION` is bare semver (no `v`); `make version` prints it; Cargo/npm/PyPI/embedded versions equal it |
-| C3 | Env vars use `<NAME>_` | every env var name read in source, including test-only and harness variables, starts with `env_prefix` or the declared `umbrella_prefix` |
-| C4 | Minimum Make targets | `make -n` succeeds for the targets in `docs/repository/makefile-minimum.md`. A repo whose release ceremony needs host tools SHOULD also provide `make doctor`, which checks those tools against declared minimums; it is not in the minimum set |
-| C5 | Any CLI separates data and diagnostics, and offers JSON | `<bin> version --extended` exits 0 (a `version` subcommand is required; a `--version` flag alone does not satisfy C5); for each reporting verb, `<bin> <verb> --format json 2>/dev/null` or, when JSON is that verb's only output, `<bin> <verb> 2>/dev/null` parses and validates against `schemas/`. A verb whose stdout is the transformed artifact (e.g. canonical bytes) is exempt from `--format json` if the CLI has at least one reporting verb that emits JSON |
-| C6 | Go module root | if the repo contains a Go module that consumers import, `go.mod` is at the repo root and its module path is the repo URL (with `/vN` for Go major versions N >= 2), so one `VERSION` and one `vX.Y.Z` tag resolve (fulmen ADR-0009). A nested `go.mod` is flagged unless it is an already-tagged compatibility path declared with `scope: legacy-go-module`. Such paths retain patch continuity until the documented cutover (§4.3); C6 does not block those maintenance releases. A new Profile B Go entry point MUST be at the root before its first tag. At cutover the root is primary; declared existing pure-Go compatibility sub-modules MAY remain (§4.3) |
-| C7 | Signed release | *(pre-release only)* `CHANGELOG.md`, `RELEASE_NOTES.md` and `RELEASE_CHECKLIST.md` present; the tag is annotated and signed (`git tag -v`); assets carry checksums, a detached signature and an SBOM |
-| C8 | No secrets in the repo | no tracked `.env*` other than `.env.example`; the secret scan passes |
+| #   | MUST                                                    | Observable check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1  | Declare the class                                       | `.fulmen/repo.yaml` validates; the name suffix matches `class`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| C2  | VERSION is the single version source                    | root `VERSION` is bare semver (no `v`); `make version` prints it; Cargo/npm/PyPI/embedded versions equal it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| C3  | Env vars use `<NAME>_`                                  | every env var name read in source, including test-only and harness variables, starts with `env_prefix` or the declared `umbrella_prefix`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| C4  | Minimum Make targets                                    | `make -n` succeeds for the targets in `docs/repository/makefile-minimum.md`. A repo whose release ceremony needs host tools SHOULD also provide `make doctor`, which checks those tools against declared minimums; it is not in the minimum set                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| C5  | Any CLI separates data and diagnostics, and offers JSON | `<bin> version --extended` exits 0 (a `version` subcommand is required; a `--version` flag alone does not satisfy C5); for each reporting verb, `<bin> <verb> --format json 2>/dev/null` or, when JSON is that verb's only output, `<bin> <verb> 2>/dev/null` parses and validates against `schemas/`. A verb whose stdout is the transformed artifact (e.g. canonical bytes) is exempt from `--format json` if the CLI has at least one reporting verb that emits JSON                                                                                                                                                                                           |
+| C6  | Go module root                                          | if the repo contains a Go module that consumers import, `go.mod` is at the repo root and its module path is the repo URL (with `/vN` for Go major versions N >= 2), so one `VERSION` and one `vX.Y.Z` tag resolve (fulmen ADR-0009). A nested `go.mod` is flagged unless it is an already-tagged compatibility path declared with `scope: legacy-go-module`. Such paths retain patch continuity until the documented cutover (§4.3); C6 does not block those maintenance releases. A new Profile B Go entry point MUST be at the root before its first tag. At cutover the root is primary; declared existing pure-Go compatibility sub-modules MAY remain (§4.3) |
+| C7  | Signed release                                          | _(pre-release only)_ `CHANGELOG.md`, `RELEASE_NOTES.md` and `RELEASE_CHECKLIST.md` present; the tag is annotated and signed (`git tag -v`); assets carry checksums, a detached signature and an SBOM                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| C8  | No secrets in the repo                                  | no tracked `.env*` other than `.env.example`; the secret scan passes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 SHOULD (guidance, not checked): `doctor` and `docs list|show` from embedded, generated docs; exit codes and signals as
 in the fulmen helper libraries; `LIFECYCLE_PHASE`.
@@ -132,15 +141,15 @@ Once the declared native trees operate, the repo flips to `profile_status: locke
 contract or behaviour change lands only with **every operating native implementation** and the shared tests changed **in
 the same PR**. The flip (or adding a new native tree via `extensions`) is a release-notes entry, not a silent change.
 
-| # | MUST | Observable check |
-|---|---|---|
-| P1 | Four-language commitment | `bindings` in repo.yaml lists rust, go, typescript and python as `shipped` or `planned`; each `planned` one has a reserved package name in the README. On npm the `@3leaps/` org scope is the reservation. PyPI cannot reserve a name without an upload, so the README names the intended distribution name and the roadmap entry suffices |
-| P2 | A: bindings generated from the core | `ffi/` has a C header; TS `package.json` builds from the Rust tree with napi-rs or wasm-pack/wasm-bindgen; `pyproject.toml` has `build-backend = "maturin"` |
-| P3 | B: shared conformance | `conformance/` exists with independently authored baseline expectations for pinned inputs; CI grades normalized outputs, bytes and refusal codes from every operating native tree (and any optional native wheel accelerator alongside a pure wheel) against that baseline (comparing each tree to the baseline rather than pairwise); once `profile_status: locked`, CI runs `go test`, `cargo test`, and the test runner for every declared `native-python-implementation` / `native-typescript-implementation` extension, and a PR changing `contract/` or `conformance/` touches all operating native trees |
-| P4 | Contract pin | `contract/PIN` (or equivalent) names the crucible schema version when a crucible contract is implemented |
-| P5 | No daemon, no server | no `serve` verb; `surfaces` excludes daemon and http |
-| P6 | Permissive licence, gated deps | LICENSE is MIT and/or Apache-2.0; `deny.toml` (Rust) or equivalent licence gate is present |
-| P7 | Sibling prims as dependencies | at the first public release every prim dependency is a tagged version (exact-commit pins allowed before it); an exported-API scan per tree shows no sibling package or crate path (Go: exported identifiers and their import paths, e.g. `go doc -all` or `apidiff`; Rust: `cargo public-api`); a Profile B Go tree depends only on cgo-free Go modules, and any declared native Python or TypeScript tree consumes only compatible sibling packages under §4.1 without reimplementing sibling logic; any per-tree gap is an `extensions` entry and an explicit `unsupported` vector; a `leaf: true` prim's dependency check passes (depends on no sibling prim across all trees); the prim graph has no cycle (§4.1) |
+| #   | MUST                                | Observable check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1  | Four-language commitment            | `bindings` in repo.yaml lists rust, go, typescript and python as `shipped` or `planned`; each `planned` one has a reserved package name in the README. On npm the `@3leaps/` org scope is the reservation. PyPI cannot reserve a name without an upload, so the README names the intended distribution name and the roadmap entry suffices                                                                                                                                                                                                                                                                                                                                                                            |
+| P2  | A: bindings generated from the core | `ffi/` has a C header; TS `package.json` builds from the Rust tree with napi-rs or wasm-pack/wasm-bindgen; `pyproject.toml` has `build-backend = "maturin"`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| P3  | B: shared conformance               | `conformance/` exists with independently authored baseline expectations for pinned inputs; CI grades normalized outputs, bytes and refusal codes from every operating native tree (and any optional native wheel accelerator alongside a pure wheel) against that baseline (comparing each tree to the baseline rather than pairwise); once `profile_status: locked`, CI runs `go test`, `cargo test`, and the test runner for every declared `native-python-implementation` / `native-typescript-implementation` extension, and a PR changing `contract/` or `conformance/` touches all operating native trees                                                                                                       |
+| P4  | Contract pin                        | `contract/PIN` (or equivalent) names the crucible schema version when a crucible contract is implemented                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| P5  | No daemon, no server                | no `serve` verb; `surfaces` excludes daemon and http                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| P6  | Permissive licence, gated deps      | LICENSE is MIT and/or Apache-2.0; `deny.toml` (Rust) or equivalent licence gate is present                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| P7  | Sibling prims as dependencies       | at the first public release every prim dependency is a tagged version (exact-commit pins allowed before it); an exported-API scan per tree shows no sibling package or crate path (Go: exported identifiers and their import paths, e.g. `go doc -all` or `apidiff`; Rust: `cargo public-api`); a Profile B Go tree depends only on cgo-free Go modules, and any declared native Python or TypeScript tree consumes only compatible sibling packages under §4.1 without reimplementing sibling logic; any per-tree gap is an `extensions` entry and an explicit `unsupported` vector; a `leaf: true` prim's dependency check passes (depends on no sibling prim across all trees); the prim graph has no cycle (§4.1) |
 
 MUST NOT (stated, not mechanically checked): hold application policy, recipes, scheduling or operations; expose backend
 or third-party types in the contract.
@@ -243,11 +252,11 @@ host binary. It fails closed on uncertain permission, identity or output safety.
 If another program needs that library, extract a prim. A bolt MAY run a **helper process that serves only its one
 capability** (e.g. an OS-permission capture host), declared in `extensions`.
 
-| # | MUST | Observable check |
-|---|---|---|
-| B1 | One capability | `<bin> --help` lists one capability verb (plus reserved `version`, `doctor`, `docs`) |
-| B2 | No waiting, no daemon | no `serve` or `watch` verb; any helper process is declared in `extensions` with `scope: helper` |
-| B3 | Pure stdout | C5 holds for the capability verb |
+| #   | MUST                  | Observable check                                                                                |
+| --- | --------------------- | ----------------------------------------------------------------------------------------------- |
+| B1  | One capability        | `<bin> --help` lists one capability verb (plus reserved `version`, `doctor`, `docs`)            |
+| B2  | No waiting, no daemon | no `serve` or `watch` verb; any helper process is declared in `extensions` with `scope: helper` |
+| B3  | Pure stdout           | C5 holds for the capability verb                                                                |
 
 ## 6. wits: single-purpose know-how
 
@@ -260,12 +269,12 @@ a local IPC endpoint or a client library for its own daemon declares `category: 
 the microtool discipline (single purpose, helper library, exit codes, signals) as the 3leaps wit rule. Those surfaces
 are still declared `extensions` (W4). Neither case moves the wit to `workhorse`: that needs others queueing on it (§7).
 
-| # | MUST | Observable check |
-|---|---|---|
-| W1 | Dry run by default | each mutating verb run without `--execute` exits 0, reports a plan and changes nothing |
-| W2 | Surface parity | every surface in `surfaces` lists the same operation set (`<bin> ops --format json` = `<bin>d` `ops.list` = library operation table) |
-| W3 | App identity | `.fulmen/app.yaml` validates; `env_prefix` equals repo.yaml |
-| W4 | Extensions declared | any daemon, pane, TUI or exported package appears in `extensions` |
+| #   | MUST                | Observable check                                                                                                                     |
+| --- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| W1  | Dry run by default  | each mutating verb run without `--execute` exits 0, reports a plan and changes nothing                                               |
+| W2  | Surface parity      | every surface in `surfaces` lists the same operation set (`<bin> ops --format json` = `<bin>d` `ops.list` = library operation table) |
+| W3  | App identity        | `.fulmen/app.yaml` validates; `env_prefix` equals repo.yaml                                                                          |
+| W4  | Extensions declared | any daemon, pane, TUI or exported package appears in `extensions`                                                                    |
 
 SHOULD: every mutation emits a receipt that separates requested, approved, attempted and observed.
 MUST NOT: become a gateway others queue on (voy), become the library others build on (prim), or grow a second job.
@@ -278,13 +287,13 @@ standard (`serve`, loopback-by-default host, health, version, metrics and reques
 A voy MAY offer a one-shot CLI mode. A voy that today ships CLI-plus-audit and has no `serve` is **catching up**: it holds
 the class and owes V1 to V3 by its next minor release.
 
-| # | MUST | Observable check |
-|---|---|---|
-| V1 | Service entry point | `<bin> serve --help` exits 0 (or a `<name>d` binary exists) |
-| V2 | Local by default | the default bind is a Unix socket or `127.0.0.1` (`<bin> doctor` or `envinfo` shows it) |
-| V3 | Surface parity | library, CLI and control plane list the same operation set (as W2) |
-| V4 | Receipts are a contract | a receipt schema exists under `schemas/`, separating admitted, accepted and observed |
-| V5 | No vendor credentials at rest | the secret scan passes; config schemas carry no credential fields with defaults |
+| #   | MUST                          | Observable check                                                                        |
+| --- | ----------------------------- | --------------------------------------------------------------------------------------- |
+| V1  | Service entry point           | `<bin> serve --help` exits 0 (or a `<name>d` binary exists)                             |
+| V2  | Local by default              | the default bind is a Unix socket or `127.0.0.1` (`<bin> doctor` or `envinfo` shows it) |
+| V3  | Surface parity                | library, CLI and control plane list the same operation set (as W2)                      |
+| V4  | Receipts are a contract       | a receipt schema exists under `schemas/`, separating admitted, accepted and observed    |
+| V5  | No vendor credentials at rest | the secret scan passes; config schemas carry no credential fields with defaults         |
 
 MUST NOT: run the agent or harness it fronts, or decide for it; re-implement a primitive that a prim provides.
 
@@ -294,13 +303,13 @@ Stress, scale, fault and conformance-at-load testing for a **subject** (a contra
 independent `<subject>presser` repo. It names the subject, not one backend, and carries many selectable suites. A prim's
 `conformance/` proves correctness with small vectors. A presser proves behaviour at scale and under faults.
 
-| # | MUST | Observable check |
-|---|---|---|
-| R1 | Deterministic packs | two runs with the same `--seed` produce the same pack digest |
-| R2 | Independent oracle | the oracle package's dependency graph does not include the system under test |
-| R3 | Independent offline evidence verification | `<bin> verify --pack <pack> --run <run>` and `summarize` accept retained run evidence plus independently selected pack authority (or a caller-pinned pack digest), work with the network disabled, and reject a pack/run digest mismatch; a run directory never selects its own input authority |
-| R4 | Contained subject execution | stress/adversarial subjects run out-of-process with explicit wall-clock and memory/resource budgets; the harness survives and records subject crash (including SIGSEGV/SIGABRT), OOM termination and timeout controls |
-| R5 | Separate outcome axes | reports have distinct `correctness`, `containment`, `migration_divergence` and `telemetry` results as defined below, with explicit unavailable/not-applicable states rather than an aggregate winner score |
+| #   | MUST                                      | Observable check                                                                                                                                                                                                                                                                                |
+| --- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1  | Deterministic packs                       | two runs with the same `--seed` produce the same pack digest                                                                                                                                                                                                                                    |
+| R2  | Independent oracle                        | the oracle package's dependency graph does not include the system under test                                                                                                                                                                                                                    |
+| R3  | Independent offline evidence verification | `<bin> verify --pack <pack> --run <run>` and `summarize` accept retained run evidence plus independently selected pack authority (or a caller-pinned pack digest), work with the network disabled, and reject a pack/run digest mismatch; a run directory never selects its own input authority |
+| R4  | Contained subject execution               | stress/adversarial subjects run out-of-process with explicit wall-clock and memory/resource budgets; the harness survives and records subject crash (including SIGSEGV/SIGABRT), OOM termination and timeout controls                                                                           |
+| R5  | Separate outcome axes                     | reports have distinct `correctness`, `containment`, `migration_divergence` and `telemetry` results as defined below, with explicit unavailable/not-applicable states rather than an aggregate winner score                                                                                      |
 
 The pack authority in R3 comes from the caller's independent selection or digest pin, never solely from a path or
 digest reported inside `--run`. Both `verify` and `summarize` MUST enforce the binding before issuing a verdict.

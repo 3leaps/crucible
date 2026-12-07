@@ -7,7 +7,14 @@ supervised_by: "@3leapsdave"
 date: "2026-02-09"
 last_updated: "2026-02-09"
 status: "draft"
-tags: ["cross-platform", "asset-selection", "regex", "release-engineering", "troubleshooting"]
+tags:
+  [
+    "cross-platform",
+    "asset-selection",
+    "regex",
+    "release-engineering",
+    "troubleshooting",
+  ]
 ---
 
 # Cross-Platform Asset Selection

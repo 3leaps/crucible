@@ -168,13 +168,13 @@ semantics.
 
 Delivery mode is explicit:
 
-| Mode             | Contract meaning |
-| ---------------- | ---------------- |
-| `event`          | Emitted for a meaningful state transition |
+| Mode             | Contract meaning                                               |
+| ---------------- | -------------------------------------------------------------- |
+| `event`          | Emitted for a meaningful state transition                      |
 | `snapshot`       | Emitted state suitable for initial synchronization or recovery |
-| `scrape`         | Read on demand; not emitted merely because time passed |
-| `sample`         | Emitted on an intentionally bounded measurement cadence |
-| `client_derived` | Computed by a consumer from cataloged inputs |
+| `scrape`         | Read on demand; not emitted merely because time passed         |
+| `sample`         | Emitted on an intentionally bounded measurement cadence        |
+| `client_derived` | Computed by a consumer from cataloged inputs                   |
 
 Only event, snapshot, and sample sources produce observation messages. A clock
 or similarly cheap continuously changing display normally uses scrape or

@@ -8,7 +8,8 @@ lastUpdated: "2026-11-02"
 maintainer: "core-standards"
 reviewers: ["architecture", "project-management"]
 approvers: ["lead-maintainer"]
-tags: ["seat", "spheres", "delegation", "decision-rights", "raci", "project-work"]
+tags:
+  ["seat", "spheres", "delegation", "decision-rights", "raci", "project-work"]
 content_license: "CC0"
 relatedDocs:
   - "docs/standards/project-work-contract.md"

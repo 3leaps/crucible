@@ -8,7 +8,8 @@ lastUpdated: "2026-09-30"
 maintainer: "core-standards"
 reviewers: ["architecture", "security", "data-engineering"]
 approvers: ["lead-maintainer"]
-tags: ["data", "artifact", "contract", "metadata", "protection", "interoperability"]
+tags:
+  ["data", "artifact", "contract", "metadata", "protection", "interoperability"]
 content_license: "CC0"
 relatedDocs:
   - "docs/standards/data-artifact-contract-examples.md"

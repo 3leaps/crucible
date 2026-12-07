@@ -8,7 +8,15 @@ lastUpdated: "2026-10-11"
 maintainer: "core-standards"
 reviewers: ["architecture", "security", "data-engineering"]
 approvers: ["lead-maintainer"]
-tags: ["queue", "messaging", "contract", "ledger", "idempotency", "interoperability"]
+tags:
+  [
+    "queue",
+    "messaging",
+    "contract",
+    "ledger",
+    "idempotency",
+    "interoperability",
+  ]
 content_license: "CC0"
 relatedDocs:
   - "docs/standards/service-job-contract.md"
@@ -110,20 +118,20 @@ renaming fields without an alias.
 Schema: `queue-message.schema.json`. Required: `v`, `id`, `queue`,
 `payload_contract`, and exactly one of `payload` or `payload_ref`.
 
-| Field | Rule |
-| --- | --- |
-| `id` | Broker-assigned, unique per queue for the life of the ledger, opaque. |
-| `idempotency_key` | Producer-chosen. Scope is the queue. Lifetime is the backend's declared `idempotency_window_ms` measured from the original `enqueued` event, **independent of message state** (a key stays live after ack, purge or redrive until the window ends). A repeat with the same identity digest returns the original id with outcome `deduplicated`; a repeat with a different identity digest returns the original id with outcome `conflict` and accepts nothing. |
-| identity digest | SHA-256 over the RFC 8785 canonical bytes of `{payload_contract, payload}` or `{payload_contract, payload_ref: {artifact_id, digest}}`. Scheduling fields (`not_before`, `expires_at`, `max_attempts`, `priority`, `ordering_key`, `attributes`, `trace`) are not bound; on a repeated key the original's values win. |
-| `payload_contract` | Host-less token naming the payload's own contract. Carried, never validated by the broker. |
-| `payload_ref` | A `contract: data-artifact/v0` reference: `artifact_id` and `digest` required, optional `descriptor_ref` and `representation_id`, all opaque tokens, never filesystem paths. Requires capability `payload_ref`. Retention and custody of the referenced bytes are the artifact's contract, not the queue's. |
-| `not_before` | Requires `delay`. The message is not ready before this time. |
-| `expires_at` | At or after this time the message is never delivered. Precedence: a **live lease is not affected** by `expires_at` (its holder may still `ack`, `nack`, `extend` or `fail`); a message in `ready` or `delayed` past `expires_at` is purged with reason `expired` by the first `claim` or `sweep` that observes it; when a lease **lapses** on a message past `expires_at`, `lease_expired` and `purged` form one atomic group and the attempt budget is not consulted. |
-| `max_attempts` | Default 5. The attempt at which a `nack` dead-letters instead of returning the message to ready. |
-| `parent_id` | Set by `fan_out` on children. Children are always enqueued to the parent's queue in v0. |
-| `ordering_key`, `priority` | Each requires its capability. |
-| `trace` | W3C traceparent, carried verbatim. |
-| `attributes` | String map, producer-owned, never interpreted. |
+| Field                      | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                       | Broker-assigned, unique per queue for the life of the ledger, opaque.                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `idempotency_key`          | Producer-chosen. Scope is the queue. Lifetime is the backend's declared `idempotency_window_ms` measured from the original `enqueued` event, **independent of message state** (a key stays live after ack, purge or redrive until the window ends). A repeat with the same identity digest returns the original id with outcome `deduplicated`; a repeat with a different identity digest returns the original id with outcome `conflict` and accepts nothing.         |
+| identity digest            | SHA-256 over the RFC 8785 canonical bytes of `{payload_contract, payload}` or `{payload_contract, payload_ref: {artifact_id, digest}}`. Scheduling fields (`not_before`, `expires_at`, `max_attempts`, `priority`, `ordering_key`, `attributes`, `trace`) are not bound; on a repeated key the original's values win.                                                                                                                                                  |
+| `payload_contract`         | Host-less token naming the payload's own contract. Carried, never validated by the broker.                                                                                                                                                                                                                                                                                                                                                                             |
+| `payload_ref`              | A `contract: data-artifact/v0` reference: `artifact_id` and `digest` required, optional `descriptor_ref` and `representation_id`, all opaque tokens, never filesystem paths. Requires capability `payload_ref`. Retention and custody of the referenced bytes are the artifact's contract, not the queue's.                                                                                                                                                            |
+| `not_before`               | Requires `delay`. The message is not ready before this time.                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `expires_at`               | At or after this time the message is never delivered. Precedence: a **live lease is not affected** by `expires_at` (its holder may still `ack`, `nack`, `extend` or `fail`); a message in `ready` or `delayed` past `expires_at` is purged with reason `expired` by the first `claim` or `sweep` that observes it; when a lease **lapses** on a message past `expires_at`, `lease_expired` and `purged` form one atomic group and the attempt budget is not consulted. |
+| `max_attempts`             | Default 5. The attempt at which a `nack` dead-letters instead of returning the message to ready.                                                                                                                                                                                                                                                                                                                                                                       |
+| `parent_id`                | Set by `fan_out` on children. Children are always enqueued to the parent's queue in v0.                                                                                                                                                                                                                                                                                                                                                                                |
+| `ordering_key`, `priority` | Each requires its capability.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `trace`                    | W3C traceparent, carried verbatim.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `attributes`               | String map, producer-owned, never interpreted.                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ### Lease
 
@@ -149,19 +157,19 @@ Two event types are **audit events, not transitions**: `deduplicated` and
 `conflicted`. They record a producer retry against a live key, change no
 state, and MAY follow a terminal state. Every other type is a transition.
 
-| Type | Appended when | Required fields beyond the envelope |
-| --- | --- | --- |
-| `enqueued` | A new message is accepted | `payload_digest`; `idempotency_key` if present; `parent_id` for children; `not_before` if delayed |
-| `deduplicated` | An enqueue repeats a live key with the same identity digest (audit) | `idempotency_key` |
-| `conflicted` | An enqueue repeats a live key with a different identity digest (audit) | `idempotency_key`, `payload_digest` of the rejected identity |
-| `leased` | A claim delivers the message | `attempt`, `worker`, `lease_until` |
-| `extended` | A live lease is extended | `attempt`, `lease_until` |
-| `acked` | A live lease is acked | `attempt` |
-| `nacked` | A live lease is nacked | `attempt`, `reason`; `not_before` when the message returns to ready |
-| `lease_expired` | A sweep finds an expired lease | `attempt` |
-| `dead_lettered` | Attempts exhausted, or `fail` | `reason` |
-| `redriven` | An admin returns a dead letter to ready | none |
-| `purged` | An admin purge, or expiry | `reason` |
+| Type            | Appended when                                                          | Required fields beyond the envelope                                                               |
+| --------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `enqueued`      | A new message is accepted                                              | `payload_digest`; `idempotency_key` if present; `parent_id` for children; `not_before` if delayed |
+| `deduplicated`  | An enqueue repeats a live key with the same identity digest (audit)    | `idempotency_key`                                                                                 |
+| `conflicted`    | An enqueue repeats a live key with a different identity digest (audit) | `idempotency_key`, `payload_digest` of the rejected identity                                      |
+| `leased`        | A claim delivers the message                                           | `attempt`, `worker`, `lease_until`                                                                |
+| `extended`      | A live lease is extended                                               | `attempt`, `lease_until`                                                                          |
+| `acked`         | A live lease is acked                                                  | `attempt`                                                                                         |
+| `nacked`        | A live lease is nacked                                                 | `attempt`, `reason`; `not_before` when the message returns to ready                               |
+| `lease_expired` | A sweep finds an expired lease                                         | `attempt`                                                                                         |
+| `dead_lettered` | Attempts exhausted, or `fail`                                          | `reason`                                                                                          |
+| `redriven`      | An admin returns a dead letter to ready                                | none                                                                                              |
+| `purged`        | An admin purge, or expiry                                              | `reason`                                                                                          |
 
 `payload_digest` on `enqueued` is the identity digest defined above. The ledger
 never carries the payload or the message's scheduling metadata. Audit needs
@@ -221,19 +229,19 @@ Daemon deployments require `token` on every request and reject failures with
 stdio mode MAY omit the token. All batches are positional and bounded (1 to
 1024 members); durations are integer milliseconds, 0 to 86,400,000.
 
-| Role | Op | Semantics |
-| --- | --- | --- |
-| Producer | `enqueue` | `{queue, messages[]}` of `newMessage` → one receipt per message, positional, each `{message_id, outcome: accepted \| deduplicated \| conflict}`. |
-| Consumer | `claim` | `{queue, worker, max, lease_ms, wait_ms}` → deliveries, each with a lease. `wait_ms > 0` requires `long_poll`. |
-| Consumer | `extend` | `{leases[], lease_ms}` → one outcome per lease. |
-| Consumer | `ack` | `{leases[]}` → outcomes. |
-| Consumer | `nack` | `{leases[], retry_after_ms, reason}` → outcomes. Counts the attempt. |
-| Consumer | `fail` | `{leases[], reason}` → outcomes. Dead-letters immediately. |
-| Consumer | `fan_out` | `{parent: lease, children[]}` → `{outcome, receipts[]}`. Children go to the parent's queue. Requires `atomic_fanout`. A stale parent yields `outcome: stale_lease` and empty receipts. |
-| Admin | `stats`, `peek`, `redrive`, `purge`, `sweep` | Inspection and repair, each scoped to the named queue only. `sweep` expires overdue leases and purges expired messages. |
-| Admin | `export_ledger` | `{queue, from_seq, max}` → `{events[], consistent_cut}`. |
-| Any | `capabilities` | Returns the profile. |
-| Test | `advance_clock` | `{by_ms}`. Present only under `virtual_clock` in test mode. |
+| Role     | Op                                           | Semantics                                                                                                                                                                              |
+| -------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Producer | `enqueue`                                    | `{queue, messages[]}` of `newMessage` → one receipt per message, positional, each `{message_id, outcome: accepted \| deduplicated \| conflict}`.                                       |
+| Consumer | `claim`                                      | `{queue, worker, max, lease_ms, wait_ms}` → deliveries, each with a lease. `wait_ms > 0` requires `long_poll`.                                                                         |
+| Consumer | `extend`                                     | `{leases[], lease_ms}` → one outcome per lease.                                                                                                                                        |
+| Consumer | `ack`                                        | `{leases[]}` → outcomes.                                                                                                                                                               |
+| Consumer | `nack`                                       | `{leases[], retry_after_ms, reason}` → outcomes. Counts the attempt.                                                                                                                   |
+| Consumer | `fail`                                       | `{leases[], reason}` → outcomes. Dead-letters immediately.                                                                                                                             |
+| Consumer | `fan_out`                                    | `{parent: lease, children[]}` → `{outcome, receipts[]}`. Children go to the parent's queue. Requires `atomic_fanout`. A stale parent yields `outcome: stale_lease` and empty receipts. |
+| Admin    | `stats`, `peek`, `redrive`, `purge`, `sweep` | Inspection and repair, each scoped to the named queue only. `sweep` expires overdue leases and purges expired messages.                                                                |
+| Admin    | `export_ledger`                              | `{queue, from_seq, max}` → `{events[], consistent_cut}`.                                                                                                                               |
+| Any      | `capabilities`                               | Returns the profile.                                                                                                                                                                   |
+| Test     | `advance_clock`                              | `{by_ms}`. Present only under `virtual_clock` in test mode.                                                                                                                            |
 
 Deferred, not in the vocabulary: `replay`. Lease outcomes: `ok`,
 `stale_lease`, `unknown_message`. Error codes:
@@ -302,19 +310,19 @@ Deferred, not in the vocabulary: `replay`. Lease outcomes: `ok`,
 
 A consumer or auditor reconstructs state by folding events in `seq` order.
 
-| Event | Message state after |
-| --- | --- |
-| `enqueued` | `ready` (or `delayed` until `not_before`) |
-| `deduplicated` | unchanged (audit; legal after terminal) |
-| `conflicted` | unchanged (audit; legal after terminal) |
-| `leased` | `leased` |
-| `extended` | `leased` with new expiry |
-| `acked` | `done` (terminal) |
-| `nacked` | `ready` or `delayed`, unless followed in the same step by `dead_lettered` |
-| `lease_expired` | `ready` |
-| `dead_lettered` | `dead` |
-| `redriven` | `ready` |
-| `purged` | `gone` (terminal) |
+| Event           | Message state after                                                       |
+| --------------- | ------------------------------------------------------------------------- |
+| `enqueued`      | `ready` (or `delayed` until `not_before`)                                 |
+| `deduplicated`  | unchanged (audit; legal after terminal)                                   |
+| `conflicted`    | unchanged (audit; legal after terminal)                                   |
+| `leased`        | `leased`                                                                  |
+| `extended`      | `leased` with new expiry                                                  |
+| `acked`         | `done` (terminal)                                                         |
+| `nacked`        | `ready` or `delayed`, unless followed in the same step by `dead_lettered` |
+| `lease_expired` | `ready`                                                                   |
+| `dead_lettered` | `dead`                                                                    |
+| `redriven`      | `ready`                                                                   |
+| `purged`        | `gone` (terminal)                                                         |
 
 `done` and `gone` are terminal. Any **transition** event after a terminal
 state for the same message is a fold error; audit events are permitted.

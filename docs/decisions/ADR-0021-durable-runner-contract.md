@@ -9,7 +9,15 @@ deciders:
   - "cxotech"
   - "entarch"
 scope: "Crucible foundation / portable execution contracts"
-tags: ["runner", "execution", "journal", "idempotency", "recovery", "interchange-contract"]
+tags:
+  [
+    "runner",
+    "execution",
+    "journal",
+    "idempotency",
+    "recovery",
+    "interchange-contract",
+  ]
 relates-to:
   - "crucible ADR-0006 (process-run contract)"
   - "crucible ADR-0013 (durable-record contract)"

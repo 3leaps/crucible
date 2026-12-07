@@ -186,6 +186,7 @@ After publishing, independently read the published state and require:
   implied. Companion-tag protection evidence evaluates the effective ruleset
   against the concrete tag under forge pattern semantics, rather than merely
   finding a pattern string.
+
 - The attached asset set and downloaded bytes match the pre-publication
   verification record, with the required digests and signatures valid.
 - The latest/prerelease state matches the declared release intent.
@@ -329,11 +330,11 @@ require new versions rather than replacing published bytes.
 
 ## Revision History
 
-| Date       | Status Change | Summary                                                   | Updated By |
-| ---------- | ------------- | --------------------------------------------------------- | ---------- |
-| 2026-10-23 | → proposed    | Verify staged assets before immutable release publication | entarch    |
-| 2026-10-23 | proposed      | Declaration, record, surfaces, attestation and CI scope    | entarch    |
-| 2026-10-23 | proposed      | State that the profile is not build provenance             | cxotech    |
-| 2026-10-23 | proposed      | Order enablement before adoption; immutability evidence source | devlead    |
-| 2026-11-23 | proposed      | Link PDR-0011; clarify companion-tag ruleset evaluation and staging/record obligations | devlead |
-| 2026-11-28 | → accepted    | Accepted; 3leaps/crucible adopts tag-only (`assets: []`) profile from `v0.2.15`        | devlead |
+| Date       | Status Change | Summary                                                                                | Updated By |
+| ---------- | ------------- | -------------------------------------------------------------------------------------- | ---------- |
+| 2026-10-23 | → proposed    | Verify staged assets before immutable release publication                              | entarch    |
+| 2026-10-23 | proposed      | Declaration, record, surfaces, attestation and CI scope                                | entarch    |
+| 2026-10-23 | proposed      | State that the profile is not build provenance                                         | cxotech    |
+| 2026-10-23 | proposed      | Order enablement before adoption; immutability evidence source                         | devlead    |
+| 2026-11-23 | proposed      | Link PDR-0011; clarify companion-tag ruleset evaluation and staging/record obligations | devlead    |
+| 2026-11-28 | → accepted    | Accepted; 3leaps/crucible adopts tag-only (`assets: []`) profile from `v0.2.15`        | devlead    |

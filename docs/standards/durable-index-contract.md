@@ -441,9 +441,9 @@ remain separate qualification surfaces.
 | `duplicate_observation`     | Positive observations contain a repeated key.                                                                   |
 | `enrichment_observation`    | Enrichment mode attempts fresh observations or absence authority.                                               |
 | `enrichment_order`          | Inherited attributes are unsorted or duplicate.                                                                 |
-| `enrichment_revision`       | Enrichment on an existing active row does not match its non-null revision.                                       |
+| `enrichment_revision`       | Enrichment on an existing active row does not match its non-null revision.                                      |
 | `enrichment_scope_change`   | Enrichment mode changes the effective plan.                                                                     |
-| `enrichment_target`         | Enrichment targets an absent or deleted row; this refusal takes precedence over `enrichment_revision`.         |
+| `enrichment_target`         | Enrichment targets an absent or deleted row; this refusal takes precedence over `enrichment_revision`.          |
 | `enumerated_key_omitted`    | A confirmed-complete scope omits a returned in-scope key.                                                       |
 | `fabricated_freshness`      | An inherited row stamp names the proposed successor snapshot.                                                   |
 | `generation_mismatch`       | Successor generation is not parent generation plus one.                                                         |
