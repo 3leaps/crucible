@@ -255,6 +255,7 @@ test: test-bootstrap-engine-verification test-check-attribution test-portability
 	@./scripts/test-release-guard-tag-ruleset.sh
 	@./scripts/test-release-guard-release-surfaces.sh
 	@python3 scripts/test-release-publish.py
+	@python3 scripts/test-historical-manifest-list.py
 	@./scripts/test-byte-exact.sh
 	@./scripts/release-guard-release-surfaces.sh
 

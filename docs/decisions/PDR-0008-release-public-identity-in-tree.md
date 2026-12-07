@@ -332,6 +332,58 @@ form. An ignore rule is not the boundary.
     adoption remain Ed25519-only as signed and verify against the pins stored
     in their own tagged commits.
 
+13. **Historical manifest list at dual-signing adoption.** When a repository
+    that publishes minisign-signed release manifests adopts its `minisign2` pin
+    for the first time, it builds and publishes one signed historical manifest
+    list — fixed asset name `HISTORICAL-MANIFESTS.v1.ndjson` — as an asset of
+    the adopting release, signed with both current keys
+    (`HISTORICAL-MANIFESTS.v1.ndjson.minisig` and
+    `HISTORICAL-MANIFESTS.v1.ndjson.minisig2`). Source-only repositories that
+    have no pre-adoption signed release manifests are not required to publish a
+    historical manifest list.
+
+    - **One-time, bounded scope:** Built once at adoption covering every
+      eligible historical release before the adoption tag; it never grows. It
+      covers `SHA256SUMS` and `SHA512SUMS` manifests only — not Git tags and
+      not source archives.
+    - **Verified inputs only:** A manifest is included only after its Ed25519
+      signature (`.minisig`) verifies against the single Ed25519 pin that was
+      current for that tag (including retired pins under §2.8; never multi-key
+      trial within one algorithm). Where an operator-side staged copy exists,
+      its bytes MUST match the published manifest bytes.
+    - **Exclusions inside the signed statement:** Withdrawn or superseded
+      releases are excluded with a closed reason and public permanent evidence
+      reference, with no digest in the accepted set, so listing never reads as
+      a fresh endorsement. Failed or missing sibling manifests are accounted
+      for on their own excluded records.
+    - **Frozen, public, rebuildable inputs:** The eligible release inventory
+      (including whether prereleases are included), withdrawal or supersession
+      status, and historical pin mapping are frozen as of adoption and
+      identified in the header (`inputs_evidence_ref` and `pin_mapping`) so
+      any third party can reproduce the exact unsigned bytes from public inputs
+      alone and verify inventory completeness. Any input that is not already
+      public is published with the adopting release.
+    - **Failure kinds:** A network or fetch failure blocks or retries
+      generation; it is never recorded as a missing or invalid manifest.
+    - **Verification boundary:** Release tooling builds the unsigned bytes,
+      rebuilds them independently from the frozen inputs, verifies both
+      signatures against the adoption pins, and publishes. Runtime enforcement
+      belongs only on an explicit historical-verification path, if one is ever
+      offered; existing release verification rules are unchanged, and consumers
+      still check current withdrawal notices themselves.
+    - **Format version and later key changes:** The `v1` in
+      `HISTORICAL-MANIFESTS.v1.ndjson` is the format version (which names only
+      Ed25519 historical pins). A later key transition covering releases signed
+      under another key type publishes a new list using the format version
+      current at that time; lists for the same repository are distinguished by
+      the header's `adoption_tag` and `adoption_commit`, and an older list is
+      never replaced.
+
+    The normative byte format, closed reason vocabulary, pin-mapping evidence,
+    substitution defenses, worked example, and byte-exact golden fixture are
+    specified in
+    [Historical Manifest List Format (`HISTORICAL-MANIFESTS.v1.ndjson`)](../standards/historical-manifest-list.md).
+
 ### 3. Layout (recommended default, not mandated)
 
 As with ADR-0003's position on record storage, the mandate is the controls
@@ -571,6 +623,22 @@ a throwaway keyring holding only the committed pin, also passed.
 > additional check. Historical tags are not retroactively signed and verify
 > against the pins committed at their own tags.
 >
+> For releases published before dual-signing adoption, the adopting release
+> publishes `HISTORICAL-MANIFESTS.v1.ndjson` with `.minisig` and `.minisig2`
+> signatures. To check a pre-adoption `SHA256SUMS` or `SHA512SUMS` manifest
+> without custom tools, verify `HISTORICAL-MANIFESTS.v1.ndjson` with minisign
+> `2.0.0` or newer against the adopting release's `minisign2` pin, confirm line
+> 1's `repository`, `adoption_tag`, and `adoption_commit` match the expected
+> repository, adopting release tag, and resolved commit, compute the SHA-256 of
+> the historical manifest bytes, and locate that digest in the `"sha256"` field
+> of an `included` record matching the expected `tag` and `manifest` name (a
+> plain text search for `"sha256":"<64-hex-digest>"` locates the record without
+> colliding with `ed25519_pin_fingerprint`). This attests under the new key that
+> those historical manifest bytes are the ones we published as of adoption; it
+> does not re-verify the underlying release assets, does not extend to Git tags
+> or source archives, does not endorse a withdrawn or superseded release, and
+> does not replace checking current withdrawal notices.
+>
 > The tag workflow has read-only permissions. A passing tag workflow is a
 > consistency signal; it is not release authorization.
 
@@ -581,6 +649,7 @@ a throwaway keyring holding only the committed pin, also passed.
 - [EPR-0002: Gates assert on resolved state](EPR-0002-verification-gate-integrity.md) — why fallbacks and derived inputs are rejected
 - [ADR-0002: Key-material fingerprint contract](ADR-0002-keymaterial-fingerprint-portable-contract.md) — fingerprint scheme and `key_algorithm` discriminator semantics
 - [ADR-0003: Decision & Governance Record Taxonomy](ADR-0003-decision-record-taxonomy.md) — defines PDR; precedent for mandating controls and recommending layout
+- [Historical Manifest List Format (`HISTORICAL-MANIFESTS.v1.ndjson`)](../standards/historical-manifest-list.md) — normative byte format, closed exclusion reasons, substitution defenses, worked example, and golden fixture for §2.13
 
 ## Revision History
 
@@ -592,3 +661,4 @@ a throwaway keyring holding only the committed pin, also passed.
 | 2026-10-24 | → accepted    | Proven by `v0.2.1` (tag `0f2929b`, commit `16e6abc`); independent verify passed                                                                           | devlead    |
 | 2026-10-28 | accepted      | §2.10: the signing command pins its signer; configured values are reported                                                                                | devlead    |
 | 2026-12-07 | accepted      | Dual minisign pins (Ed25519 + SLH-DSA-SHA2-128s), 3-line anchor state, `key_algorithm` discriminator & legacy compatibility, dual verifier & 2.0.0+ floor | devlead    |
+| 2026-12-07 | accepted      | §2.13: historical manifest list (`HISTORICAL-MANIFESTS.v1.ndjson`) at dual-signing adoption, Variant B reference wording, and linked normative appendix   | devlead    |

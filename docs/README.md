@@ -74,6 +74,7 @@ Cross-cutting classification standards for data and artifacts, plus contract sta
 - [durable-record-contract.md](standards/durable-record-contract.md) - Proposed revisioned record and journal semantics, keyed idempotent writes, and stratum profiles
 - [durable-record-v1-contract.md](standards/durable-record-v1-contract.md) - Experimental retained-record tombstoning and export restrictions
 - [forge-infrastructure-contract.md](standards/forge-infrastructure-contract.md) - Seven-lane forge capability, authority, resolution, and assurance contract
+- [historical-manifest-list.md](standards/historical-manifest-list.md) - Normative byte format, exclusion reasons, and golden fixture for `HISTORICAL-MANIFESTS.v1.ndjson` (PDR-0008 §2.13)
 - [identity-evidence-contract.md](standards/identity-evidence-contract.md) - Portable observations, provenance, and scoped assurance assessments for hosts, workloads, and keys (draft)
 - [identity-evidence-request-contract.md](standards/identity-evidence-request-contract.md) - Portable request envelope wrapping an unmodified observation-only `identity-evidence/v0` report with issuer freshness, audience, and optional possession proof (draft)
 - [inference-path-taxonomy/v0](../schemas/inference-path-taxonomy/v0/) - Parties, model pins, and declared inference paths (proposed)
