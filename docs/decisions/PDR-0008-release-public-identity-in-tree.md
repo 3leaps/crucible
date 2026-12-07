@@ -94,11 +94,14 @@ form. An ignore rule is not the boundary.
 1. **Public pins are committed blobs, read from the tagged commit, with at most
    one current minisign key per algorithm.** Every public key the release signs
    with, and every anchor a verifier checks against, is a committed file. A
-   repository holds at most one current minisign key per supported minisign
-   algorithm — Ed25519 (decoded 42-byte public blob prefix `Ed` or `ED`) and
-   SLH-DSA-SHA2-128s (FIPS 205, decoded 42-byte public blob prefix `SL`) — and
-   at least one current minisign key overall. On any tagged commit, a
-   repository's minisign posture is one of three closed states:
+   repository that commits an own-release minisign pin holds at most one
+   current minisign key per supported minisign algorithm: Ed25519 (decoded
+   42-byte public blob prefix `Ed` or `ED`) and SLH-DSA-SHA2-128s (FIPS 205,
+   decoded 42-byte public blob prefix `SL`). Source-only repositories that
+   publish no manifests or assets and commit no minisign pin today are not
+   required by this amendment to introduce one. On any tagged commit carrying
+   an own-release minisign pin, the repository's minisign posture is one of
+   three closed states:
 
    - **Ed25519-only:** one current Ed25519 pin (`minisign` slot).
    - **Dual:** one current Ed25519 pin (`minisign` slot) and one current
@@ -110,8 +113,8 @@ form. An ignore rule is not the boundary.
    Where a repository signs release manifests, every current minisign key
    committed at the tag signs every signed manifest (`<manifest>.minisig` when
    the `minisign` slot is active; `<manifest>.minisig2` when the `minisign2`
-   slot is active — so dual releases carry both, and SLH-DSA-only releases carry
-   `.minisig2` without requiring `.minisig` on new releases).
+   slot is active — so dual releases carry both, and SLH-DSA-only releases
+   carry `.minisig2` without requiring `.minisig` on new releases).
 
    Release staging reads pins and anchors from the tag's commit object, not
    from the working tree and not from an environment variable naming a file. An
@@ -134,7 +137,8 @@ form. An ignore rule is not the boundary.
    step.
 
    The text anchor file (`expected-fingerprints.txt`) and NDJSON anchor file
-   (`expected-fingerprints.ndjson`) are closed to the repository's own current
+   (`expected-fingerprints.ndjson`) for a repository that commits an
+   own-release minisign pin are closed to the repository's own current
    release-signing keys — public, path-free, non-null records only, excluding
    retired and third-party keys. Anchor lines are identified **by label** (not
    by line count or position alone) in the fixed relative order `gpg`,
@@ -225,7 +229,10 @@ form. An ignore rule is not the boundary.
    tool adopts dual signing, `fulmenhq-goneat-minisign2.pub`) rather than
    `goneat-minisign.pub`, and the same shape for a tool from the
    repository's own organization. Scripts and workflows read the file. No
-   Makefile literal, no CI-only directory, no inline copy.
+   Makefile literal, no CI-only directory, no inline copy. When both
+   `<org>-<tool>-minisign.pub` and `<org>-<tool>-minisign2.pub` are committed
+   for a third-party tool, build, bootstrap, and install verification require
+   both signatures under §2.11.
 
    A standalone installer that must run without the repository (fetched by
    URL and executed with nothing beside it) MAY carry a literal for any key
@@ -262,10 +269,10 @@ form. An ignore rule is not the boundary.
    state (Ed25519-only, dual, or SLH-DSA-only), the signature set and what each
    signature covers, the anchors, the checker and minimum version, the minisign
    version floor when `.minisig2` is present (including, for dual releases, that
-   a consumer on an older minisign has checked only the Ed25519 signature and
-   has not completed dual verification), and the statement that a passing tag
-   workflow is not release authorization. Reference wording for dual
-   manifest-signing repositories is in the appendix.
+   a person manually checking on an older minisign has checked only the Ed25519
+   signature and has not completed dual verification), and the statement that a
+   passing tag workflow is not release authorization. Reference wordings for
+   Ed25519-only and dual manifest-signing repositories are in the appendix.
 
 10. **The signing command pins its signer; machine configuration is reported,
     not refused.** The signing command sets the signature format and signing
@@ -280,21 +287,39 @@ form. An ignore rule is not the boundary.
     does not stop the ceremony: adopters do not change their machine
     configuration, or add environment workarounds, to release.
 
-11. **Manifest verification requires every active pin's signature, and
-    `.minisig2` requires a pinned minisign `2.0.0`+ floor.** Release staging,
-    release verification, and installers MUST verify a valid manifest signature
-    for every current minisign pin committed on the tagged commit:
-    `<manifest>.minisig` whenever the `minisign` (Ed25519) pin is present, and
-    `<manifest>.minisig2` whenever the `minisign2` (SLH-DSA-SHA2-128s) pin is
-    present. Consequently, dual-pin releases require **both** `.minisig` and
-    `.minisig2` on every signed manifest (while SLH-DSA-only releases require
-    `.minisig2` and do not require `.minisig` on new releases). A missing
-    required signature, a swapped signature file, a signature under the wrong
-    key or algorithm, an invalid signature, or inability to verify
-    SLH-DSA-SHA2-128s when `minisign2` is pinned fails closed; there is no
-    fallback to Ed25519-only verification and no environment override. Producing
-    or verifying `.minisig2` requires **minisign `2.0.0` or newer, pinned by
-    version and digest** in CI workflows and runner images.
+11. **Manifest verification requires every active pin's signature across
+    ceremonies, updaters, shipped binaries, and standalone installers, with a
+    pinned minisign `2.0.0`+ floor.** Verification obligations split across
+    three surfaces:
+
+    - **Release staging, release verification, updaters we run, and binaries
+      shipped from a `minisign2`-pinned release onward:** MUST verify a valid
+      manifest signature for every current minisign pin committed on the tagged
+      commit (`<manifest>.minisig` whenever `minisign` is pinned;
+      `<manifest>.minisig2` whenever `minisign2` is pinned — so dual-pin
+      releases require both, and SLH-DSA-only releases require `.minisig2`
+      without requiring `.minisig` on new releases). A missing required
+      signature, a swapped signature file, a signature under the wrong key or
+      algorithm, an invalid signature, or inability to verify SLH-DSA-SHA2-128s
+      when `minisign2` is pinned fails closed; there is no Ed25519-only
+      fallback and no environment switch. Producing or verifying `.minisig2`
+      requires **minisign `2.0.0` or newer, pinned by version and digest** in
+      CI workflows and runner images.
+    - **Standalone installers for a `minisign2`-pinned release:** MUST verify
+      with **minisign `2.0.0` or newer, pinned by version and digest** (the
+      same floor as CI). If the host binary is absent, older than `2.0.0`, or
+      does not match that pin, the installer obtains the pinned verifier rather
+      than running an older host minisign for that release. If it cannot obtain
+      the pinned verifier (for example, on an offline host holding only an
+      older minisign), it fails closed before installing; it never completes
+      installation on a stated Ed25519-only result, and accepts no environment
+      override. (The verifier-facing README statement that a person on an older
+      minisign has checked only the Ed25519 signature describes that person's
+      manual check and does not license an installer.)
+    - **Pre-adoption releases and already-shipped binaries:** Releases tagged
+      before a repository adopted its `minisign2` pin, and binaries already
+      shipped before that adoption release, stay as signed and are outside the
+      reach of this rule.
 
 12. **Introducing the second minisign pin is a reviewed trust-material change
     with independent fingerprint publication.** The commit that adds a
@@ -346,13 +371,17 @@ this repository.
 
 ### 4. Adoption
 
-A repository adopts this record (or transitions between Ed25519-only, dual, and
-SLH-DSA-only states) at a dedicated release-tooling change, separate from
-version bumps and product work. Review is against the local branch; the first
-tag after the change is the proof. Historical tags stay as signed and verify
-against the pins and anchors committed at their own tags. A repository that
-cannot meet a control records the deviation in its own decision lane rather
-than silently weakening it (EPR-0002).
+A repository adopts this record at its next release-tooling change. It makes
+one tooling change, separate from version bumps and product work, that
+commits the pins, removes any second parser, binds the checker and tag as
+explicit inputs, and adds the CI verification. Review is against the local
+branch; the first tag after adoption is the proof. A later transition between
+Ed25519-only, dual, and SLH-DSA-only minisign states follows the same rule: one
+dedicated tooling and pin change, reviewed locally and proven by its first
+post-change tag, while historical tags stay as signed and verify against the
+pins and anchors committed at their own tags. A repository that cannot meet a
+control records the deviation in its own decision lane rather than silently
+weakening it (EPR-0002).
 
 This repository is conformant in the **Ed25519-only** state. Its initial
 adoption change renamed `docs/security/release-minisign.pub` to
@@ -415,12 +444,15 @@ a throwaway keyring holding only the committed pin, also passed.
   repositories continue to verify without forced regeneration when the checker
   upgrades.
 - Key rotation is a reviewed change to named files per algorithm, and a
-  forgotten pin or missing second signature fails closed.
+  forgotten pin update or missing active signature fails closed before the
+  first post-rotation tag (as PDR-0004 already requires for the OpenPGP pin).
 - Reviewers find every repository's trust material in the same place and
   check it with the same tool.
 
 **Negative / costs (accepted)**
 
+- Repositories that today take the minisign pin from the environment gain a
+  committed file and a one-time migration.
 - Repositories that refresh anchors into the `key_algorithm` NDJSON form must
   upgrade their pinned checker minimum, CI checker digest pin, and vendored
   record schema copy in the same change because older schemas enforce
@@ -443,11 +475,15 @@ a throwaway keyring holding only the committed pin, also passed.
   (`"ed25519"` | `"slh-dsa-sha2-128s"`) paired with blob-prefix validation
   prevents cross-algorithm confusion without duplicating the scheme or breaking
   legacy Ed25519-only anchor verification.
-- **Allow opportunistic `.minisig2` verification on dual-pin releases when an
-  older minisign is installed.** Rejected for our own release, staging, and
-  installer tooling. Optional verification turns signature stripping into an
-  accepted path. External consumers on older minisign may verify only `.minisig`,
-  and the verifier-facing README states explicitly what that covers and omits.
+- **Allow opportunistic `.minisig2` verification or a warning-only Ed25519
+  install on `minisign2`-pinned releases when an older host minisign is
+  present.** Rejected for our own release, staging, updater, and standalone
+  installer tooling. Optional verification or a warning followed by a
+  successful install turns signature stripping into an accepted path;
+  standalone installers obtain a version-and-digest-pinned minisign `2.0.0`+
+  verifier or fail closed before installing. External consumers manually
+  checking with an older minisign can verify only `.minisig`, and the
+  verifier-facing README states explicitly what that check covers and omits.
 - **Carve out environment delivery for repositories that do not embed the
   key.** Rejected. It creates a second profile, and the exposure it accepts
   (trusting a file by path at staging time) is the same regardless of
@@ -455,8 +491,9 @@ a throwaway keyring holding only the committed pin, also passed.
 - **Widen the anchor file to hold third-party keys.** Rejected. The anchor file
   is scoped strictly to the repository's own current release-signing identity
   (`gpg` plus the active `minisign` and/or `minisign2` slots); third-party tool
-  keys are verified by use (§2.6), not anchored as the repository's own
-  release identity.
+  keys are verified by use (§2.6), not anchored as the repository's own release
+  identity. A record format that can name whose key a record is belongs in the
+  ADR-0002 registry when a consumer needs it.
 - **Allow a self-build fallback for the checker's own repository.** Rejected.
   The circularity is the point: the thing being released is the thing
   doing the checking.
@@ -465,7 +502,39 @@ a throwaway keyring holding only the committed pin, also passed.
   was renamed in its adoption change (§4). Other repositories may keep a
   historical name if they record the deviation.
 
-## Appendix: verifier-facing README (reference wording for dual manifest-signing repositories)
+## Appendix: verifier-facing README (reference wording)
+
+### Variant A: Ed25519-only manifest-signing repositories
+
+> Official releases use a GPG-signed annotated Git tag and minisign-signed
+> SHA256SUMS and SHA512SUMS manifests. These are separate signatures.
+>
+> Establish the expected GPG primary and exact signing subkey, and the
+> minisign public-blob fingerprint, through an independently trusted
+> maintainer channel before accepting downloaded public keys. A key
+> distributed beside a signature is not independent authentication.
+>
+> The public pins are `release-signing-keys.asc` and `<repo>-minisign.pub`.
+> Release staging extracts both from the verified tagged commit as inert
+> blobs, not from the current checkout or an external public-key locator.
+> The published `<repo>-minisign.pub` asset must match the committed file
+> byte-for-byte; fingerprint verification remains required.
+>
+> The text and NDJSON anchors in each tagged commit are derived by
+> `<checker> <min version>` or newer. The minisign fingerprint covers the
+> decoded public blob, not its comment or whole file. Verify exported
+> public material against both anchors with that tool, then use the
+> approved minisign public key to verify both manifests and check every
+> listed digest. Require the complete expected asset set.
+>
+> Tag verification reads committed public data in an isolated keyring and
+> requires the exact signing subkey. The forge's own "verified" flag is an
+> additional check. Historical tags are not retroactively signed.
+>
+> The tag workflow has read-only permissions. A passing tag workflow is a
+> consistency signal; it is not release authorization.
+
+### Variant B: Dual manifest-signing repositories
 
 > Official releases use an OpenPGP-signed annotated Git tag and dual
 > minisign-signed `SHA256SUMS` and `SHA512SUMS` manifests. Each manifest
