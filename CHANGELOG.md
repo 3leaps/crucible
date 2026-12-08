@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.21] - 2026-12-08
+
+### Added
+
+- Propose `contract: sourcerender/v0` (`status: proposed`) for source-grounded
+  editions, evidence lineage, caller briefs, domain observations, and edition
+  review: five JSON Schemas (`profile.schema.json`, `brief.schema.json`,
+  `evidence-run.schema.json` with closed `origin_basis` / `acquired_at_basis`
+  enums and bidirectional `dependentRequired`, `observations.schema.json`, and
+  `review.schema.json`), manifest (`schemas/sourcerender/v0/contract.json`),
+  normative specification (`docs/standards/sourcerender-contract.md` including
+  bulk/aggregate v0 limits and hostile MHTML/HTML & model-bound security
+  considerations), synthetic worked examples (`kitchen`, `catalog`, and
+  `saved-page` with `profile:mhtml-dom/v1` locators, HTML edition readback, and
+  an inconclusive missing-resolver review), and fixture controls
+  (`scripts/test-sourcerender-controls.py` wired into `lint-contracts-1`).
+- Extend `filesystem-access/v0` (`schemas/filesystem-access/v0/` and
+  `docs/standards/filesystem-access.md`) with filesystem-type qualification and
+  refusal-placement rules (`filesystem_policy` capability-report table,
+  explicit allow sets, handle-derived type/locality checks, and fail-closed
+  `unsupported_capability` before acting) and opt-in observational `walk` entry
+  identity (`include_identity` request flag, homogeneous `identity` result
+  metadata using `stat`'s `object_identity` representation, and
+  `walk_entry_identity` capability cells), plus 11 additive corpus cases (120
+  total) and extended schema/logical controls.
+- Add the normative `HISTORICAL-MANIFESTS.v1.ndjson` historical manifest list
+  format (`PDR-0008` §2.13, `docs/standards/historical-manifest-list.md`)
+  covering eligible pre-adoption releases published at dual-signing adoption
+  with deterministic NDJSON serialization and closed exclusion reasons,
+  committed golden fixture
+  (`config/release/examples/historical-manifests-v1.golden.ndjson`), and
+  independent rebuild + 35 negative controls
+  (`scripts/test-historical-manifest-list.py`).
+
 ## [0.2.20] - 2026-12-07
 
 ### Changed
@@ -2143,7 +2177,8 @@ PDR, EPR}` — as a shared standard, with a thin mandate (type set + naming)
 - Getting started guide for multiple user personas (new repo, existing repo, adopting org)
 - Migration guidance for 3leaps and adopting ecosystems
 
-[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.20...HEAD
+[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.21...HEAD
+[0.2.21]: https://github.com/3leaps/crucible/compare/v0.2.20...v0.2.21
 [0.2.20]: https://github.com/3leaps/crucible/compare/v0.2.19...v0.2.20
 [0.2.19]: https://github.com/3leaps/crucible/compare/v0.2.18...v0.2.19
 [0.2.18]: https://github.com/3leaps/crucible/compare/v0.2.17...v0.2.18
