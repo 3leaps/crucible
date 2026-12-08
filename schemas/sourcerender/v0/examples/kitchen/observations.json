@@ -1,0 +1,29 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "evidence_run_digest": "sha256:569cec1e0075affae483b374f53230eee96e682d9e053b68d163a1ad24b93757",
+  "producer": {
+    "name": "reference-selector",
+    "version": "1"
+  },
+  "claims": {
+    "change": {
+      "kind": "list-discrepancy",
+      "target": {
+        "component": "icing",
+        "ingredient": "salt"
+      },
+      "summary": "The icing lists salt. The structured icing list is empty.",
+      "evidence": [
+        "first-selected",
+        "second-selected"
+      ],
+      "answers": [
+        "compare"
+      ]
+    }
+  },
+  "brief_digest": "sha256:a293a825e9bd75ea03b8844f808dad80ce4f61aab3536278c58cc7239d57ccc9"
+}

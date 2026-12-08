@@ -1,0 +1,16 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "profile_digest": "sha256:fad09ceacca013d528efc2ff828ca49e75081b7f2161bfd627043bf4cdb9a81d",
+  "audience": "Home baker",
+  "use": "Prepare the icing from the recipe card.",
+  "questions": {
+    "compare": "How do the two icing ingredient lists describe salt?"
+  },
+  "parameters": {
+    "component": "icing",
+    "ingredient": "salt"
+  }
+}

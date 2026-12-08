@@ -1,0 +1,162 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "run_id": "saved-page-kitchen-example",
+  "profile_digest": "sha256:a23fc076bbc0400b7d50da49a5d77e692eeaf07a398ed953c8e3910d486aecef",
+  "sources": {
+    "page": {
+      "artifact": {
+        "digest": "sha256:134db312562aecc2b95b5c5f5f0d5d567cb71179192d51ff56c8a0cafe13d4c6",
+        "media_type": "multipart/related",
+        "size": 1091
+      },
+      "method": "mhtml-import",
+      "imported_at": "2026-12-06T14:40:00Z",
+      "acquired_at": "2026-12-06T14:38:00Z",
+      "acquired_at_basis": "operator-asserted",
+      "origin": "https://example.invalid/glaze-cake",
+      "origin_basis": "file-claimed",
+      "scope": {
+        "selection": "operator-supplied MHTML capture",
+        "coverage": "unknown"
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "project-mhtml",
+      "producer": {
+        "name": "mhtml-html",
+        "version": "1"
+      },
+      "inputs": [
+        "page"
+      ],
+      "outputs": {
+        "projected": {
+          "digest": "sha256:2c5a333dcb34160bd52c7d6c942caeb199e1843df1a2657cdfe17a12e8d6fcac",
+          "media_type": "text/plain",
+          "size": 183
+        }
+      },
+      "scope": {
+        "selection": "root text/html MIME part blocks",
+        "coverage": "complete",
+        "unit": "block",
+        "count": 5
+      }
+    }
+  ],
+  "anchors": {
+    "src-flour": {
+      "artifact_id": "page",
+      "locator": {
+        "kind": "profile:mhtml-dom/v1",
+        "value": {
+          "mime_part": 1,
+          "content_id": "page@example.invalid",
+          "media_type": "text/html",
+          "dom_path": "/html/body/p[1]",
+          "text_digest": "sha256:4844c91cb424e6bb34e68c57d30f53222e30c9ba3de8db890e50589debc500d2"
+        }
+      },
+      "parents": []
+    },
+    "line-flour": {
+      "artifact_id": "projected",
+      "locator": {
+        "kind": "byte-span",
+        "start": 11,
+        "end": 42,
+        "slice_digest": "sha256:4844c91cb424e6bb34e68c57d30f53222e30c9ba3de8db890e50589debc500d2"
+      },
+      "parents": [
+        "src-flour"
+      ],
+      "role": "saved-page"
+    },
+    "src-mix": {
+      "artifact_id": "page",
+      "locator": {
+        "kind": "profile:mhtml-dom/v1",
+        "value": {
+          "mime_part": 1,
+          "content_id": "page@example.invalid",
+          "media_type": "text/html",
+          "dom_path": "/html/body/p[2]",
+          "text_digest": "sha256:919329748194a114584874124179765202db7217f684b48034db9999ce23ecac"
+        }
+      },
+      "parents": []
+    },
+    "line-mix": {
+      "artifact_id": "projected",
+      "locator": {
+        "kind": "byte-span",
+        "start": 43,
+        "end": 94,
+        "slice_digest": "sha256:919329748194a114584874124179765202db7217f684b48034db9999ce23ecac"
+      },
+      "parents": [
+        "src-mix"
+      ],
+      "role": "saved-page"
+    },
+    "src-crumb": {
+      "artifact_id": "page",
+      "locator": {
+        "kind": "profile:mhtml-dom/v1",
+        "value": {
+          "mime_part": 1,
+          "content_id": "page@example.invalid",
+          "media_type": "text/html",
+          "dom_path": "/html/body/p[3]",
+          "text_digest": "sha256:69fbcf1e4e32eabb97dd883ace5033f482ea0b8cfed59934d1e625952832d615"
+        }
+      },
+      "parents": []
+    },
+    "line-crumb": {
+      "artifact_id": "projected",
+      "locator": {
+        "kind": "byte-span",
+        "start": 95,
+        "end": 137,
+        "slice_digest": "sha256:69fbcf1e4e32eabb97dd883ace5033f482ea0b8cfed59934d1e625952832d615"
+      },
+      "parents": [
+        "src-crumb"
+      ],
+      "role": "saved-page"
+    },
+    "src-glaze": {
+      "artifact_id": "page",
+      "locator": {
+        "kind": "profile:mhtml-dom/v1",
+        "value": {
+          "mime_part": 1,
+          "content_id": "page@example.invalid",
+          "media_type": "text/html",
+          "dom_path": "/html/body/aside[1]/p[1]",
+          "text_digest": "sha256:83eccb48184944c00cf3132ea85645c02616c8ae391e70d3f83fe0465c0c9a6a"
+        }
+      },
+      "parents": []
+    },
+    "line-glaze": {
+      "artifact_id": "projected",
+      "locator": {
+        "kind": "byte-span",
+        "start": 138,
+        "end": 182,
+        "slice_digest": "sha256:83eccb48184944c00cf3132ea85645c02616c8ae391e70d3f83fe0465c0c9a6a"
+      },
+      "parents": [
+        "src-glaze"
+      ],
+      "role": "saved-page"
+    }
+  }
+}

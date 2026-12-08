@@ -1,0 +1,158 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "run_id": "catalog-example",
+  "profile_digest": "sha256:7d707583cadaf51e3d7c02af9c206bba597e1bfd7f37bd9e26cb5aa5d837ba2e",
+  "sources": {
+    "first": {
+      "artifact": {
+        "digest": "sha256:352e558b3c8e620f972cf3a326a8b688627f0fde3cac11e0dfeacfb741970fa6",
+        "media_type": "application/xml",
+        "size": 44
+      },
+      "method": "file-import",
+      "imported_at": "2026-01-03T12:00:00Z",
+      "scope": {
+        "selection": "operator-supplied file",
+        "coverage": "unknown"
+      }
+    },
+    "second": {
+      "artifact": {
+        "digest": "sha256:1d32d999626dd5443e2bfca565aca37d177f2c5e0c50d87859ffc0d6eb11f9fb",
+        "media_type": "application/xml",
+        "size": 44
+      },
+      "method": "file-import",
+      "imported_at": "2026-01-03T12:00:00Z",
+      "scope": {
+        "selection": "operator-supplied file",
+        "coverage": "unknown"
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "extract",
+      "producer": {
+        "name": "xml-field-reader",
+        "version": "1",
+        "config_digest": "sha256:6afcdc6ab94c60726f0910d0379ebc111a7cfbe438245924d5bcf13dd16fb8db"
+      },
+      "inputs": [
+        "first",
+        "second"
+      ],
+      "outputs": {
+        "fields": {
+          "digest": "sha256:d97131f537d9d4502f9dec13ddff2c35d150a1d3b2c2abcc3baa2f8785541ba4",
+          "media_type": "text/plain",
+          "size": 24
+        }
+      },
+      "scope": {
+        "selection": "two named fields",
+        "coverage": "complete",
+        "unit": "field",
+        "count": 2
+      }
+    },
+    {
+      "id": "select",
+      "producer": {
+        "name": "field-joiner",
+        "version": "1"
+      },
+      "inputs": [
+        "fields"
+      ],
+      "outputs": {
+        "selected": {
+          "digest": "sha256:be14e0816bbca25d098418393ab9ac9d1016f32cc6f213f725fce7d855dafbf5",
+          "media_type": "text/plain",
+          "size": 26
+        }
+      },
+      "scope": {
+        "selection": "two named fields",
+        "coverage": "complete",
+        "unit": "field",
+        "count": 2
+      }
+    }
+  ],
+  "anchors": {
+    "first": {
+      "artifact_id": "first",
+      "locator": {
+        "kind": "byte-span",
+        "start": 15,
+        "end": 26,
+        "slice_digest": "sha256:974014be8b512a5a2223b50706cabe8277ddee44a083347ebc0d668602f579db"
+      },
+      "parents": []
+    },
+    "second": {
+      "artifact_id": "second",
+      "locator": {
+        "kind": "byte-span",
+        "start": 15,
+        "end": 26,
+        "slice_digest": "sha256:46b7d52dc1215b122a44f3021b0111a428076825d18c09016a93ed08be812de0"
+      },
+      "parents": []
+    },
+    "first-field": {
+      "artifact_id": "fields",
+      "locator": {
+        "kind": "byte-span",
+        "start": 0,
+        "end": 11,
+        "slice_digest": "sha256:974014be8b512a5a2223b50706cabe8277ddee44a083347ebc0d668602f579db"
+      },
+      "parents": [
+        "first"
+      ]
+    },
+    "first-selected": {
+      "artifact_id": "selected",
+      "locator": {
+        "kind": "byte-span",
+        "start": 0,
+        "end": 11,
+        "slice_digest": "sha256:974014be8b512a5a2223b50706cabe8277ddee44a083347ebc0d668602f579db"
+      },
+      "parents": [
+        "first-field"
+      ],
+      "role": "earlier-aggregate"
+    },
+    "second-field": {
+      "artifact_id": "fields",
+      "locator": {
+        "kind": "byte-span",
+        "start": 12,
+        "end": 23,
+        "slice_digest": "sha256:46b7d52dc1215b122a44f3021b0111a428076825d18c09016a93ed08be812de0"
+      },
+      "parents": [
+        "second"
+      ]
+    },
+    "second-selected": {
+      "artifact_id": "selected",
+      "locator": {
+        "kind": "byte-span",
+        "start": 14,
+        "end": 25,
+        "slice_digest": "sha256:46b7d52dc1215b122a44f3021b0111a428076825d18c09016a93ed08be812de0"
+      },
+      "parents": [
+        "second-field"
+      ],
+      "role": "later-aggregate"
+    }
+  }
+}

@@ -1,0 +1,32 @@
+Subject: Example glaze cake
+Snapshot-Content-Location: https://example.invalid/glaze-cake
+MIME-Version: 1.0
+Content-Type: multipart/related; type="text/html";
+ start="<page@example.invalid>"; boundary="----original-synthetic-recipe"
+
+------original-synthetic-recipe
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+Content-ID: <page@example.invalid>
+Content-Location: https://example.invalid/glaze-cake
+
+<!doctype html>
+<html lang=3D"en"><head><meta charset=3D"utf-8"><title>Glaze cake</title></he=
+ad><body>
+<h1>Glaze cake</h1>
+<p>Use 180 g flour for the batter.</p>
+<p>Fold the flour into the batter until just combined.</p>
+<p>After cooling, the cake has a dense crumb.</p>
+<aside><p>In high humidity, <em>glaze just before serving.</em></p></aside>
+</body></html>
+
+------original-synthetic-recipe
+Content-Type: text/css; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+Content-Location: https://example.invalid/style.css
+
+em { font-style: italic }
+
+------original-synthetic-recipe--

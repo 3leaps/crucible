@@ -1,0 +1,34 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "evidence_run_digest": "sha256:60cee77528ab05048bf7647503543d0edf74a296beabdc26a5003ddb931c3c89",
+  "producer": {
+    "name": "reference-selector",
+    "version": "1"
+  },
+  "claims": {
+    "change": {
+      "kind": "revision-comparison",
+      "target": {
+        "item": "cup",
+        "level": "catalog"
+      },
+      "summary": "The catalog changed the cup capacity from 200 mL to 250 mL.",
+      "evidence": [
+        "first-selected",
+        "second-selected"
+      ],
+      "answers": [
+        "compare"
+      ],
+      "value": {
+        "previous": 200,
+        "current": 250,
+        "unit": "mL"
+      }
+    }
+  },
+  "brief_digest": "sha256:a34b7abff68f7ebc6f6854ffe0b9460c9b7b9f08148e0225c2a5569e98716f86"
+}

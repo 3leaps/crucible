@@ -1,0 +1,27 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "profile_id": "kitchen-saved-page",
+  "revision": 1,
+  "source_roles": {
+    "saved-page": "Projected text from a captured HTML/MHTML recipe page"
+  },
+  "claim_kinds": {
+    "kitchen-item": {
+      "target_schema_digest": "sha256:20b83c1d713dafa87781ca2e605807f9053c3f521d53fc88907c7b12084da7ce",
+      "required_roles": [
+        "saved-page"
+      ],
+      "optional_roles": []
+    }
+  },
+  "required_checks": [
+    "evidence-lineage",
+    "locator-resolution",
+    "checklist-coverage",
+    "render-readback"
+  ],
+  "parameters_schema_digest": "sha256:8827453ba3f1570ea7fddc8f0f1e5a87e992297082150baae0755622eb2f2ac7"
+}

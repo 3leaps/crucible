@@ -8,5 +8,7 @@ schemas/service-job/v0/canonicalization/**/*.canonical.jcs
 # be rewritten by Prettier or JSON indentation formatters.
 schemas/**/*.json
 schemas/**/*.md
+schemas/sourcerender/v0/examples/saved-page/*.mhtml
+schemas/sourcerender/v0/examples/saved-page/*.html
 config/**/*.json
 docs/standards/identity-evidence-request-contract.md

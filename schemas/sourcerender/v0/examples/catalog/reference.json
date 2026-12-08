@@ -1,0 +1,18 @@
+{
+  "change": {
+    "target": {
+      "item": "cup",
+      "level": "catalog"
+    },
+    "text": "The catalog changed the cup capacity from 200 mL to 250 mL.",
+    "origins": {
+      "earlier-aggregate": "first",
+      "later-aggregate": "second"
+    },
+    "value": {
+      "previous": 200,
+      "current": 250,
+      "unit": "mL"
+    }
+  }
+}

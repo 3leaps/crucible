@@ -1,0 +1,28 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "profile_id": "catalog",
+  "revision": 1,
+  "source_roles": {
+    "earlier-aggregate": "Earlier catalog aggregate",
+    "later-aggregate": "Later catalog aggregate"
+  },
+  "claim_kinds": {
+    "revision-comparison": {
+      "target_schema_digest": "sha256:fead6fd669441ab75b523a922cd7ae29f04645795cd70de8c5a40d4ed8cef1fd",
+      "required_roles": [
+        "earlier-aggregate",
+        "later-aggregate"
+      ],
+      "optional_roles": [],
+      "value_schema_digest": "sha256:8cce9a3b4f425f47a3344cd52c540715ffe98bc5a27375da1a734b436ebcc137"
+    }
+  },
+  "required_checks": [
+    "scope-and-wording",
+    "reader-coverage"
+  ],
+  "parameters_schema_digest": "sha256:fead6fd669441ab75b523a922cd7ae29f04645795cd70de8c5a40d4ed8cef1fd"
+}

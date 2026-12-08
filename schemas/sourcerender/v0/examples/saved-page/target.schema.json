@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "component",
+    "role"
+  ],
+  "properties": {
+    "component": {
+      "enum": [
+        "batter",
+        "cake",
+        "glaze"
+      ]
+    },
+    "role": {
+      "enum": [
+        "ingredient",
+        "step",
+        "expectation",
+        "conditional"
+      ]
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "change": {
+    "target": {
+      "component": "icing",
+      "ingredient": "salt"
+    },
+    "text": "The icing lists salt. The structured icing list is empty.",
+    "origins": {
+      "publisher": "first",
+      "structured-list": "second"
+    }
+  }
+}

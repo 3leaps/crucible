@@ -1,0 +1,16 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "profile_digest": "sha256:7d707583cadaf51e3d7c02af9c206bba597e1bfd7f37bd9e26cb5aa5d837ba2e",
+  "audience": "Catalog editor",
+  "use": "Describe a change between editions.",
+  "questions": {
+    "compare": "How did the listed cup capacity change between editions?"
+  },
+  "parameters": {
+    "item": "cup",
+    "level": "catalog"
+  }
+}
