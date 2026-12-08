@@ -1,0 +1,11 @@
+{
+  "capability": "contract: sourcerender/v0",
+  "entry_schema": "profile.schema.json",
+  "object_schemas": {
+    "brief": "brief.schema.json",
+    "evidence-run": "evidence-run.schema.json",
+    "observations": "observations.schema.json",
+    "review": "review.schema.json"
+  },
+  "status": "proposed"
+}

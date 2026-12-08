@@ -1,0 +1,39 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "observations_digest": "sha256:bb338c2fe56e8b81183b86f36fba5fc4a9a294d11e5fd54de72c5b064d2de0c9",
+  "reviewer": {
+    "name": "reference-checker",
+    "version": "1"
+  },
+  "reference_digest": "sha256:e15a0c11ce8fb58104692ede1790807266563b44d741173ecbb6d1f0a4b06150",
+  "rendered": {
+    "digest": "sha256:ba17e0fdf49f297beadc6796da09f95035d60168d7ad90f7d24d8061f662c280",
+    "media_type": "text/plain",
+    "size": 58
+  },
+  "checks": [
+    {
+      "kind": "scope-and-wording",
+      "status": "pass",
+      "detail": "Target and exact wording match the reference.",
+      "claim_ids": [
+        "change"
+      ]
+    },
+    {
+      "kind": "reader-coverage",
+      "status": "pass",
+      "detail": "The required observation is visible in the text edition.",
+      "claim_ids": [
+        "change"
+      ]
+    }
+  ],
+  "renderer": {
+    "name": "text-edition",
+    "version": "1"
+  }
+}

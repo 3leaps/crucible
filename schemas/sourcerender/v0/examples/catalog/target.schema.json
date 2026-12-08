@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "item": {
+      "const": "cup"
+    },
+    "level": {
+      "const": "catalog"
+    }
+  },
+  "required": [
+    "item",
+    "level"
+  ],
+  "additionalProperties": false
+}

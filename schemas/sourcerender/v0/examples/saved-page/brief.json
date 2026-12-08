@@ -1,0 +1,18 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "profile_digest": "sha256:a23fc076bbc0400b7d50da49a5d77e692eeaf07a398ed953c8e3910d486aecef",
+  "audience": "home baker on a tablet",
+  "use": "Cake for an iPad",
+  "questions": {
+    "ingredients": "What do I need?",
+    "steps": "What do I do?",
+    "expectations": "What should I expect?",
+    "conditionals": "Which conditions change a step?"
+  },
+  "parameters": {
+    "device": "tablet"
+  }
+}

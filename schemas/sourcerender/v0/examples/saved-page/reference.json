@@ -1,0 +1,46 @@
+{
+  "flour": {
+    "target": {
+      "component": "batter",
+      "role": "ingredient"
+    },
+    "quote": "Use 180 g flour for the batter.",
+    "accepted": [
+      "Use 180 g flour for the batter.",
+      "180 g flour for the batter."
+    ]
+  },
+  "mix": {
+    "target": {
+      "component": "batter",
+      "role": "step"
+    },
+    "quote": "Fold the flour into the batter until just combined.",
+    "accepted": [
+      "Fold the flour into the batter until just combined.",
+      "Fold in the flour until just combined."
+    ]
+  },
+  "crumb": {
+    "target": {
+      "component": "cake",
+      "role": "expectation"
+    },
+    "quote": "After cooling, the cake has a dense crumb.",
+    "accepted": [
+      "After cooling, the cake has a dense crumb.",
+      "Expect a dense crumb once the cake cools."
+    ]
+  },
+  "glaze": {
+    "target": {
+      "component": "glaze",
+      "role": "conditional"
+    },
+    "quote": "In high humidity, glaze just before serving.",
+    "accepted": [
+      "In high humidity, glaze just before serving.",
+      "In high humidity, wait until serving to glaze."
+    ]
+  }
+}

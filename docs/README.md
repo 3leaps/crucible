@@ -65,6 +65,7 @@ Cross-cutting classification standards for data and artifacts, plus contract sta
 - [application-control-contract.md](standards/application-control-contract.md) - Portable application discovery, control, observation, and evidence contract
 - [classifiers-framework.md](standards/classifiers-framework.md) - How the classifiers system fits together (docs + config + schemas)
 - [data-acquisition-contract.md](standards/data-acquisition-contract.md) - Proposed upstream policy, acquisition scope, and shared-capacity registration contract
+- [sourcerender-contract.md](standards/sourcerender-contract.md) - Proposed source-grounded evidence lineage, caller briefs, domain observations, and edition review contract
 - [data-artifact-contract.md](standards/data-artifact-contract.md) - Portable artifact, representation, catalog, provenance, and protection contract
 - [filesystem-access.md](standards/filesystem-access.md) - Proposed held-root filesystem access profiles, names, capabilities and recipe controls
 - [durable-index-contract.md](standards/durable-index-contract.md) - Proposed object-inventory snapshots, observation plans, and successor rules

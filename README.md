@@ -115,6 +115,7 @@ This is a **reference-based model**—we don't sync standards into repositories.
 │   ├── coverage-attestation/v0/  # Coverage attestation (proposed)
 │   ├── agent-wait/v0/         # Portable agent wait/poll contract
 │   ├── data-artifact/v0/      # Portable data artifact contract
+│   ├── sourcerender/v0/       # Evidence-backed reductions and domain profiles (proposed)
 │   ├── data-acquisition/v0/   # Source policy, acquisition scope and registration (proposed)
 │   ├── durable-index/v0/      # Object-inventory snapshots, observation plans (proposed)
 │   ├── durable-queue/v0/      # At-least-once queue envelope, ledger, profile (proposed)
@@ -304,6 +305,10 @@ restrictions are current. It is a new major contract version; v0 is
 unchanged and there is no automatic migration. Its
 [schemas and logical vectors](schemas/durable-record/v1/README.md) qualify no
 store. See [ADR-0019](docs/decisions/ADR-0019-durable-record-tombstoning.md).
+
+### Proposed SourceRender contract
+
+The [SourceRender Contract](docs/standards/sourcerender-contract.md) describes how to trace a reader observation through one or more transforms to acquired source bytes. The [proposed v0 schemas and examples](schemas/sourcerender/v0/README.md) cover domain profiles, caller briefs, evidence, observations, and review.
 
 ### Experimental data acquisition contract
 

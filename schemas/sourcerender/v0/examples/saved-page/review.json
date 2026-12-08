@@ -1,0 +1,67 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "observations_digest": "sha256:768cf7be320c5d119469772a4b086946d1e97dfef8c93449b7cf78c145152bb3",
+  "reviewer": {
+    "name": "sourcerender-fixture-checker",
+    "version": "1"
+  },
+  "reference_digest": "sha256:18bfb89dc4adef6e98688ffbe7983b927953fa05c34523db63ca693093f758e6",
+  "rendered": {
+    "digest": "sha256:d1e98caecd0bc8122db18d218f7ec364bfe97e1d9eca038aa9c2c9301f7f51d6",
+    "media_type": "text/html",
+    "size": 1691
+  },
+  "renderer": {
+    "name": "example-card-renderer",
+    "version": "1"
+  },
+  "checks": [
+    {
+      "kind": "evidence-lineage",
+      "status": "pass",
+      "detail": "All projected byte-span anchors trace to root HTML MIME part anchors.",
+      "claim_ids": [
+        "flour",
+        "mix",
+        "crumb",
+        "glaze"
+      ]
+    },
+    {
+      "kind": "locator-resolution",
+      "status": "pass",
+      "detail": "Resolved all four profile:mhtml-dom/v1 locators against the root text/html MIME part.",
+      "claim_ids": [
+        "flour",
+        "mix",
+        "crumb",
+        "glaze"
+      ]
+    },
+    {
+      "kind": "checklist-coverage",
+      "status": "pass",
+      "detail": "All four required kitchen card items match reference targets and accepted wordings.",
+      "claim_ids": [
+        "flour",
+        "mix",
+        "crumb",
+        "glaze"
+      ]
+    },
+    {
+      "kind": "render-readback",
+      "status": "pass",
+      "detail": "All four claims including the aside conditional glaze note survived in reader.html with strict CSP.",
+      "claim_ids": [
+        "flour",
+        "mix",
+        "crumb",
+        "glaze"
+      ]
+    }
+  ]
+}

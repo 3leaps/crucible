@@ -1,0 +1,70 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "evidence_run_digest": "sha256:8e8f7276095ce56786eeb97fb54a3c3670e3bccbfff3fa2ae725379ba2fea3f6",
+  "brief_digest": "sha256:e48285d26be81300c7b8658ba261343a35e0ac7acab6f94528c19770a99730b8",
+  "producer": {
+    "name": "kitchen-card-selector",
+    "version": "1"
+  },
+  "claims": {
+    "flour": {
+      "kind": "kitchen-item",
+      "target": {
+        "component": "batter",
+        "role": "ingredient"
+      },
+      "summary": "180 g flour for the batter.",
+      "evidence": [
+        "line-flour"
+      ],
+      "answers": [
+        "ingredients"
+      ]
+    },
+    "mix": {
+      "kind": "kitchen-item",
+      "target": {
+        "component": "batter",
+        "role": "step"
+      },
+      "summary": "Fold in the flour until just combined.",
+      "evidence": [
+        "line-mix"
+      ],
+      "answers": [
+        "steps"
+      ]
+    },
+    "crumb": {
+      "kind": "kitchen-item",
+      "target": {
+        "component": "cake",
+        "role": "expectation"
+      },
+      "summary": "Expect a dense crumb once the cake cools.",
+      "evidence": [
+        "line-crumb"
+      ],
+      "answers": [
+        "expectations"
+      ]
+    },
+    "glaze": {
+      "kind": "kitchen-item",
+      "target": {
+        "component": "glaze",
+        "role": "conditional"
+      },
+      "summary": "In high humidity, wait until serving to glaze.",
+      "evidence": [
+        "line-glaze"
+      ],
+      "answers": [
+        "conditionals"
+      ]
+    }
+  }
+}

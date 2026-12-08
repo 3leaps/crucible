@@ -1,0 +1,158 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "run_id": "kitchen-example",
+  "profile_digest": "sha256:fad09ceacca013d528efc2ff828ca49e75081b7f2161bfd627043bf4cdb9a81d",
+  "sources": {
+    "first": {
+      "artifact": {
+        "digest": "sha256:75095aa53e90403158edd18c9f92944f9aa35f784a3413fc676a27fdabe07f1e",
+        "media_type": "application/xml",
+        "size": 44
+      },
+      "method": "file-import",
+      "imported_at": "2026-01-03T12:00:00Z",
+      "scope": {
+        "selection": "operator-supplied file",
+        "coverage": "unknown"
+      }
+    },
+    "second": {
+      "artifact": {
+        "digest": "sha256:a69633a2a2c8b1c5ad10e800b474b7ef5f0206e95345197e070820fd702f115e",
+        "media_type": "application/xml",
+        "size": 42
+      },
+      "method": "file-import",
+      "imported_at": "2026-01-03T12:00:00Z",
+      "scope": {
+        "selection": "operator-supplied file",
+        "coverage": "unknown"
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "extract",
+      "producer": {
+        "name": "xml-field-reader",
+        "version": "1",
+        "config_digest": "sha256:6afcdc6ab94c60726f0910d0379ebc111a7cfbe438245924d5bcf13dd16fb8db"
+      },
+      "inputs": [
+        "first",
+        "second"
+      ],
+      "outputs": {
+        "fields": {
+          "digest": "sha256:7a65a9a79aa266cacf40d0f2c59962c95071425df9137a5e48948b3efb8d4181",
+          "media_type": "text/plain",
+          "size": 22
+        }
+      },
+      "scope": {
+        "selection": "two named fields",
+        "coverage": "complete",
+        "unit": "field",
+        "count": 2
+      }
+    },
+    {
+      "id": "select",
+      "producer": {
+        "name": "field-joiner",
+        "version": "1"
+      },
+      "inputs": [
+        "fields"
+      ],
+      "outputs": {
+        "selected": {
+          "digest": "sha256:a540c1274d1e44114f117a131f3db1fcb6d797b983e46906a2ce4798f90fcc13",
+          "media_type": "text/plain",
+          "size": 24
+        }
+      },
+      "scope": {
+        "selection": "two named fields",
+        "coverage": "complete",
+        "unit": "field",
+        "count": 2
+      }
+    }
+  ],
+  "anchors": {
+    "first": {
+      "artifact_id": "first",
+      "locator": {
+        "kind": "byte-span",
+        "start": 15,
+        "end": 26,
+        "slice_digest": "sha256:215c8c10716125cdb0b773abde90402c704c85b32c3eda6deabec05087b235ff"
+      },
+      "parents": []
+    },
+    "second": {
+      "artifact_id": "second",
+      "locator": {
+        "kind": "byte-span",
+        "start": 15,
+        "end": 24,
+        "slice_digest": "sha256:745874428be3b54ba60713b7f6ebd8b3750fe2b71e672535f52bf09f2bb80ea9"
+      },
+      "parents": []
+    },
+    "first-field": {
+      "artifact_id": "fields",
+      "locator": {
+        "kind": "byte-span",
+        "start": 0,
+        "end": 11,
+        "slice_digest": "sha256:215c8c10716125cdb0b773abde90402c704c85b32c3eda6deabec05087b235ff"
+      },
+      "parents": [
+        "first"
+      ]
+    },
+    "first-selected": {
+      "artifact_id": "selected",
+      "locator": {
+        "kind": "byte-span",
+        "start": 0,
+        "end": 11,
+        "slice_digest": "sha256:215c8c10716125cdb0b773abde90402c704c85b32c3eda6deabec05087b235ff"
+      },
+      "parents": [
+        "first-field"
+      ],
+      "role": "publisher"
+    },
+    "second-field": {
+      "artifact_id": "fields",
+      "locator": {
+        "kind": "byte-span",
+        "start": 12,
+        "end": 21,
+        "slice_digest": "sha256:745874428be3b54ba60713b7f6ebd8b3750fe2b71e672535f52bf09f2bb80ea9"
+      },
+      "parents": [
+        "second"
+      ]
+    },
+    "second-selected": {
+      "artifact_id": "selected",
+      "locator": {
+        "kind": "byte-span",
+        "start": 14,
+        "end": 23,
+        "slice_digest": "sha256:745874428be3b54ba60713b7f6ebd8b3750fe2b71e672535f52bf09f2bb80ea9"
+      },
+      "parents": [
+        "second-field"
+      ],
+      "role": "structured-list"
+    }
+  }
+}

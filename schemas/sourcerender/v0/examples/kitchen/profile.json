@@ -1,0 +1,27 @@
+{
+  "capabilities": [
+    "contract: sourcerender/v0"
+  ],
+  "v": 0,
+  "profile_id": "kitchen",
+  "revision": 1,
+  "source_roles": {
+    "publisher": "Visible publisher card",
+    "structured-list": "Embedded publisher list"
+  },
+  "claim_kinds": {
+    "list-discrepancy": {
+      "target_schema_digest": "sha256:c44543a2c2429ee93a429412e5898bedf3c74d7039750692de904476ffedb08d",
+      "required_roles": [
+        "publisher",
+        "structured-list"
+      ],
+      "optional_roles": []
+    }
+  },
+  "required_checks": [
+    "scope-and-wording",
+    "reader-coverage"
+  ],
+  "parameters_schema_digest": "sha256:c44543a2c2429ee93a429412e5898bedf3c74d7039750692de904476ffedb08d"
+}
