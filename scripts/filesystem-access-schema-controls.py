@@ -538,11 +538,11 @@ def run_schema_controls():
                             "kind": "regular_file",
                             "depth": 1,
                             "descent": "not_applicable",
-                            "identity": identity,
+                            "identity": {"kind": "unix", "device": "1"},
                         }
                     ],
                 },
-                "walk entry forbids identity",
+                "walk entry rejects malformed identity",
             ),
         ):
             check("access-result", bad_walk, False, label)
@@ -1072,6 +1072,125 @@ def run_schema_controls():
             bad_ungraded_with_refs,
             False,
             "ungraded_allowed forbids evidence_refs",
+        )
+
+        # Opt-in walk entry identity schema controls
+        walk_req_id = {
+            **request_base,
+            "operation": "walk",
+            "root_handle": "handle:root",
+            "lifetime_generation": 1,
+            "profile": "no-links/v0",
+            "name": "a",
+            "max_entries": 16,
+            "max_depth": 3,
+            "include_identity": True,
+        }
+        check("access-request", walk_req_id, True, "walk include_identity=true")
+        bad_read_dir_id = {
+            **request_base,
+            "operation": "read_dir",
+            "root_handle": "handle:root",
+            "lifetime_generation": 1,
+            "profile": "no-links/v0",
+            "name": "a",
+            "max_entries": 16,
+            "include_identity": True,
+        }
+        check(
+            "access-request",
+            bad_read_dir_id,
+            False,
+            "include_identity forbidden on read_dir",
+        )
+        walk_res_id = {
+            "outcome": "accepted",
+            "operation": "walk",
+            "depth_pruned": False,
+            "entries": [
+                {
+                    "observed_path": ["a", "f"],
+                    "kind": "regular_file",
+                    "depth": 1,
+                    "descent": "not_applicable",
+                    "identity": {"kind": "unix", "device": "1", "inode": "2"},
+                },
+                {
+                    "observed_path": ["a", "g"],
+                    "kind": "regular_file",
+                    "depth": 1,
+                    "descent": "not_applicable",
+                    "identity": {"kind": "unix", "device": "1", "inode": "3"},
+                },
+            ],
+        }
+        check(
+            "access-result", walk_res_id, True, "walk result all entries have identity"
+        )
+        bad_walk_res_mixed = copy.deepcopy(walk_res_id)
+        del bad_walk_res_mixed["entries"][1]["identity"]
+        check(
+            "access-result",
+            bad_walk_res_mixed,
+            False,
+            "walk result forbids mixed identity presence",
+        )
+        walk_cell_id = {
+            **base_cell,
+            "operation": "walk",
+            "observation_point": "directory_enumeration",
+            "walk_entry_identity": True,
+        }
+        check(
+            "capability-report",
+            {
+                "capabilities": ["contract: filesystem-access/v0"],
+                "report_id": "report-walk-id-1",
+                "cells": [walk_cell_id],
+            },
+            True,
+            "walk cell allows walk_entry_identity",
+        )
+        bad_non_walk_cell_id = {**base_cell, "walk_entry_identity": True}
+        check(
+            "capability-report",
+            {
+                "capabilities": ["contract: filesystem-access/v0"],
+                "report_id": "report-walk-id-bad",
+                "cells": [bad_non_walk_cell_id],
+            },
+            False,
+            "non-walk cell forbids walk_entry_identity",
+        )
+
+        # cases.schema.json walk include_identity <-> expected.entries consistency
+        walk_id_case = next(
+            c for c in corpus["cases"] if c["id"] == "walk-identity-opt-in-nested"
+        )
+        bad_case_mixed = copy.deepcopy(walk_id_case)
+        del bad_case_mixed["expected"]["entries"][0]["identity"]
+        check(
+            "cases",
+            {**corpus, "cases": [bad_case_mixed]},
+            False,
+            "cases walk include_identity=true forbids mixed identity presence",
+        )
+        bad_case_all_omitted = copy.deepcopy(walk_id_case)
+        for entry in bad_case_all_omitted["expected"]["entries"]:
+            del entry["identity"]
+        check(
+            "cases",
+            {**corpus, "cases": [bad_case_all_omitted]},
+            False,
+            "cases walk include_identity=true requires identity on expected entries",
+        )
+        bad_case_false_with_id = copy.deepcopy(walk_id_case)
+        bad_case_false_with_id["include_identity"] = False
+        check(
+            "cases",
+            {**corpus, "cases": [bad_case_false_with_id]},
+            False,
+            "cases walk include_identity=false forbids identity on expected entries",
         )
     require(not failures, "schema controls failed:\n" + "\n".join(failures))
     print(f"[ok] filesystem-access schema controls: {count}")

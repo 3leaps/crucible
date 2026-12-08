@@ -66,6 +66,9 @@
         },
         "outside_root": {
           "type": "boolean"
+        },
+        "identity": {
+          "$ref": "contract:filesystem-access/v0/common.schema.json#/$defs/object_identity"
         }
       },
       "allOf": [
@@ -204,6 +207,9 @@
                   },
                   "descent": {
                     "enum": ["descended", "not_descended_depth_limit", "not_applicable"]
+                  },
+                  "identity": {
+                    "$ref": "contract:filesystem-access/v0/common.schema.json#/$defs/object_identity"
                   }
                 }
               }
@@ -314,6 +320,9 @@
           "additionalProperties": false,
           "properties": {
             "no_xdev_available": {
+              "type": "boolean"
+            },
+            "walk_entry_identity_supported": {
               "type": "boolean"
             },
             "root_fs_refused_ops": {
@@ -528,6 +537,9 @@
           "minimum": 1,
           "maximum": 256
         },
+        "include_identity": {
+          "type": "boolean"
+        },
         "max_symlink_hops": {
           "type": "integer",
           "minimum": 1,
@@ -611,11 +623,58 @@
             },
             "not": {
               "required": ["max_bytes"]
-            }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "required": ["include_identity"],
+                  "properties": {
+                    "include_identity": {
+                      "const": true
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "expected": {
+                      "properties": {
+                        "entries": {
+                          "items": {
+                            "required": ["identity"]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "expected": {
+                      "properties": {
+                        "entries": {
+                          "items": {
+                            "not": {
+                              "required": ["identity"]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
           },
           "else": {
             "not": {
-              "required": ["max_depth"]
+              "anyOf": [
+                {
+                  "required": ["max_depth"]
+                },
+                {
+                  "required": ["include_identity"]
+                }
+              ]
             }
           }
         },

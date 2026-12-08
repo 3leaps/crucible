@@ -188,6 +188,9 @@
         "no_xdev": {
           "type": "boolean"
         },
+        "walk_entry_identity": {
+          "type": "boolean"
+        },
         "publish_mechanism": {
           "enum": [
             "linkat_no_replace",
@@ -425,6 +428,11 @@
               "enforcement": {
                 "const": "manual_stepwise"
               }
+            }
+          },
+          "else": {
+            "not": {
+              "required": ["walk_entry_identity"]
             }
           }
         },

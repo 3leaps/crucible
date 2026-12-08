@@ -554,6 +554,13 @@ def resolve(case, state=None):
             raise Refusal("wrong_type")
         max_entries = case["max_entries"]
         max_depth = case["max_depth"]
+        include_identity = case.get("include_identity", False)
+        require(type(include_identity) is bool, "invalid include_identity")
+        if include_identity:
+            if not runtime.get("walk_entry_identity_supported", False):
+                raise Refusal("unsupported_capability")
+            if "stat" in _effective_fs_refused_ops(path, runtime, mount_fs_refused):
+                raise Refusal("unsupported_capability")
         require(
             type(max_entries) is int and 0 <= max_entries <= 131072,
             "invalid max_entries",
@@ -568,6 +575,22 @@ def resolve(case, state=None):
         start_segments = path.split("/") if path else []
         entries = []
         depth_pruned = False
+
+        def build_entry(key, obs_segments, obs_kind, depth, descent, child):
+            item = {
+                "observed_path": obs_segments,
+                "kind": obs_kind,
+                "depth": depth,
+                "descent": descent,
+            }
+            if include_identity:
+                if "stat" in _effective_fs_refused_ops(key, runtime, mount_fs_refused):
+                    raise Refusal("unsupported_capability")
+                ident = child.get("identity")
+                if ident is None:
+                    raise Refusal("unsupported_capability")
+                item["identity"] = ident
+            return item
 
         def descend(dir_path, depth, prefix_segments):
             nonlocal depth_pruned
@@ -590,12 +613,14 @@ def resolve(case, state=None):
                     if depth == max_depth:
                         depth_pruned = True
                         entries.append(
-                            {
-                                "observed_path": obs_segments,
-                                "kind": "directory",
-                                "depth": depth,
-                                "descent": "not_descended_depth_limit",
-                            }
+                            build_entry(
+                                key,
+                                obs_segments,
+                                "directory",
+                                depth,
+                                "not_descended_depth_limit",
+                                child,
+                            )
                         )
                         if len(entries) > max_entries:
                             raise Refusal("bound_exceeded")
@@ -628,30 +653,35 @@ def resolve(case, state=None):
                                 "cross_device",
                                 observed_path=obs_segments,
                             )
-                        if (
-                            raw_kind == "mount_boundary"
-                            and "walk" in mount_fs_refused.get(key, set())
-                        ):
-                            raise Refusal("unsupported_capability")
+                        if raw_kind == "mount_boundary":
+                            refused_mount_ops = mount_fs_refused.get(key, set())
+                            if "walk" in refused_mount_ops or (
+                                include_identity and "stat" in refused_mount_ops
+                            ):
+                                raise Refusal("unsupported_capability")
                         entries.append(
-                            {
-                                "observed_path": obs_segments,
-                                "kind": "directory",
-                                "depth": depth,
-                                "descent": "descended",
-                            }
+                            build_entry(
+                                key,
+                                obs_segments,
+                                "directory",
+                                depth,
+                                "descended",
+                                child,
+                            )
                         )
                         if len(entries) > max_entries:
                             raise Refusal("bound_exceeded")
                         descend(key, depth + 1, obs_segments)
                 else:
                     entries.append(
-                        {
-                            "observed_path": obs_segments,
-                            "kind": obs_kind,
-                            "depth": depth,
-                            "descent": "not_applicable",
-                        }
+                        build_entry(
+                            key,
+                            obs_segments,
+                            obs_kind,
+                            depth,
+                            "not_applicable",
+                            child,
+                        )
                     )
                     if len(entries) > max_entries:
                         raise Refusal("bound_exceeded")
@@ -776,6 +806,9 @@ def check_case(case, evaluator=resolve):
                     item.get("kind", ""),
                     item.get("depth", 0),
                     item.get("descent", ""),
+                    json.dumps(item["identity"], sort_keys=True)
+                    if "identity" in item
+                    else "",
                 )
 
             require(
@@ -1104,6 +1137,16 @@ def controls():
         stripped.get("runtime", {}).pop("root_fs_refused_ops", None)
         return resolve(stripped, state)
 
+    def walk_drops_one_identity(value, state):
+        res = copy.deepcopy(resolve(value, state))
+        del res["entries"][0]["identity"]
+        return res
+
+    def walk_leaks_identity_when_not_requested(value, state):
+        res = copy.deepcopy(resolve(value, state))
+        res["entries"][0]["identity"] = {"kind": "unix", "device": "1", "inode": "1"}
+        return res
+
     for name, broken in (
         ("containment-link-dotdot", collapsed),
         ("read-byte-bound", unbounded),
@@ -1121,7 +1164,13 @@ def controls():
         ("walk-mount-refused-no-xdev", walk_refusal_with_partial_payload),
         ("walk-nested-tree", walk_duplicate_entry),
         ("walk-nested-tree", walk_accepted_with_extra_fields),
+        ("walk-nested-tree", walk_leaks_identity_when_not_requested),
         ("walk-depth-limit-pruned", walk_hides_depth_pruned),
+        ("walk-identity-opt-in-nested", walk_drops_one_identity),
+        (
+            "walk-identity-traversed-mount-refuses-whole-walk",
+            walk_refusal_with_partial_payload,
+        ),
         (
             "fs-type-walk-traversed-mount-refuses-whole-walk",
             walk_fs_refusal_borrows_cross_device,
@@ -1219,6 +1268,20 @@ def controls():
         witnesses += 1
     else:
         raise AssertionError("conflicting duplicate filesystem_policy key survived")
+
+    # Depth-pruned identity refusal: max_depth=1 on an identity-refused mount still refuses whole walk.
+    pruned_id_case = copy.deepcopy(
+        indexed["walk-identity-traversed-mount-refuses-whole-walk"]
+    )
+    pruned_id_case["max_depth"] = 1
+    check_case(pruned_id_case)
+
+    # Walk rooted directly inside a walk-refused mount refuses before enumerating.
+    rooted_mnt_case = copy.deepcopy(
+        indexed["fs-type-walk-traversed-mount-refuses-whole-walk"]
+    )
+    rooted_mnt_case["name"] = "a/mnt"
+    check_case(rooted_mnt_case)
 
     # Deep-start boundary control: 513-component admitted start name + 1 child = 514 components.
     deep_parts = ["a"] * 513

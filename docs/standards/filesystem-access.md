@@ -345,13 +345,34 @@ reserved or aliasing spellings without normalizing them or promoting them into
 valid resolution inputs), `kind` (using the `read_dir` vocabulary), `depth`, and
 `descent`. Under `containment/v0`, because the start `name` may traverse a
 relative symlink, the leading components of `observed_path` can differ from the
-caller's request `name`. Entries omit object identity: a walk is observational
-and never establishes held-handle continuity under F6; callers needing
+caller's request `name`. By default (`include_identity` omitted or `false`),
+entries omit object identity and return exactly `(observed_path, kind, depth,
+descent)`. When a caller opts in with `include_identity: true`, every returned
+entry MUST carry `identity` using the same `object_identity` representation as
+`stat` (no new format). That identity belongs to the observed entry itself,
+without following links: a symlink entry carries the link's own identity, never
+its target's. The value MUST be what `stat` would report for that observed
+object — a directory-enumeration inode number does not qualify because at a
+mount point it names the underlying directory rather than the mounted root.
+Opt-in entry identity is an explicit capability (`walk_entry_identity: true` on
+the `walk` capability cell): where the request cannot be met on every entry —
+including when the start directory, any traversed directory, or any reported
+entry (including a depth-pruned mount point) lies on a filesystem type where
+identity is refused (F5) — the entire walk MUST be refused with
+`unsupported_capability` before acting, with no partial entries and
+`observed_path` omitted; no entry is ever returned with `identity` missing.
+Entry identity is an observation at listing time: the only supported use is
+comparing it with the identity of the handle actually opened later. A mismatch
+establishes that the opened object differs from the observed entry; interpret
+it as replacement only when both observations select the entry itself
+(no-follow, as in `walk-identity-opt-in-nested` where a symlink reports its own
+identity while a `containment/v0` read opens its target) and share a comparable
+identity namespace. A match is never proof of continuity; callers needing
 continuity hold an opened handle and compare held handles via `stat` /
-`same_object`. Special objects (FIFO, socket, device) are reported as
-`kind: "other"` with `descent: "not_applicable"` and MUST NEVER be opened. `.`
-and `..` bookkeeping entries and the start directory itself are excluded from
-`entries`.
+`same_object` under F6. Special objects
+(FIFO, socket, device) are reported as `kind: "other"` with
+`descent: "not_applicable"` and MUST NEVER be opened. `.` and `..` bookkeeping
+entries and the start directory itself are excluded from `entries`.
 
 `max_entries` counts every returned entry across the entire walk, including
 depth-pruned directories, symlinks, reparse points, and special objects. An
