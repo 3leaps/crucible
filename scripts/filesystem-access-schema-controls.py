@@ -1002,6 +1002,77 @@ def run_schema_controls():
             bad = copy.deepcopy(corpus)
             bad["cases"][0]["expected"].update(extra)
             check("cases", bad, False, "success with expected error")
+
+        # Optional filesystem_policy table controls on capability-report
+        base_cell = {
+            "os": "linux",
+            "arch": "x86_64",
+            "filesystem": "ext4",
+            "backend": "linux-openat-walk",
+            "operation": "open_read",
+            "profile": "no-links/v0",
+            "observation_point": "final_open",
+            "adversary_level": "stable_tree",
+            "enforcement": "manual_stepwise",
+            "kernel_mechanism": "openat(O_NOFOLLOW|O_NONBLOCK)",
+            "evidence_refs": ["evidence:linux-ext4-read"],
+        }
+        valid_policy_report = {
+            "capabilities": ["contract: filesystem-access/v0"],
+            "report_id": "report-fs-policy-1",
+            "cells": [base_cell],
+            "filesystem_policy": [
+                {
+                    "filesystem": "ext4",
+                    "operation": "open_read",
+                    "disposition": "allowed",
+                    "evidence": "graded_cell",
+                    "evidence_refs": ["evidence:linux-ext4-read"],
+                },
+                {
+                    "filesystem": "overlayfs",
+                    "operation": "open_read",
+                    "disposition": "allowed",
+                    "evidence": "ungraded_allowed",
+                    "stated_limit": "lower layers verified only when mountinfo is readable",
+                },
+                {
+                    "filesystem": "virtiofs",
+                    "operation": "open_read",
+                    "disposition": "refused",
+                    "evidence": "refused_by_policy",
+                },
+            ],
+        }
+        check("capability-report", valid_policy_report, True, "valid filesystem_policy")
+        bad_graded_no_refs = copy.deepcopy(valid_policy_report)
+        del bad_graded_no_refs["filesystem_policy"][0]["evidence_refs"]
+        check(
+            "capability-report",
+            bad_graded_no_refs,
+            False,
+            "graded_cell requires evidence_refs",
+        )
+        bad_refused_wrong_evidence = copy.deepcopy(valid_policy_report)
+        bad_refused_wrong_evidence["filesystem_policy"][2]["evidence"] = (
+            "ungraded_allowed"
+        )
+        check(
+            "capability-report",
+            bad_refused_wrong_evidence,
+            False,
+            "refused requires refused_by_policy",
+        )
+        bad_ungraded_with_refs = copy.deepcopy(valid_policy_report)
+        bad_ungraded_with_refs["filesystem_policy"][1]["evidence_refs"] = [
+            "evidence:extra"
+        ]
+        check(
+            "capability-report",
+            bad_ungraded_with_refs,
+            False,
+            "ungraded_allowed forbids evidence_refs",
+        )
     require(not failures, "schema controls failed:\n" + "\n".join(failures))
     print(f"[ok] filesystem-access schema controls: {count}")
     return count
