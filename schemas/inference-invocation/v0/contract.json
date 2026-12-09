@@ -1,0 +1,9 @@
+{
+  "capability": "contract: inference-invocation/v0",
+  "entry_schema": "inference-invocation.schema.json",
+  "object_schemas": {
+    "invocation": "invocation.schema.json",
+    "outcome": "outcome.schema.json"
+  },
+  "status": "proposed"
+}

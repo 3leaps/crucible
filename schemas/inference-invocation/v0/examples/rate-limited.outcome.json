@@ -1,0 +1,8 @@
+{
+  "kind": "outcome",
+  "status": "provider_failure",
+  "reason": "rate_limited",
+  "dispatch": "response_received",
+  "attempts": 1,
+  "provider": { "http_status": 429, "native_error_type": "rate_limit_error", "retry_after_ms": 20000 }
+}

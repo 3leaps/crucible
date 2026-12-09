@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:inference-invocation/v0/outcome.schema.json",
+  "title": "Inference Invocation Outcome",
+  "description": "The caller-visible terminal outcome of one invocation. Terminal status, dispatch certainty, and attempt count are independent fields; the allowed combinations are fixed below and in semantic-validation.md. Only status completed carries a result. An unobserved provider fact is absent, never null, zero, or a placeholder string.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "status", "reason", "dispatch", "attempts"],
+  "properties": {
+    "kind": { "const": "outcome" },
+    "status": {
+      "enum": [
+        "completed",
+        "invalid_request",
+        "unsupported",
+        "cancelled",
+        "transport_failure_before_send",
+        "completion_unknown",
+        "provider_failure",
+        "refused",
+        "incomplete",
+        "invalid_output",
+        "unexpected_response"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "description": "Reason code from the closed per-status table in semantic-validation.md."
+    },
+    "dispatch": {
+      "enum": ["not_sent", "possibly_sent", "response_received"],
+      "description": "What the library can prove about delivery. not_sent: no request bytes were written. possibly_sent: request bytes may have reached the provider and no complete response was read. response_received: a response status line was read."
+    },
+    "attempts": {
+      "enum": [0, 1],
+      "description": "Provider-visible attempts: requests whose bytes the library began writing. A reconnect before any request bytes are written is not an attempt. v0 permits at most one."
+    },
+    "result": {
+      "description": "The locally validated structured result. Present if and only if status is completed."
+    },
+    "unsupported_requirement": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "The declined requirement, e.g. schema_keyword:pattern. Present only for status unsupported."
+    },
+    "violation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pointer"],
+      "description": "Location of the first schema violation for invalid_output/schema_violation or invalid_request.",
+      "properties": {
+        "pointer": { "type": "string", "maxLength": 1024 },
+        "keyword": { "type": "string", "maxLength": 64 }
+      }
+    },
+    "provider": { "$ref": "#/$defs/provider" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "enum": ["invalid_request", "unsupported", "transport_failure_before_send"] } } },
+      "then": {
+        "properties": { "dispatch": { "const": "not_sent" }, "attempts": { "const": 0 } },
+        "not": { "required": ["provider"] }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "cancelled" } } },
+      "then": {
+        "properties": { "reason": { "enum": ["caller", "deadline"] } },
+        "oneOf": [
+          {
+            "properties": { "dispatch": { "const": "not_sent" }, "attempts": { "const": 0 } },
+            "not": { "required": ["provider"] }
+          },
+          {
+            "properties": { "dispatch": { "const": "possibly_sent" }, "attempts": { "const": 1 } },
+            "not": { "required": ["provider"] }
+          },
+          {
+            "properties": { "dispatch": { "const": "response_received" }, "attempts": { "const": 1 } },
+            "required": ["provider"]
+          }
+        ]
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "completion_unknown" } } },
+      "then": {
+        "properties": { "dispatch": { "const": "possibly_sent" }, "attempts": { "const": 1 } },
+        "not": { "required": ["provider"] }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "enum": ["completed", "provider_failure", "refused", "incomplete", "invalid_output", "unexpected_response"] } } },
+      "then": {
+        "properties": { "dispatch": { "const": "response_received" }, "attempts": { "const": 1 } },
+        "required": ["provider"]
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "completed" } } },
+      "then": { "required": ["result"], "properties": { "reason": { "const": "completed" } } },
+      "else": { "not": { "required": ["result"] } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "unsupported" } } },
+      "then": { "required": ["unsupported_requirement"] },
+      "else": { "not": { "required": ["unsupported_requirement"] } }
+    }
+  ],
+  "$defs": {
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["http_status"],
+      "description": "Facts observed in the provider response. Every field except http_status is absent when the response did not supply it.",
+      "properties": {
+        "http_status": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "native_finish_reason": { "type": "string", "maxLength": 128 },
+        "native_error_type": { "type": "string", "maxLength": 128 },
+        "request_id": { "type": "string", "maxLength": 256 },
+        "reported_model": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Model string the provider reported. Not evidence of execution host or family equivalence."
+        },
+        "retry_after_ms": { "type": "integer", "minimum": 0 },
+        "usage": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "input_tokens": { "type": "integer", "minimum": 0 },
+            "output_tokens": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    }
+  }
+}

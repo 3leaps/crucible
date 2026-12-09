@@ -1,0 +1,7 @@
+{
+  "kind": "outcome",
+  "status": "cancelled",
+  "reason": "deadline",
+  "dispatch": "possibly_sent",
+  "attempts": 1
+}

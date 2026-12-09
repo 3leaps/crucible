@@ -1,0 +1,7 @@
+{
+  "kind": "outcome",
+  "status": "completion_unknown",
+  "reason": "connection_closed",
+  "dispatch": "possibly_sent",
+  "attempts": 1
+}

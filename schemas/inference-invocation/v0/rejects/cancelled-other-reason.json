@@ -1,0 +1,7 @@
+{
+  "kind": "outcome",
+  "status": "cancelled",
+  "reason": "connection_closed",
+  "dispatch": "not_sent",
+  "attempts": 0
+}

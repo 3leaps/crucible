@@ -9,7 +9,7 @@
 #   make check      - Run all quality checks
 #   make fmt        - Format all files
 
-.PHONY: all help bootstrap bootstrap-sfetch bootstrap-release-tools bootstrap-force tools check check-byte-exact test test-bootstrap-engine-verification test-check-attribution test-contract-shards test-portability fmt fmt-check lint lint-schemas lint-config lint-config-data lint-contracts lint-contracts-1 lint-contracts-2 lint-contracts-3 lint-role-prompts lint-coverage-attestation lint-inference-path-taxonomy build clean version
+.PHONY: all help bootstrap bootstrap-sfetch bootstrap-release-tools bootstrap-force tools check check-byte-exact test test-bootstrap-engine-verification test-check-attribution test-contract-shards test-portability fmt fmt-check lint lint-schemas lint-config lint-config-data lint-contracts lint-contracts-1 lint-contracts-2 lint-contracts-3 lint-role-prompts lint-coverage-attestation lint-inference-path-taxonomy lint-inference-invocation build clean version
 # lint-config added as dependency of lint - validates config/*.yaml against schemas
 .PHONY: version-set version-patch version-minor version-major
 .PHONY: precommit prepush deps-check
@@ -232,7 +232,7 @@ CONTRACT_SHARDS := 1 2 3
 check-contracts: $(addprefix check-contracts-shard-,$(CONTRACT_SHARDS)) ## Validate supported contracts and native input behavior
 	@echo "[ok] All contract checks passed"
 
-check-contracts-shard-1: contract-tools lint-schemas lint-role-prompts lint-coverage-attestation lint-inference-path-taxonomy lint-config-data lint-contracts-1 test-portability ## Contract shard 1: schemas, config data, smaller contract controls
+check-contracts-shard-1: contract-tools lint-schemas lint-role-prompts lint-coverage-attestation lint-inference-path-taxonomy lint-inference-invocation lint-config-data lint-contracts-1 test-portability ## Contract shard 1: schemas, config data, smaller contract controls
 
 check-contracts-shard-2: contract-tools lint-contracts-2 ## Contract shard 2: agent-wait, service-job and durable-runner controls
 
@@ -328,7 +328,7 @@ lint-schemas: ## Validate JSON Schema files against meta-schema
 		echo "[!!] goneat not found, skipping schema validation"; \
 	fi
 
-lint-config: lint-role-prompts lint-coverage-attestation lint-inference-path-taxonomy lint-config-data lint-contracts ## Validate config data files against schemas
+lint-config: lint-role-prompts lint-coverage-attestation lint-inference-path-taxonomy lint-inference-invocation lint-config-data lint-contracts ## Validate config data files against schemas
 
 lint-config-data: ## Validate configuration and example data
 	@echo "[..] Validating config data files..."
@@ -485,6 +485,7 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 			schemas/project-work/v0/contract.json \
 			schemas/seat-spheres/v0/contract.json \
 			schemas/inference-path-taxonomy/v0/contract.json \
+			schemas/inference-invocation/v0/contract.json \
 			schemas/forge-infra/v0/contract.json \
 			schemas/filesystem-access/v0/contract.json \
 			schemas/process-catalog/v0/contract.json \
@@ -545,6 +546,14 @@ lint-inference-path-taxonomy: ## Run inference-path-taxonomy controls
 		sh scripts/test-inference-path-taxonomy-controls.sh; \
 	else \
 		echo "[--] goneat not found, skipping inference-path-taxonomy controls"; \
+	fi
+
+lint-inference-invocation: ## Run inference-invocation controls
+	@if command -v goneat >/dev/null 2>&1; then \
+		echo "    Inference-invocation controls (examples pass, rejects fail)..."; \
+		sh scripts/test-inference-invocation-controls.sh; \
+	else \
+		echo "[--] goneat not found, skipping inference-invocation controls"; \
 	fi
 
 build: check ## Build artifacts (validation is the build for standards repo)

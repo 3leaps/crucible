@@ -1,0 +1,8 @@
+{
+  "kind": "invocation",
+  "operation": "structured_output",
+  "path": { "model": "example-model-2026-01" },
+  "input": { "messages": [ { "role": "system", "text": "Be brief." }, { "role": "user", "text": "Classify." } ] },
+  "output": { "guarantee": "provider_constrained", "schema_name": "c", "schema": { "type": "object", "additionalProperties": false, "properties": {} } },
+  "limits": { "max_output_tokens": 64, "deadline_ms": 1000 }
+}
