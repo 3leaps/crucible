@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a strict JSON parsing profile, input size bounds, HTTP transport rules, and
   an ordered decision table with per-status reason codes
   (`semantic-validation.md`); a portable result-schema subset
-  (`output-schema-subset.md`); examples and rejects; and controls
+  (`output-schema-subset.md`); the `anthropic.messages/2026-10-21` dialect
+  profile (`dialects/`); examples and rejects; and controls
   (`scripts/test-inference-invocation-controls.sh` wired into contract
   shard 1 and `lint-config`).
 

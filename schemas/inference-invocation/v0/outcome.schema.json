@@ -70,9 +70,9 @@
       "properties": {
         "pointer": {
           "type": "string",
-          "maxLength": 4096,
-          "pattern": "^(/[^/]*)*$",
-          "description": "RFC 6901 pointer built only from declared property names and array indices."
+          "maxLength": 16384,
+          "pattern": "^(/([^~/]|~[01])*)*$",
+          "description": "RFC 6901 pointer built only from declared property names and array indices. At most 7 segments (schema depth 8), each at most 2048 characters after escaping a 1024-byte name, so 16384 bounds every pointer."
         },
         "keyword": {
           "enum": [
@@ -778,6 +778,75 @@
           "required": [
             "violation"
           ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "reason",
+          "unsupported_requirement"
+        ],
+        "properties": {
+          "status": {
+            "const": "unsupported"
+          },
+          "reason": {
+            "const": "schema_keyword"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "unsupported_requirement": {
+            "pattern": "^schema_keyword:"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "reason",
+          "unsupported_requirement"
+        ],
+        "properties": {
+          "status": {
+            "const": "unsupported"
+          },
+          "reason": {
+            "const": "schema_shape"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "unsupported_requirement": {
+            "pattern": "^schema_shape:"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "reason",
+          "unsupported_requirement"
+        ],
+        "properties": {
+          "status": {
+            "const": "unsupported"
+          },
+          "reason": {
+            "const": "guarantee"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "unsupported_requirement": {
+            "pattern": "^guarantee:"
+          }
         }
       }
     }

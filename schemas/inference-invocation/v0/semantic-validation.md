@@ -41,26 +41,37 @@ name resolution, connection, or credential use.
 These rules bind the whole HTTP stack an implementation uses, including any
 client library defaults.
 
-1. **One attempt.** An attempt begins at the first try to write any byte of
-   the request line, headers, or body, including a write whose result is
-   uncertain. An invocation makes at most one attempt. Connection
-   establishment may try the addresses of one name resolution before any
-   request byte is written.
+1. **One attempt.** An attempt begins when the request is handed to a
+   connection, newly established or reused. From that moment request bytes
+   may have been written, so any later failure is reported with dispatch
+   `possibly_sent` or `response_received`. Only name resolution, connection
+   establishment, and TLS establishment fail before an attempt.
+   Establishment may try the addresses of one name resolution. An
+   invocation makes at most one attempt.
 2. **Nothing replays.** Redirect following, authentication-challenge
-   resubmission, client retries, and TLS early data are disabled.
+   resubmission, client retries, and TLS early data are disabled. `Location`
+   is never parsed or resolved.
 3. **No carried state.** No cookie jar is kept. Response headers never change
    the endpoint, model, credentials, or headers of any request.
 4. **Identity encoding.** The request does not ask for a compressed response.
-   A response with a `Content-Encoding` other than `identity` is not decoded.
-5. **Bounded head.** The final response head (status line and header fields)
-   is at most 65536 bytes.
+   A response body is accepted as identity-encoded only when
+   `Content-Encoding` is absent or every coding it lists is `identity`
+   (case-insensitive). Otherwise it is not decoded.
+5. **Bounded head.** The final response head is measured as a header-list
+   size: for each header field line, the bytes of its name plus the bytes of
+   its value plus 32. Pseudo-header fields and the status line do not count.
+   The size is at most 65536. The metric is the same for every HTTP version.
+   Any lower-level limit on raw head bytes admits every head within this
+   bound whose status line is at most 1024 bytes.
 6. **Bounded body.** Body bytes are counted as received, before any parsing.
    The body is accepted only when end-of-body arrives within
    `max_response_bytes`. Observing one byte more than the cap, or a
    `Content-Length` larger than the cap, ends the read. Bytes already read
    are discarded.
 7. **Informational responses.** 1xx responses other than 101 are skipped. A
-   101 response is never acted on.
+   101 response is never acted on and its body is never read.
+8. **Repeated fields.** A header field that appears more than once is
+   evaluated as its values joined, in order, by `, ` (comma, space).
 
 ## 4. Decision table
 
@@ -103,8 +114,8 @@ Notes:
 
 ## 5. Finish classes
 
-Each dialect maps its native completion signals to one portable finish
-class: `normal`, `refusal`, `content_filter`, `length_limit`,
+Each dialect profile (see [dialects/](./dialects/)) maps its native
+completion signals to one portable finish class: `normal`, `refusal`, `content_filter`, `length_limit`,
 `context_limit`, `tool_request`, `pause`, or `unknown`. A refusal signal
 carried in content (for example a refusal field beside a normal finish
 reason) yields `refusal` and takes precedence over the native finish reason.
@@ -113,8 +124,9 @@ dialect profile and are pinned with its conformance vectors.
 
 ## 6. Content rules (rule 17)
 
-Each dialect defines which content items carry output text and which are
-ignored (for example reasoning items). After that extraction:
+Each dialect profile defines the required envelope structure (rule 12),
+which content items carry output text, which are tool-call items, and which
+are ignored (for example reasoning items). After that extraction:
 
 | Predicate on the output text, in order | Reason |
 | --- | --- |
@@ -169,7 +181,9 @@ complete, uses identity encoding, and parses under the strict profile.
 - `violation.pointer` is an RFC 6901 pointer built only from property names
   declared in `output.schema` and array indices. An undeclared member is
   reported at its parent object with keyword `additionalProperties`. The
-  pointer never contains output text.
+  pointer never contains output text. It has at most 7 segments (schema
+  depth 8), and each escaped segment is at most 2048 characters, so a
+  pointer is at most 16384 characters.
 - `result` is the model's output and is sensitive: it can repeat prompt
   content. Implementations and qualification harnesses do not log `result`,
   input text, schema annotations, response bodies, credentials, or endpoint

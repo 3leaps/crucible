@@ -46,6 +46,7 @@ qualification records. A declared `path_ref` points to an
 | `outcome.schema.json` | Outcome record, including the allowed status/dispatch/attempt combinations |
 | [semantic-validation.md](./semantic-validation.md) | Ordered decision table, reason codes, and provider-fact rules |
 | [output-schema-subset.md](./output-schema-subset.md) | Portable result-schema subset and local validation rules |
+| [dialects/](./dialects/) | Dialect profiles: native request mapping, envelope structure, finish classes, content items, and fact sources |
 | `examples/`, `rejects/` | Controls: examples validate, rejects fail |
 
 ## Industry alignment
