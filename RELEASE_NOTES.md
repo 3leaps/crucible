@@ -10,6 +10,44 @@ For detailed release content, see [docs/releases/](docs/releases/).
 
 ---
 
+## v0.2.21 (2026-12-08)
+
+**Proposes `contract: sourcerender/v0` for evidence-backed editions, extends `filesystem-access/v0` with filesystem-type rules and opt-in `walk` entry identity, and adds the `HISTORICAL-MANIFESTS.v1.ndjson` historical manifest list format to `PDR-0008`.**
+
+- Proposes `contract: sourcerender/v0` (`status: proposed`,
+  `schemas/sourcerender/v0/`, `docs/standards/sourcerender-contract.md`): five
+  JSON Schemas (`profile`, `brief`, `evidence-run` with closed `origin_basis`
+  and `acquired_at_basis` enums, `observations`, `review`), bulk/aggregate v0
+  limits, hostile MHTML/HTML and model-bound security considerations, synthetic
+  worked examples (`kitchen`, `catalog`, and `saved-page` with
+  `profile:mhtml-dom/v1` MIME/DOM locators, HTML edition readback, and
+  missing-resolver `inconclusive` review), and fixture controls
+  (`scripts/test-sourcerender-controls.py`).
+- Extends `filesystem-access/v0` (`schemas/filesystem-access/v0/`,
+  `docs/standards/filesystem-access.md`) with filesystem-type qualification and
+  refusal-placement rules (`filesystem_policy` capability-report table,
+  explicit allow sets, and fail-closed `unsupported_capability` before acting)
+  and opt-in observational `walk` entry identity (`include_identity`,
+  `identity`, and `walk_entry_identity`), backed by 11 additive corpus cases
+  (120 total) and extended controls.
+- Adds the normative `HISTORICAL-MANIFESTS.v1.ndjson` historical manifest list
+  format (`PDR-0008` §2.13, `docs/standards/historical-manifest-list.md`)
+  covering eligible pre-adoption releases at dual-signing adoption with closed
+  exclusion reasons, committed golden fixture
+  (`config/release/examples/historical-manifests-v1.golden.ndjson`), and
+  independent rebuild + 35 negative controls
+  (`scripts/test-historical-manifest-list.py`).
+
+`sourcerender/v0` and `filesystem-access/v0` remain `proposed` / experimental:
+`v0` shapes may change before an engine release pins them. Leaving `proposed`
+for `sourcerender/v0` requires one engine that emits all five documents and a
+second implementation that reads them. Downstream implementers should pin the
+signed `v0.2.21` release tag commit.
+
+See [docs/releases/v0.2.21.md](docs/releases/v0.2.21.md).
+
+---
+
 ## v0.2.20 (2026-12-07)
 
 **Amends `PDR-0008` and `ADR-0002` for dual Ed25519 and SLH-DSA-SHA2-128s (FIPS 205) minisign release pins and anchors, freezes the `approval-decision/v0` policy-exception maximum lifetime at `2592000` seconds, and pins Goneat `v0.6.11` and the `fulmen-toolbox` `v0.5.18` runner.**
@@ -75,41 +113,3 @@ experimental; downstream consumers should pin the signed `v0.2.19` release tag
 commit.
 
 See [docs/releases/v0.2.19.md](docs/releases/v0.2.19.md).
-
----
-
-## v0.2.18 (2026-12-03)
-
-**Adds the proposed `approval-decision/v0` and `action-grant/v0` contract families, extends `data-acquisition/v0` with query profiles, credential placement, and hardened paging execution, adds bounded no-follow `walk` to `filesystem-access/v0`, and adds the standalone `review-run-attempt` sibling record to `review-journal/v0`.**
-
-- Adds the proposed `approval-decision/v0` and `action-grant/v0` contract
-  families (`schemas/approval-decision/v0/`, `schemas/action-grant/v0/`, shared
-  assurance dimensions `user-presence`, `user-verification`, and
-  `effect-reversibility`, shared signer-profile registry, normative standards
-  `docs/standards/approval-decision-contract.md` and
-  `docs/standards/action-grant-contract.md`, synthetic examples, single-fault
-  schema rejects, and `scripts/test-action-grant-controls.py` wired into
-  `lint-contracts-1`).
-- Extends `data-acquisition/v0` with digest-pinned query parameter profiles
-  (`parameter-profile.schema.json`), HTTPS-only `header` and `query` credential
-  placement, and hardened executable paging (`offset_limit`, `cursor`,
-  `link_next` with HTTP 2xx-only page commit, 429/5xx same-index retry, exact
-  `body_raw` `page_digests`, strict JSON decoding, and `%`-encoded host
-  refusal).
-- Adds bounded no-follow recursive listing (`walk`) to `filesystem-access/v0`
-  (`observed-relative-path.schema.json`, mandatory `max_entries` `0..131072`
-  and `max_depth` `1..256`, handle-relative no-follow descent, explicit depth
-  pruning, optional `observed_path` on eligible `walk` refusals, 17 declarative
-  corpus cases, mutation witnesses, and native FIFO probes).
-- Adds the standalone `review-run-attempt` (`v0`) sibling record to
-  `review-journal/v0` (`review-run-attempt.schema.json` under `object_schemas`,
-  preserving `review-manifest.schema.json` as `entry_schema`, portable
-  allowlist, sensitivity/access-tier floors, 6 positive examples, 22 `ndiff=1`
-  baseline/reject pairs, `scripts/validate-review-run-attempt-set.py`, and
-  section 13 in `docs/standards/fierce-collaboration-review.md`).
-
-All new and extended `v0` contract surfaces in this release remain `proposed` /
-experimental; downstream consumers should pin the signed `v0.2.18` release tag
-commit.
-
-See [docs/releases/v0.2.18.md](docs/releases/v0.2.18.md).
