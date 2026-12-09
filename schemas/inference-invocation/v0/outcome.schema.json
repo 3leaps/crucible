@@ -70,9 +70,9 @@
       "properties": {
         "pointer": {
           "type": "string",
-          "maxLength": 16384,
-          "pattern": "^(/([^~/]|~[01])*)*$",
-          "description": "RFC 6901 pointer built only from declared property names and array indices. At most 7 segments (schema depth 8), each at most 2048 characters after escaping a 1024-byte name, so 16384 bounds every pointer."
+          "maxLength": 4096,
+          "pattern": "^(/([^~/\u0000-\u001f]|~[01])*)*$",
+          "description": "RFC 6901 pointer built only from declared property names and array indices. No control characters; the output-schema subset's path budget keeps it within 4096 characters."
         },
         "keyword": {
           "enum": [

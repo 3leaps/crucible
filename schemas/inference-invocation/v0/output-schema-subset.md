@@ -33,6 +33,14 @@ checking or applying it.
   most 256.
 - Every string in the schema (property names, annotations, enum and const
   strings) is at most 1024 UTF-8 bytes.
+- Property names contain no control characters (U+0000 to U+001F, U+007F).
+- Path budget: for every subschema, the cost of the path from the root is at
+  most 4096, where each `properties` step costs 1 plus the length of the
+  property name after RFC 6901 escaping (`~` to `~0`, `/` to `~1`), counted
+  in characters, and each `items` step costs 9. An `items` step stands for an
+  array index, which has at most 8 digits because the response cap is at
+  most 64 MiB. Every violation pointer is therefore at most 4096
+  characters.
 
 A subschema that is not a JSON object (including the boolean schemas `true`
 and `false`) violates the subset.
@@ -55,9 +63,11 @@ subschema it checks, in order:
 6. keywords placed on the wrong type (`schema_shape:<keyword>`, taking
    `properties`, `required`, `additionalProperties`, `items` in that order);
 7. for objects: `additionalProperties` (`schema_shape:additionalProperties`),
-   `properties` (`schema_shape:properties`), `required`
-   (`schema_shape:required`); for arrays: `items` (`schema_shape:items`);
-8. string lengths in this subschema (`schema_shape:size`).
+   `properties`, including control characters in names
+   (`schema_shape:properties`), `required` (`schema_shape:required`); for
+   arrays: `items` (`schema_shape:items`);
+8. string lengths in this subschema, then the path budget of each child in
+   visiting order (`schema_shape:size`).
 
 The root check `schema_shape:root_type` applies after step 2 at the root.
 The first failure is reported as `unsupported` with the reason and

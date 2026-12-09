@@ -106,6 +106,8 @@ Notes:
 - Once the body is complete, the outcome is decided by rules 9 to 18.
   Cancellation or deadline expiry during envelope parsing or local validation
   does not change it.
+- Once a body byte beyond the cap has been observed, the outcome is decided by
+  rule 10 or 11, even if cancellation, the deadline, or a read error follows.
 - In rule 15, a tool-call item anywhere in the content decides
   `tool_request`, even with a normal finish. Tool-call items are never
   executed and never answered.
@@ -181,9 +183,8 @@ complete, uses identity encoding, and parses under the strict profile.
 - `violation.pointer` is an RFC 6901 pointer built only from property names
   declared in `output.schema` and array indices. An undeclared member is
   reported at its parent object with keyword `additionalProperties`. The
-  pointer never contains output text. It has at most 7 segments (schema
-  depth 8), and each escaped segment is at most 2048 characters, so a
-  pointer is at most 16384 characters.
+  pointer never contains output text or control characters, and the subset's
+  path budget keeps it within 4096 characters.
 - `result` is the model's output and is sensitive: it can repeat prompt
   content. Implementations and qualification harnesses do not log `result`,
   input text, schema annotations, response bodies, credentials, or endpoint
