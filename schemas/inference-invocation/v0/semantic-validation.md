@@ -135,19 +135,19 @@ connection recovery is controlled.
    invalid value is found before any connection is made and is decision
    rule 6 with reason `other`. Cancellation or deadline expiry observed after
    establishment and before hand-off is decision rule 5.
-10. **Media type.** The media type is read from `Content-Type` after
-    repeated fields are joined (rule 8), with surrounding spaces and tabs
-    removed. It is `application/json` only when the value is the type and
-    subtype `application/json` (case-insensitive), followed by zero or more
-    parameter sections, each of optional spaces and tabs, `;`, optional
-    spaces and tabs, and then optionally one parameter. A parameter is a
-    token name, `=`, and a value that is a token or a quoted string, with no
-    spaces or tabs around `=`. A quoted string is `"`, then bytes that are
-    HTAB, space, 0x21, 0x23 to 0x5B, 0x5D to 0x7E, or 0x80 to 0xFF, or a
-    backslash followed by HTAB, space, 0x21 to 0x7E, or 0x80 to 0xFF, then
-    `"`. Parameter names, compared case-insensitively, do not repeat. An
-    absent field, a repeated field (its joined value does not match), and any
-    other value are a media type other than `application/json`.
+10. **Media type.** `Content-Type` must appear exactly once; a field that
+    is absent or appears more than once is a media type other than
+    `application/json`, whatever the joined value would be. The value, with
+    surrounding spaces and tabs removed, is `application/json` only when it
+    is the type and subtype `application/json` (case-insensitive), followed
+    by zero or more parameter sections, each of optional spaces and tabs,
+    `;`, optional spaces and tabs, and then optionally one parameter. A
+    parameter is a token name, `=`, and a value that is a token or a quoted
+    string, with no spaces or tabs around `=`. A quoted string is `"`, then
+    bytes that are HTAB, space, 0x21, 0x23 to 0x5B, 0x5D to 0x7E, or 0x80 to
+    0xFF, or a backslash followed by HTAB, space, 0x21 to 0x7E, or 0x80 to
+    0xFF, then `"`. Parameter names, compared case-insensitively, do not
+    repeat. Any other value is a media type other than `application/json`.
 
 ## 4. Decision table
 
