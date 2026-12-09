@@ -46,7 +46,8 @@ connection recovery is controlled.
 1. **One attempt.** An attempt begins when the request is handed to a
    connection, newly established or reused. From that moment request bytes
    may have been written, so any later failure is reported with dispatch
-   `possibly_sent` or `response_received`. Only name resolution, connection
+   `possibly_sent` or `response_received`. Only the outgoing-value check
+   (transport rule 9), name resolution, connection
    establishment, and TLS establishment fail before an attempt.
    Establishment may try the addresses of one name resolution. An
    invocation makes at most one attempt: the request is never handed to a
@@ -80,6 +81,16 @@ connection recovery is controlled.
    or rewrites fields, and is at most 65536. An invalid head is decision rule
    8 with reason `read_error`; an oversize head is rule 8 with
    `head_too_large`.
+
+   Lines are examined one at a time, in order, and the first line that fails
+   decides. A line is the bytes up to the first LF; its content is those
+   bytes without the LF and without one CR immediately before it. For each
+   line, in this order: (a) a field line, or the empty line, whose content
+   would take the header-list size past 65536 makes the head oversize, and
+   so does receiving more bytes than that without an LF; (b) a line not
+   ending in CR LF, or holding any other CR, is invalid; (c) the line's
+   grammar is checked. A status line longer than 1024 bytes is invalid, not
+   oversize, because the header-list size excludes it.
 6. **Bounded body.** Body bytes are the content bytes of the response, after
    removing chunked framing, counted as they are received and before any
    content parsing. The body is accepted only when end-of-body arrives within
@@ -153,8 +164,12 @@ Notes:
 - Once the body is complete, the outcome is decided by rules 9 to 18.
   Cancellation or deadline expiry during envelope parsing or local validation
   does not change it.
-- Once a body byte beyond the cap has been observed, the outcome is decided by
-  rule 10 or 11, even if cancellation, the deadline, or a read error follows.
+- Once a body byte beyond the cap has been observed, or a complete, valid
+  declaration has stated more body bytes than the cap allows, the outcome is
+  decided by rule 10 or 11, even if cancellation, the deadline, or a read
+  error follows or is observed at the same time. A declaration is a
+  `Content-Length` in a final head whose framing is valid, or a complete,
+  valid chunk-size line.
 - In rule 15, a tool-call item anywhere in the content decides
   `tool_request`, even with a normal finish. Tool-call items are never
   executed and never answered.
