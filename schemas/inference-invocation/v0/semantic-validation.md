@@ -83,14 +83,19 @@ connection recovery is controlled.
    `head_too_large`.
 
    Lines are examined one at a time, in order, and the first line that fails
-   decides. A line is the bytes up to the first LF; its content is those
-   bytes without the LF and without one CR immediately before it. For each
-   line, in this order: (a) a field line, or the empty line, whose content
-   would take the header-list size past 65536 makes the head oversize, and
-   so does receiving more bytes than that without an LF; (b) a line not
-   ending in CR LF, or holding any other CR, is invalid; (c) the line's
-   grammar is checked. A status line longer than 1024 bytes is invalid, not
-   oversize, because the header-list size excludes it.
+   decides. A line is the bytes up to the first LF. Its counted length is
+   the number of bytes received for it, not counting a final LF and not
+   counting one CR that is the last byte received or that comes immediately
+   before the LF. Each line has a limit: for a field line or the empty line,
+   65536 minus the header-list size of the earlier field lines, minus 31,
+   or 0 when that is negative;
+   for the status line, 1024. For each line, in this order: (a) once its
+   counted length exceeds its limit, as bytes arrive and before end of
+   input or a read error is considered, a field line or empty line makes the
+   head oversize and a status line makes it invalid; (b) a line not ending
+   in CR LF, or holding any other CR, is invalid; (c) the line's grammar is
+   checked. Chunk-size and trailer lines follow the same order with a limit
+   of 4096, and any failure is a body read failure.
 6. **Bounded body.** Body bytes are the content bytes of the response, after
    removing chunked framing, counted as they are received and before any
    content parsing. The body is accepted only when end-of-body arrives within
@@ -169,7 +174,8 @@ Notes:
   decided by rule 10 or 11, even if cancellation, the deadline, or a read
   error follows or is observed at the same time. A declaration is a
   `Content-Length` in a final head whose framing is valid, or a complete,
-  valid chunk-size line.
+  valid chunk-size line. Invalid framing is not a declaration: when cancellation or the
+  deadline is observed with it, rule 7 decides.
 - In rule 15, a tool-call item anywhere in the content decides
   `tool_request`, even with a normal finish. Tool-call items are never
   executed and never answered.
