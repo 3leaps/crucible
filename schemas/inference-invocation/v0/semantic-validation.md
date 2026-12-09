@@ -64,32 +64,61 @@ connection recovery is controlled.
    remaining element is `identity` (case-insensitive). Otherwise it is not
    decoded.
 5. **Valid, bounded head.** A head is received only when it is
-   syntactically valid: a status line `HTTP/1.x` followed by a three-digit
-   status, field names that are tokens, no folded lines, and field values
-   (after removing surrounding spaces and tabs) whose bytes are HTAB, 0x20 to
-   0x7E, or 0x80 to 0xFF. The status line is at most 1024 bytes. The head is
-   measured as a header-list size: for every field line received, including
-   repeated, framing, and connection fields, the bytes of its name plus the
-   bytes of its value plus 32. It is counted before any library merges,
-   removes, or rewrites fields, and is at most 65536. An invalid head is
-   decision rule 8 with reason `read_error`; an oversize head is rule 8 with
+   syntactically valid. Every line, including the status line and the empty
+   line that ends the head, ends in CR LF; a bare CR or bare LF anywhere in
+   the head is invalid. The status line is `HTTP/1.0` or `HTTP/1.1`, one
+   space, three digits from `100` to `999`, and then either the end of the
+   line or one space and a reason phrase of HTAB, 0x20 to 0x7E, or 0x80 to
+   0xFF bytes. It is at most 1024 bytes, excluding CR LF. Each field line is
+   a name that is a token, a colon, and a value; folded lines are invalid.
+   The value, after removing surrounding spaces and tabs, holds only HTAB,
+   0x20 to 0x7E, or 0x80 to 0xFF bytes. The head is measured as a
+   header-list size: for every field line received, including repeated,
+   framing, and connection fields, the bytes of its name plus every byte
+   after the colon (surrounding spaces and tabs included) plus 32. It is
+   counted on the received line, before any library merges, removes, trims,
+   or rewrites fields, and is at most 65536. An invalid head is decision rule
+   8 with reason `read_error`; an oversize head is rule 8 with
    `head_too_large`.
-6. **Bounded body.** Body bytes are counted as received, before any parsing.
-   The body is accepted only when end-of-body arrives within
-   `max_response_bytes`. Observing one byte more than the cap, or a
-   `Content-Length` larger than the cap, ends the read. Bytes already read
-   are discarded. Body framing is accepted only as `Transfer-Encoding`
-   exactly `chunked` (one field, no `Content-Length`), as one or more
-   `Content-Length` values that are all the same decimal number, or as
-   read-until-close when neither field is present. Any other framing, and a
-   body that ends before its framing says it should, is a body read
-   failure.
+6. **Bounded body.** Body bytes are the content bytes of the response, after
+   removing chunked framing, counted as they are received and before any
+   content parsing. The body is accepted only when end-of-body arrives within
+   `max_response_bytes`. Observing one byte more than the cap, or a declared
+   `Content-Length` or chunk size larger than the bytes the cap still allows,
+   ends the read as over the cap. Bytes already read are discarded.
+
+   Body framing is accepted only as:
+
+   - `Transfer-Encoding` exactly `chunked` (one field, case-insensitive, no
+     `Content-Length`);
+   - one or more `Content-Length` values, each a string of decimal digits of
+     any length, all with the same numeric value; or
+   - read-until-close, when neither field is present.
+
+   A chunked body is a sequence of chunks, each a chunk-size line (one or more
+   hexadecimal digits, of any length, optionally followed by `;` and
+   extension bytes of HTAB, 0x20 to 0x7E, or 0x80 to 0xFF), the chunk data,
+   and CR LF; then a zero-size chunk line, a trailer section of field lines
+   valid as in rule 5 whose header-list size is at most 65536, and an empty
+   line. Every chunk-size and trailer line ends in CR LF and is at most 4096
+   bytes, excluding CR LF. Trailer fields are discarded. The body is complete
+   only when that final empty line has been read.
+
+   Any other framing, any violation of the chunked grammar, and a body that
+   ends before its framing says it should, is a body read failure. A 204 or
+   304 response has an empty body whatever its framing fields say, and
+   nothing after its head is read.
 7. **Informational responses.** 1xx responses other than 101 are skipped,
    at most 8 of them; a ninth is decision rule 8 with reason `read_error`.
    Each is bounded like a final head. A 101 response is never acted on and
    its body is never read.
 8. **Repeated fields.** A header field that appears more than once is
    evaluated as its values joined, in order, by `, ` (comma, space).
+9. **Valid request.** Every outgoing header value, including the
+   credential, holds only HTAB, 0x20 to 0x7E, or 0x80 to 0xFF bytes. An
+   invalid value is found before any connection is made and is decision
+   rule 6 with reason `other`. Cancellation or deadline expiry observed after
+   establishment and before hand-off is decision rule 5.
 
 ## 4. Decision table
 
@@ -105,7 +134,7 @@ valid, and was within the head bound (transport rule 5). "Body complete" means e
 | 3   | The final message is not a user turn                                                                                                                        | `invalid_request`               | `final_message_not_user`                           | `not_sent`                                                              | 0          |
 | 4   | `output.schema` is outside the subset, or the adapter cannot honor a declared requirement                                                                   | `unsupported`                   | table B                                            | `not_sent`                                                              | 0          |
 | 5   | Cancelled or deadline expired before an attempt began                                                                                                       | `cancelled`                     | `caller` / `deadline`                              | `not_sent`                                                              | 0          |
-| 6   | Name resolution, connection, or TLS failed before an attempt began                                                                                          | `transport_failure_before_send` | table C                                            | `not_sent`                                                              | 0          |
+| 6   | An outgoing header value is invalid, or name resolution, connection, or TLS failed, before an attempt began                                                                                          | `transport_failure_before_send` | table C                                            | `not_sent`                                                              | 0          |
 | 7   | Cancelled or deadline expired after an attempt began and before the body was complete                                                                       | `cancelled`                     | `caller` / `deadline`                              | `possibly_sent` if no final head was received, else `response_received` | 1          |
 | 8   | The connection failed, or a head was invalid, oversize, or one informational response too many, after an attempt began and before a final head was received | `completion_unknown`            | table D                                            | `possibly_sent`                                                         | 1          |
 | 9   | Final head received; status 101 or outside 200 to 599                                                                                                       | `unexpected_response`           | `unexpected_status`                                | `response_received`                                                     | 1          |

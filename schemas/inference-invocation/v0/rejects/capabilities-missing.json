@@ -1,0 +1,15 @@
+{
+  "kind": "outcome",
+  "status": "completed",
+  "reason": "completed",
+  "dispatch": "response_received",
+  "attempts": 1,
+  "result": { "terminal": "East Pier", "time": "09:00" },
+  "provider": {
+    "http_status": 200,
+    "native_finish_reason": "end_turn",
+    "request_id": "req_example_0001",
+    "reported_model": "example-model-2026-01",
+    "usage": { "input_tokens": 41, "output_tokens": 12 }
+  }
+}

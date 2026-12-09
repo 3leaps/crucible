@@ -7,6 +7,7 @@
   "additionalProperties": false,
   "required": [
     "kind",
+    "capabilities",
     "status",
     "reason",
     "dispatch",
@@ -15,6 +16,19 @@
   "properties": {
     "kind": {
       "const": "outcome"
+    },
+    "capabilities": {
+      "type": "array",
+      "description": "Host-less capability tokens. Must include the exact inference-invocation contract token.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "contains": {
+        "const": "contract: inference-invocation/v0"
+      }
     },
     "status": {
       "enum": [

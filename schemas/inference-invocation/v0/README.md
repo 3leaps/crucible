@@ -2,7 +2,9 @@
 
 This family defines one bounded, tool-free request to an inference provider
 and the caller-visible outcome of that request. The contract identity is the
-host-less capability token `contract: inference-invocation/v0`.
+host-less capability token `contract: inference-invocation/v0`. Every
+invocation and outcome record carries it in a `capabilities` array, beside its
+`kind`.
 
 Status: **proposed**. Consumers should vendor an exact reviewed revision and
 record the source revision and artifact digests.

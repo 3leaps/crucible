@@ -3,6 +3,21 @@
   "$id": "contract:inference-invocation/v0/inference-invocation.schema.json",
   "title": "Inference Invocation Record",
   "description": "Closed union of the inference-invocation v0 record kinds.",
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "description": "Host-less capability tokens. Must include the exact inference-invocation contract token.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "contains": {
+        "const": "contract: inference-invocation/v0"
+      }
+    }
+  },
   "oneOf": [
     { "$ref": "contract:inference-invocation/v0/invocation.schema.json" },
     { "$ref": "contract:inference-invocation/v0/outcome.schema.json" }

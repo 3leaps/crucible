@@ -1,5 +1,6 @@
 {
   "kind": "invocation",
+  "capabilities": ["contract: inference-invocation/v0"],
   "operation": "structured_output",
   "path": { "model": "example-model-2026-01" },
   "input": {
