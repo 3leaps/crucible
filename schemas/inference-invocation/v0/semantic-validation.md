@@ -39,7 +39,9 @@ name resolution, connection, or credential use.
 ## 3. Transport rules
 
 These rules bind the whole HTTP stack an implementation uses, including any
-client library defaults.
+client library defaults. v0 transports use HTTP/1.1 only. Supporting another
+HTTP version needs a later revision that defines its head metric and how
+connection recovery is controlled.
 
 1. **One attempt.** An attempt begins when the request is handed to a
    connection, newly established or reused. From that moment request bytes
@@ -47,29 +49,45 @@ client library defaults.
    `possibly_sent` or `response_received`. Only name resolution, connection
    establishment, and TLS establishment fail before an attempt.
    Establishment may try the addresses of one name resolution. An
-   invocation makes at most one attempt.
+   invocation makes at most one attempt: the request is never handed to a
+   second connection, including by a client's recovery of an unstarted
+   request on a stale pooled connection.
 2. **Nothing replays.** Redirect following, authentication-challenge
    resubmission, client retries, and TLS early data are disabled. `Location`
    is never parsed or resolved.
 3. **No carried state.** No cookie jar is kept. Response headers never change
    the endpoint, model, credentials, or headers of any request.
 4. **Identity encoding.** The request does not ask for a compressed response.
-   A response body is accepted as identity-encoded only when
-   `Content-Encoding` is absent or every coding it lists is `identity`
-   (case-insensitive). Otherwise it is not decoded.
-5. **Bounded head.** The final response head is measured as a header-list
-   size: for each header field line, the bytes of its name plus the bytes of
-   its value plus 32. Pseudo-header fields and the status line do not count.
-   The size is at most 65536. The metric is the same for every HTTP version.
-   Any lower-level limit on raw head bytes admits every head within this
-   bound whose status line is at most 1024 bytes.
+   `Content-Encoding` is a comma-separated list; spaces and tabs around
+   elements are removed and empty elements are ignored. A response body is
+   accepted as identity-encoded only when the field is absent or every
+   remaining element is `identity` (case-insensitive). Otherwise it is not
+   decoded.
+5. **Valid, bounded head.** A head is received only when it is
+   syntactically valid: a status line `HTTP/1.x` followed by a three-digit
+   status, field names that are tokens, no folded lines, and field values
+   (after removing surrounding spaces and tabs) whose bytes are HTAB, 0x20 to
+   0x7E, or 0x80 to 0xFF. The status line is at most 1024 bytes. The head is
+   measured as a header-list size: for every field line received, including
+   repeated, framing, and connection fields, the bytes of its name plus the
+   bytes of its value plus 32. It is counted before any library merges,
+   removes, or rewrites fields, and is at most 65536. An invalid head is
+   decision rule 8 with reason `read_error`; an oversize head is rule 8 with
+   `head_too_large`.
 6. **Bounded body.** Body bytes are counted as received, before any parsing.
    The body is accepted only when end-of-body arrives within
    `max_response_bytes`. Observing one byte more than the cap, or a
    `Content-Length` larger than the cap, ends the read. Bytes already read
-   are discarded.
-7. **Informational responses.** 1xx responses other than 101 are skipped. A
-   101 response is never acted on and its body is never read.
+   are discarded. Body framing is accepted only as `Transfer-Encoding`
+   exactly `chunked` (one field, no `Content-Length`), as one or more
+   `Content-Length` values that are all the same decimal number, or as
+   read-until-close when neither field is present. Any other framing, and a
+   body that ends before its framing says it should, is a body read
+   failure.
+7. **Informational responses.** 1xx responses other than 101 are skipped,
+   at most 8 of them; a ninth is decision rule 8 with reason `read_error`.
+   Each is bounded like a final head. A 101 response is never acted on and
+   its body is never read.
 8. **Repeated fields.** A header field that appears more than once is
    evaluated as its values joined, in order, by `, ` (comma, space).
 
@@ -77,29 +95,29 @@ client library defaults.
 
 Rules apply in order. The first matching rule decides the outcome.
 
-"Final head received" means a final response head was read completely within
-the head bound. "Body complete" means end-of-body arrived within the cap.
+"Final head received" means a final response head was read completely, was
+valid, and was within the head bound (transport rule 5). "Body complete" means end-of-body arrived within the cap.
 
-| # | Condition | `status` | `reason` | `dispatch` | `attempts` |
-| --- | --- | --- | --- | --- | --- |
-| 1 | The invocation violates the record schema | `invalid_request` | `schema` | `not_sent` | 0 |
-| 2 | The input exceeds invocation rule 3 | `invalid_request` | `input_too_large` | `not_sent` | 0 |
-| 3 | The final message is not a user turn | `invalid_request` | `final_message_not_user` | `not_sent` | 0 |
-| 4 | `output.schema` is outside the subset, or the adapter cannot honor a declared requirement | `unsupported` | table B | `not_sent` | 0 |
-| 5 | Cancelled or deadline expired before an attempt began | `cancelled` | `caller` / `deadline` | `not_sent` | 0 |
-| 6 | Name resolution, connection, or TLS failed before an attempt began | `transport_failure_before_send` | table C | `not_sent` | 0 |
-| 7 | Cancelled or deadline expired after an attempt began and before the body was complete | `cancelled` | `caller` / `deadline` | `possibly_sent` if no final head was received, else `response_received` | 1 |
-| 8 | The connection failed, or the head exceeded its bound, after an attempt began and before a final head was received | `completion_unknown` | table D | `possibly_sent` | 1 |
-| 9 | Final head received; status 101 or outside 200 to 599 | `unexpected_response` | `unexpected_status` | `response_received` | 1 |
-| 10 | Final head received; status 300 to 599 | `provider_failure` | table E | `response_received` | 1 |
-| 11 | 2xx; body over the cap, body read failed, non-identity `Content-Encoding`, or media type other than `application/json` | `unexpected_response` | table F | `response_received` | 1 |
-| 12 | 2xx; the envelope is outside the strict profile or lacks the dialect's required structure | `unexpected_response` | `malformed_envelope` | `response_received` | 1 |
-| 13 | 2xx; finish class is `refusal` or `content_filter` | `refused` | `refusal` / `content_filter` | `response_received` | 1 |
-| 14 | 2xx; finish class is `length_limit` or `context_limit` | `incomplete` | `max_output_tokens` / `context_window` | `response_received` | 1 |
-| 15 | 2xx; finish class is `tool_request`, `pause`, or `unknown`, or the content holds a tool-call item | `unexpected_response` | `tool_request` / `pause` / `unknown_finish_reason` | `response_received` | 1 |
-| 16 | 2xx; normal finish; the content holds an item that is neither output text nor dialect-ignored, or more than one output text item | `unexpected_response` | `unexpected_content` | `response_received` | 1 |
-| 17 | 2xx; normal finish; the output text fails the content rules | `invalid_output` | table H | `response_received` | 1 |
-| 18 | 2xx; normal finish; the output text is one JSON value that satisfies `output.schema` | `completed` | `completed` | `response_received` | 1 |
+| #   | Condition                                                                                                                                                   | `status`                        | `reason`                                           | `dispatch`                                                              | `attempts` |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------- | ---------- |
+| 1   | The invocation violates the record schema                                                                                                                   | `invalid_request`               | `schema`                                           | `not_sent`                                                              | 0          |
+| 2   | The input exceeds invocation rule 3                                                                                                                         | `invalid_request`               | `input_too_large`                                  | `not_sent`                                                              | 0          |
+| 3   | The final message is not a user turn                                                                                                                        | `invalid_request`               | `final_message_not_user`                           | `not_sent`                                                              | 0          |
+| 4   | `output.schema` is outside the subset, or the adapter cannot honor a declared requirement                                                                   | `unsupported`                   | table B                                            | `not_sent`                                                              | 0          |
+| 5   | Cancelled or deadline expired before an attempt began                                                                                                       | `cancelled`                     | `caller` / `deadline`                              | `not_sent`                                                              | 0          |
+| 6   | Name resolution, connection, or TLS failed before an attempt began                                                                                          | `transport_failure_before_send` | table C                                            | `not_sent`                                                              | 0          |
+| 7   | Cancelled or deadline expired after an attempt began and before the body was complete                                                                       | `cancelled`                     | `caller` / `deadline`                              | `possibly_sent` if no final head was received, else `response_received` | 1          |
+| 8   | The connection failed, or a head was invalid, oversize, or one informational response too many, after an attempt began and before a final head was received | `completion_unknown`            | table D                                            | `possibly_sent`                                                         | 1          |
+| 9   | Final head received; status 101 or outside 200 to 599                                                                                                       | `unexpected_response`           | `unexpected_status`                                | `response_received`                                                     | 1          |
+| 10  | Final head received; status 300 to 599                                                                                                                      | `provider_failure`              | table E                                            | `response_received`                                                     | 1          |
+| 11  | 2xx; body over the cap, body read failed, non-identity `Content-Encoding`, or media type other than `application/json`                                      | `unexpected_response`           | table F                                            | `response_received`                                                     | 1          |
+| 12  | 2xx; the envelope is outside the strict profile or lacks the dialect's required structure                                                                   | `unexpected_response`           | `malformed_envelope`                               | `response_received`                                                     | 1          |
+| 13  | 2xx; finish class is `refusal` or `content_filter`                                                                                                          | `refused`                       | `refusal` / `content_filter`                       | `response_received`                                                     | 1          |
+| 14  | 2xx; finish class is `length_limit` or `context_limit`                                                                                                      | `incomplete`                    | `max_output_tokens` / `context_window`             | `response_received`                                                     | 1          |
+| 15  | 2xx; finish class is `tool_request`, `pause`, or `unknown`, or the content holds a tool-call item                                                           | `unexpected_response`           | `tool_request` / `pause` / `unknown_finish_reason` | `response_received`                                                     | 1          |
+| 16  | 2xx; normal finish; the content holds an item that is neither output text nor dialect-ignored, or more than one output text item                            | `unexpected_response`           | `unexpected_content`                               | `response_received`                                                     | 1          |
+| 17  | 2xx; normal finish; the output text fails the content rules                                                                                                 | `invalid_output`                | table H                                            | `response_received`                                                     | 1          |
+| 18  | 2xx; normal finish; the output text is one JSON value that satisfies `output.schema`                                                                        | `completed`                     | `completed`                                        | `response_received`                                                     | 1          |
 
 Notes:
 
@@ -130,25 +148,25 @@ Each dialect profile defines the required envelope structure (rule 12),
 which content items carry output text, which are tool-call items, and which
 are ignored (for example reasoning items). After that extraction:
 
-| Predicate on the output text, in order | Reason |
-| --- | --- |
-| No output text item, or the text is empty or only JSON whitespace | `empty` |
-| The text is not exactly one strict JSON value, but is a sequence of two or more strict JSON values separated only by JSON whitespace | `multiple_values` |
-| The text is not exactly one strict JSON value | `not_json` |
-| The value violates `output.schema` | `schema_violation` |
+| Predicate on the output text, in order                                                                                               | Reason             |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| No output text item, or the text is empty or only JSON whitespace                                                                    | `empty`            |
+| The text is not exactly one strict JSON value, but is a sequence of two or more strict JSON values separated only by JSON whitespace | `multiple_values`  |
+| The text is not exactly one strict JSON value                                                                                        | `not_json`         |
+| The value violates `output.schema`                                                                                                   | `schema_violation` |
 
 ## 7. Reason codes
 
-| Table | Status | Codes |
-| --- | --- | --- |
-| A | `invalid_request` | `schema`, `input_too_large`, `final_message_not_user` |
-| B | `unsupported` | `schema_keyword`, `schema_shape`, `guarantee` |
-| C | `transport_failure_before_send` | `name_resolution`, `connect`, `tls`, `other` |
-| D | `completion_unknown` | `connection_closed`, `read_error`, `head_too_large` |
-| E | `provider_failure` | `redirect` (300 to 399), `rate_limited` (429), `authentication` (401, 403), `request_rejected` (other 400 to 499), `overloaded` (503, 529), `server_error` (other 500 to 599) |
-| F | `unexpected_response` | `response_too_large`, `body_read_error`, `unexpected_encoding`, `unexpected_media_type`, `malformed_envelope`, `tool_request`, `pause`, `unknown_finish_reason`, `unexpected_content`, `unexpected_status` |
-| G | `incomplete` | `max_output_tokens`, `context_window` |
-| H | `invalid_output` | `empty`, `not_json`, `multiple_values`, `schema_violation` |
+| Table | Status                          | Codes                                                                                                                                                                                                      |
+| ----- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A     | `invalid_request`               | `schema`, `input_too_large`, `final_message_not_user`                                                                                                                                                      |
+| B     | `unsupported`                   | `schema_keyword`, `schema_shape`, `guarantee`                                                                                                                                                              |
+| C     | `transport_failure_before_send` | `name_resolution`, `connect`, `tls`, `other`                                                                                                                                                               |
+| D     | `completion_unknown`            | `connection_closed`, `read_error`, `head_too_large`                                                                                                                                                        |
+| E     | `provider_failure`              | `redirect` (300 to 399), `rate_limited` (429), `authentication` (401, 403), `request_rejected` (other 400 to 499), `overloaded` (503, 529), `server_error` (other 500 to 599)                              |
+| F     | `unexpected_response`           | `response_too_large`, `body_read_error`, `unexpected_encoding`, `unexpected_media_type`, `malformed_envelope`, `tool_request`, `pause`, `unknown_finish_reason`, `unexpected_content`, `unexpected_status` |
+| G     | `incomplete`                    | `max_output_tokens`, `context_window`                                                                                                                                                                      |
+| H     | `invalid_output`                | `empty`, `not_json`, `multiple_values`, `schema_violation`                                                                                                                                                 |
 
 Rule 11 checks, in order: non-identity encoding (`unexpected_encoding`), body
 over the cap (`response_too_large`), body read failure (`body_read_error`),

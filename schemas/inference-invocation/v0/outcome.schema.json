@@ -48,7 +48,7 @@
         0,
         1
       ],
-      "description": "Provider-visible attempts. An attempt begins at the first try to write any request byte. v0 permits at most one."
+      "description": "Attempts. An attempt begins when the request is handed to a connection (semantic-validation.md transport rule 1). v0 permits at most one."
     },
     "result": {
       "type": "object",

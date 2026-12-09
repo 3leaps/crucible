@@ -24,7 +24,8 @@ An outcome reports three independent facts:
   `refused`, `incomplete`, `invalid_output`, `unexpected_response`);
 - **dispatch certainty**: whether request bytes were provably not sent,
   possibly sent, or answered;
-- **attempts**: provider-visible attempts, at most one.
+- **attempts**: attempts, at most one. An attempt begins when the request is
+  handed to a connection.
 
 Only `completed` exposes a result, and only after the library has validated
 the whole result against the caller's schema. Provider facts such as finish
@@ -39,15 +40,15 @@ qualification records. A declared `path_ref` points to an
 
 ## Files
 
-| File | Purpose |
-| --- | --- |
-| `inference-invocation.schema.json` | Entry schema: closed union of the two record kinds |
-| `invocation.schema.json` | Invocation record |
-| `outcome.schema.json` | Outcome record, including the allowed status/dispatch/attempt combinations |
-| [semantic-validation.md](./semantic-validation.md) | Ordered decision table, reason codes, and provider-fact rules |
-| [output-schema-subset.md](./output-schema-subset.md) | Portable result-schema subset and local validation rules |
-| [dialects/](./dialects/) | Dialect profiles: native request mapping, envelope structure, finish classes, content items, and fact sources |
-| `examples/`, `rejects/` | Controls: examples validate, rejects fail |
+| File                                                 | Purpose                                                                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `inference-invocation.schema.json`                   | Entry schema: closed union of the two record kinds                                                            |
+| `invocation.schema.json`                             | Invocation record                                                                                             |
+| `outcome.schema.json`                                | Outcome record, including the allowed status/dispatch/attempt combinations                                    |
+| [semantic-validation.md](./semantic-validation.md)   | Ordered decision table, reason codes, and provider-fact rules                                                 |
+| [output-schema-subset.md](./output-schema-subset.md) | Portable result-schema subset and local validation rules                                                      |
+| [dialects/](./dialects/)                             | Dialect profiles: native request mapping, envelope structure, finish classes, content items, and fact sources |
+| `examples/`, `rejects/`                              | Controls: examples validate, rejects fail                                                                     |
 
 ## Industry alignment
 

@@ -13,16 +13,16 @@ checking or applying it.
 
 ## Allowed keywords
 
-| Keyword | Constraint |
-| --- | --- |
-| `type` | Required on every subschema. A single string: `object`, `array`, `string`, `number`, `integer`, `boolean`, or `null`. |
-| `properties` | Only on `type: object`. An object whose values are subschemas. |
-| `required` | Only on `type: object`. An array listing every name in `properties`, each exactly once, in any order. |
-| `additionalProperties` | Required on every `type: object` subschema, with value `false`. |
-| `items` | Required on every `type: array` subschema, and only there. A single subschema. |
-| `enum` | 1 to 64 unique values, each a string, number, boolean, or null. |
-| `const` | A string, number, boolean, or null. |
-| `description`, `title` | Strings. Annotations only. |
+| Keyword                | Constraint                                                                                                            |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `type`                 | Required on every subschema. A single string: `object`, `array`, `string`, `number`, `integer`, `boolean`, or `null`. |
+| `properties`           | Only on `type: object`. An object whose values are subschemas.                                                        |
+| `required`             | Only on `type: object`. An array listing every name in `properties`, each exactly once, in any order.                 |
+| `additionalProperties` | Required on every `type: object` subschema, with value `false`.                                                       |
+| `items`                | Required on every `type: array` subschema, and only there. A single subschema.                                        |
+| `enum`                 | 1 to 64 unique values, each a string, number, boolean, or null.                                                       |
+| `const`                | A string, number, boolean, or null.                                                                                   |
+| `description`, `title` | Strings. Annotations only.                                                                                            |
 
 ## Bounds
 
