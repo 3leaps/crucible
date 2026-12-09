@@ -1,0 +1,11 @@
+{
+  "kind": "outcome",
+  "status": "cancelled",
+  "reason": "caller",
+  "dispatch": "response_received",
+  "attempts": 1,
+  "provider": {
+    "http_status": 200,
+    "request_id": "req_example_0002"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "kind": "outcome",
+  "status": "unsupported",
+  "reason": "schema_keyword",
+  "dispatch": "not_sent",
+  "attempts": 0,
+  "unsupported_requirement": "schema_keyword:https://example.invalid/x"
+}

@@ -1,92 +1,178 @@
 # Inference invocation semantic validation
 
-JSON Schema fixes the record shapes and the allowed combinations of `status`,
-`dispatch`, and `attempts`. A conforming implementation additionally follows
-the rules below.
+JSON Schema fixes the record shapes, the reason codes allowed for each
+status, and the allowed combinations of `status`, `dispatch`, `attempts`, and
+HTTP status. A conforming implementation additionally follows the rules below.
 
-## Invocation rules
+## 1. Strict JSON profile
+
+Every JSON document an implementation parses (an invocation document, the
+result schema, a provider response envelope, and the output text) is parsed
+under this profile:
+
+- RFC 8259 syntax, exactly one value, surrounded only by JSON whitespace;
+- valid UTF-8, and no unpaired surrogate escapes;
+- no duplicate member names in any object;
+- nesting depth of arrays and objects at most 128;
+- each number token at most 1024 characters, with at most 4 significant
+  exponent digits (leading zeros in the exponent do not count).
+
+A document outside the profile is rejected as a whole. Implementations do not
+repair, truncate, or partially accept it.
+
+## 2. Invocation rules
 
 1. The final message has role `user`. Messages are sent in order. Consumers do
    not merge, reorder, drop, or re-role turns.
 2. `input.system`, when present, is sent through the provider's native system
    channel. It is never folded into a user turn.
-3. `output.schema` uses only the keywords in
-   [output-schema-subset.md](./output-schema-subset.md).
-4. `path.model` is sent unchanged.
-5. The invocation carries no endpoint, credential, retry, or fallback setting.
-   One invocation makes at most one provider-visible attempt. A host that wants
-   another attempt makes another invocation.
+3. Input size: each of `input.system` and every message `text` is at most
+   262144 UTF-8 bytes, and their total is at most 1048576 UTF-8 bytes.
+4. `output.schema` follows [output-schema-subset.md](./output-schema-subset.md).
+5. `path.model` is sent only as a JSON string in the request body. It is never
+   placed in a URL or a header.
+6. The invocation carries no endpoint, credential, retry, or fallback setting.
 
-## Decision table
+Rules 1 to 4 and the subset check are evaluated in process. They perform no
+name resolution, connection, or credential use.
 
-Rules apply in order. The first matching rule decides the outcome. Later
-evidence never overrides an earlier rule. In particular, finish status is
-evaluated before content: a token-limit stop carrying valid JSON is
-`incomplete`.
+## 3. Transport rules
+
+These rules bind the whole HTTP stack an implementation uses, including any
+client library defaults.
+
+1. **One attempt.** An attempt begins at the first try to write any byte of
+   the request line, headers, or body, including a write whose result is
+   uncertain. An invocation makes at most one attempt. Connection
+   establishment may try the addresses of one name resolution before any
+   request byte is written.
+2. **Nothing replays.** Redirect following, authentication-challenge
+   resubmission, client retries, and TLS early data are disabled.
+3. **No carried state.** No cookie jar is kept. Response headers never change
+   the endpoint, model, credentials, or headers of any request.
+4. **Identity encoding.** The request does not ask for a compressed response.
+   A response with a `Content-Encoding` other than `identity` is not decoded.
+5. **Bounded head.** The final response head (status line and header fields)
+   is at most 65536 bytes.
+6. **Bounded body.** Body bytes are counted as received, before any parsing.
+   The body is accepted only when end-of-body arrives within
+   `max_response_bytes`. Observing one byte more than the cap, or a
+   `Content-Length` larger than the cap, ends the read. Bytes already read
+   are discarded.
+7. **Informational responses.** 1xx responses other than 101 are skipped. A
+   101 response is never acted on.
+
+## 4. Decision table
+
+Rules apply in order. The first matching rule decides the outcome.
+
+"Final head received" means a final response head was read completely within
+the head bound. "Body complete" means end-of-body arrived within the cap.
 
 | # | Condition | `status` | `reason` | `dispatch` | `attempts` |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Invocation fails the schema or an invocation rule | `invalid_request` | table A | `not_sent` | 0 |
-| 2 | Adapter cannot honor a declared requirement | `unsupported` | table B | `not_sent` | 0 |
-| 3 | Cancelled or deadline expired before any request byte is written | `cancelled` | `caller` / `deadline` | `not_sent` | 0 |
-| 4 | Connection, name resolution, or TLS fails before any request byte is written | `transport_failure_before_send` | table C | `not_sent` | 0 |
-| 5 | Cancelled or deadline expired after request bytes may have been written and before the response body is completely read | `cancelled` | `caller` / `deadline` | `possibly_sent` before a status line is read, else `response_received` | 1 |
-| 6 | Connection lost or read fails after request bytes may have been written and before a response status line is read | `completion_unknown` | table D | `possibly_sent` | 1 |
-| 7 | Status line read; status is not 2xx | `provider_failure` | table E | `response_received` | 1 |
-| 8 | 2xx; body exceeds `max_response_bytes`, body read fails, or the native envelope is malformed or unrecognized | `unexpected_response` | table F | `response_received` | 1 |
-| 9 | 2xx; native finish status is a refusal | `refused` | `refusal` | `response_received` | 1 |
-| 10 | 2xx; native finish status is a length or context limit | `incomplete` | table G | `response_received` | 1 |
-| 11 | 2xx; native finish status requests a tool, pauses, or is unrecognized | `unexpected_response` | table F | `response_received` | 1 |
-| 12 | 2xx; normal finish; output text is not exactly one JSON value, or the value violates `output.schema` | `invalid_output` | table H | `response_received` | 1 |
-| 13 | 2xx; normal finish; output is one JSON value that satisfies `output.schema` | `completed` | `completed` | `response_received` | 1 |
+| 1 | The invocation violates the record schema | `invalid_request` | `schema` | `not_sent` | 0 |
+| 2 | The input exceeds invocation rule 3 | `invalid_request` | `input_too_large` | `not_sent` | 0 |
+| 3 | The final message is not a user turn | `invalid_request` | `final_message_not_user` | `not_sent` | 0 |
+| 4 | `output.schema` is outside the subset, or the adapter cannot honor a declared requirement | `unsupported` | table B | `not_sent` | 0 |
+| 5 | Cancelled or deadline expired before an attempt began | `cancelled` | `caller` / `deadline` | `not_sent` | 0 |
+| 6 | Name resolution, connection, or TLS failed before an attempt began | `transport_failure_before_send` | table C | `not_sent` | 0 |
+| 7 | Cancelled or deadline expired after an attempt began and before the body was complete | `cancelled` | `caller` / `deadline` | `possibly_sent` if no final head was received, else `response_received` | 1 |
+| 8 | The connection failed, or the head exceeded its bound, after an attempt began and before a final head was received | `completion_unknown` | table D | `possibly_sent` | 1 |
+| 9 | Final head received; status 101 or outside 200 to 599 | `unexpected_response` | `unexpected_status` | `response_received` | 1 |
+| 10 | Final head received; status 300 to 599 | `provider_failure` | table E | `response_received` | 1 |
+| 11 | 2xx; body over the cap, body read failed, non-identity `Content-Encoding`, or media type other than `application/json` | `unexpected_response` | table F | `response_received` | 1 |
+| 12 | 2xx; the envelope is outside the strict profile or lacks the dialect's required structure | `unexpected_response` | `malformed_envelope` | `response_received` | 1 |
+| 13 | 2xx; finish class is `refusal` or `content_filter` | `refused` | `refusal` / `content_filter` | `response_received` | 1 |
+| 14 | 2xx; finish class is `length_limit` or `context_limit` | `incomplete` | `max_output_tokens` / `context_window` | `response_received` | 1 |
+| 15 | 2xx; finish class is `tool_request`, `pause`, or `unknown`, or the content holds a tool-call item | `unexpected_response` | `tool_request` / `pause` / `unknown_finish_reason` | `response_received` | 1 |
+| 16 | 2xx; normal finish; the content holds an item that is neither output text nor dialect-ignored, or more than one output text item | `unexpected_response` | `unexpected_content` | `response_received` | 1 |
+| 17 | 2xx; normal finish; the output text fails the content rules | `invalid_output` | table H | `response_received` | 1 |
+| 18 | 2xx; normal finish; the output text is one JSON value that satisfies `output.schema` | `completed` | `completed` | `response_received` | 1 |
 
 Notes:
 
-- Rule 5 versus rule 6: a caller-visible cancellation or deadline is reported as
-  `cancelled` even after possible dispatch. Remote completion and spend are
-  then unknown. A transport loss with no cancellation is `completion_unknown`.
-- A body read that fails after a non-2xx status line is still
-  `provider_failure` (rule 7). Native error fields that could not be read stay
-  absent.
-- A redirect status (3xx) is never followed. Rule 7 applies, with reason
-  `redirect`.
-- A received 429 is `provider_failure`/`rate_limited` with `retry_after_ms`
-  when the response supplies it. The library does not retry or switch
-  providers.
-- No rule extracts JSON from surrounding prose or code fences. Whitespace
-  around the JSON value is permitted. Any other surrounding text is
-  `invalid_output`/`not_json`.
-- `result` is exposed only under rule 13.
+- Once the body is complete, the outcome is decided by rules 9 to 18.
+  Cancellation or deadline expiry during envelope parsing or local validation
+  does not change it.
+- In rule 15, a tool-call item anywhere in the content decides
+  `tool_request`, even with a normal finish. Tool-call items are never
+  executed and never answered.
+- No rule extracts JSON from surrounding prose or code fences.
+- `result` is exposed only under rule 18.
 
-## Reason codes
+## 5. Finish classes
+
+Each dialect maps its native completion signals to one portable finish
+class: `normal`, `refusal`, `content_filter`, `length_limit`,
+`context_limit`, `tool_request`, `pause`, or `unknown`. A refusal signal
+carried in content (for example a refusal field beside a normal finish
+reason) yields `refusal` and takes precedence over the native finish reason.
+An unrecognized native value is `unknown`. Dialect mappings are part of each
+dialect profile and are pinned with its conformance vectors.
+
+## 6. Content rules (rule 17)
+
+Each dialect defines which content items carry output text and which are
+ignored (for example reasoning items). After that extraction:
+
+| Predicate on the output text, in order | Reason |
+| --- | --- |
+| No output text item, or the text is empty or only JSON whitespace | `empty` |
+| The text is not exactly one strict JSON value, but is a sequence of two or more strict JSON values separated only by JSON whitespace | `multiple_values` |
+| The text is not exactly one strict JSON value | `not_json` |
+| The value violates `output.schema` | `schema_violation` |
+
+## 7. Reason codes
 
 | Table | Status | Codes |
 | --- | --- | --- |
-| A | `invalid_request` | `schema`, `final_message_not_user`, `limit_out_of_range` |
-| B | `unsupported` | `schema_keyword`, `schema_shape`, `guarantee`, `operation` |
+| A | `invalid_request` | `schema`, `input_too_large`, `final_message_not_user` |
+| B | `unsupported` | `schema_keyword`, `schema_shape`, `guarantee` |
 | C | `transport_failure_before_send` | `name_resolution`, `connect`, `tls`, `other` |
-| D | `completion_unknown` | `connection_closed`, `read_error` |
-| E | `provider_failure` | `rate_limited` (429), `authentication` (401, 403), `request_rejected` (other 4xx), `overloaded` (provider overload status, e.g. 503, 529), `server_error` (other 5xx), `redirect` (3xx), `other` |
-| F | `unexpected_response` | `response_too_large`, `body_read_error`, `malformed_envelope`, `tool_request`, `pause`, `unknown_finish_reason`, `unexpected_content` |
-| G | `incomplete` | `max_output_tokens`, `context_window`, `other_limit` |
+| D | `completion_unknown` | `connection_closed`, `read_error`, `head_too_large` |
+| E | `provider_failure` | `redirect` (300 to 399), `rate_limited` (429), `authentication` (401, 403), `request_rejected` (other 400 to 499), `overloaded` (503, 529), `server_error` (other 500 to 599) |
+| F | `unexpected_response` | `response_too_large`, `body_read_error`, `unexpected_encoding`, `unexpected_media_type`, `malformed_envelope`, `tool_request`, `pause`, `unknown_finish_reason`, `unexpected_content`, `unexpected_status` |
+| G | `incomplete` | `max_output_tokens`, `context_window` |
 | H | `invalid_output` | `empty`, `not_json`, `multiple_values`, `schema_violation` |
 
-`unsupported_requirement` names the declined item as `<category>:<detail>`, for
-example `schema_keyword:pattern` or `guarantee:provider_constrained`.
+Rule 11 checks, in order: non-identity encoding (`unexpected_encoding`), body
+over the cap (`response_too_large`), body read failure (`body_read_error`),
+then media type (`unexpected_media_type`).
 
-## Provider facts
+`unsupported_requirement` is `<category>:<detail>`. The category is the
+reason. The detail is the keyword name for `schema_keyword` (or
+`unrecognized` when the name is not 1 to 64 characters of
+`A-Z a-z 0-9 _ $ -`), the rule name for `schema_shape`, or the guarantee for
+`guarantee`.
 
-- `provider` is present exactly when a status line was read.
-- Each field other than `http_status` is present only when the response
-  supplied it. Producers do not serialize absent facts as `null`, `0`, or a
-  placeholder. A usage total of zero is a reported zero.
-- `reported_model` is the provider's string. It is not evidence of where
-  inference ran or of model equivalence. Execution-host evidence belongs to an
-  observation record, never to this outcome.
-- `native_finish_reason` and `native_error_type` preserve the provider's own
-  values. Reason codes are the portable classification.
+## 8. Provider facts
 
-## What an outcome never contains
+`provider` is present exactly when `dispatch` is `response_received`.
+`http_status` is the final status. Each other fact comes from one named
+source in the dialect profile and is present only when that source supplied a
+value that:
 
-Credentials, endpoint URLs, account or tenant identifiers, request bodies,
-prompt text, and raw response bodies. Hosts decide what to retain for replay.
+- matches the field's pattern and length bound in `outcome.schema.json`;
+- does not contain the credential used for the attempt; and
+- for numbers, is an integer within the field's range.
+
+A value that fails these checks is omitted. A provider fact never changes the
+status or reason. Facts are never taken from error messages, `Location`,
+`Set-Cookie`, or any URL-valued source.
+
+For a non-2xx response, facts from the body are read only when the body is
+complete, uses identity encoding, and parses under the strict profile.
+
+## 9. Diagnostics and sensitivity
+
+- `violation.pointer` is an RFC 6901 pointer built only from property names
+  declared in `output.schema` and array indices. An undeclared member is
+  reported at its parent object with keyword `additionalProperties`. The
+  pointer never contains output text.
+- `result` is the model's output and is sensitive: it can repeat prompt
+  content. Implementations and qualification harnesses do not log `result`,
+  input text, schema annotations, response bodies, credentials, or endpoint
+  URLs. An outcome without `result` is safe to log.
+- Hosts that retain native exchanges for replay keep them in a separate,
+  access-controlled record.

@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bounded, tool-free structured-output invocation and its caller-visible
   outcome: entry union, `invocation.schema.json`, and `outcome.schema.json`
   with schema-enforced status, dispatch-certainty, and attempt combinations;
-  an ordered decision table with closed reason codes
+  a strict JSON parsing profile, input size bounds, HTTP transport rules, and
+  an ordered decision table with per-status reason codes
   (`semantic-validation.md`); a portable result-schema subset
   (`output-schema-subset.md`); examples and rejects; and controls
   (`scripts/test-inference-invocation-controls.sh` wired into contract
