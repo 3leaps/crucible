@@ -1,0 +1,12 @@
+{
+  "capabilities": [
+    "contract: structure-profile/v0"
+  ],
+  "count_mode": "bucketed",
+  "disclosures": [],
+  "format": "web_capture",
+  "level": "shape",
+  "outcome": "profiled",
+  "rules_profile": "structure-profile-rules/v0",
+  "rules_revision": 0
+}

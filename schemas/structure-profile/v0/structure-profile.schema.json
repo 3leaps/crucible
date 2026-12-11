@@ -1,0 +1,1457 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:structure-profile/v0/structure-profile.schema.json",
+  "title": "Structure profile",
+  "description": "Structural schema for contract: structure-profile/v0 (PROPOSED, see ADR-0023). A content-free report of a document's structure. Every object is closed, every string is a schema constant or enum member, and every number is a bounded non-negative integer, so a valid profile cannot carry text, URLs, names or digests from the profiled document.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "capabilities",
+    "count_mode",
+    "disclosures",
+    "format",
+    "level",
+    "outcome",
+    "rules_profile",
+    "rules_revision"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "description": "Exactly the one host-less contract token.",
+      "items": {
+        "const": "contract: structure-profile/v0"
+      },
+      "contains": {
+        "const": "contract: structure-profile/v0"
+      },
+      "minItems": 1,
+      "maxItems": 1
+    },
+    "count_mode": {
+      "enum": [
+        "bucketed",
+        "exact"
+      ],
+      "description": "bucketed: every count is a log2 class. exact: every count is an integer, and disclosures says so."
+    },
+    "disclosures": {
+      "type": "array",
+      "description": "What this profile reveals beyond the default. Empty when bucketed; exactly [\"exact_counts\"] when exact.",
+      "items": {
+        "enum": [
+          "exact_counts"
+        ]
+      },
+      "uniqueItems": true,
+      "maxItems": 1
+    },
+    "format": {
+      "enum": [
+        "web_capture"
+      ],
+      "description": "Profiled format. Other formats are reserved for later revisions."
+    },
+    "level": {
+      "enum": [
+        "shape"
+      ],
+      "description": "Disclosure level. Only shape exists in v0."
+    },
+    "outcome": {
+      "enum": [
+        "profiled",
+        "refused"
+      ]
+    },
+    "refusal": {
+      "$ref": "#/$defs/refusal"
+    },
+    "rules_profile": {
+      "const": "structure-profile-rules/v0"
+    },
+    "rules_revision": {
+      "$ref": "#/$defs/uint"
+    },
+    "web_capture": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/web_capture_bucketed"
+        },
+        {
+          "$ref": "#/$defs/web_capture_exact"
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "profiled"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "web_capture"
+        ],
+        "not": {
+          "required": [
+            "refusal"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "refusal"
+        ],
+        "not": {
+          "required": [
+            "web_capture"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "count_mode": {
+            "const": "bucketed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "disclosures": {
+            "maxItems": 0
+          },
+          "web_capture": {
+            "$ref": "#/$defs/web_capture_bucketed"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "disclosures": {
+            "minItems": 1,
+            "contains": {
+              "const": "exact_counts"
+            }
+          },
+          "web_capture": {
+            "$ref": "#/$defs/web_capture_exact"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "uint": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "count_class": {
+      "enum": [
+        "0",
+        "1",
+        "2_3",
+        "4_7",
+        "8_15",
+        "16_31",
+        "32_63",
+        "64_127",
+        "128_255",
+        "256_511",
+        "512_1023",
+        "1024_2047",
+        "2048_4095",
+        "4096_8191",
+        "8192_16383",
+        "16384_32767",
+        "32768_65535",
+        "65536_131071",
+        "131072_262143",
+        "262144_524287",
+        "524288_1048575",
+        "ge_1048576"
+      ],
+      "description": "Log2 count class: 0, 1, then 2^k_(2^(k+1)-1) for k = 1..19, then ge_1048576."
+    },
+    "size_class": {
+      "enum": [
+        "0",
+        "lt_1kib",
+        "lt_64kib",
+        "lt_1mib",
+        "lt_16mib",
+        "ge_16mib"
+      ]
+    },
+    "refusal": {
+      "type": "object",
+      "description": "Closed refusal pair. No message and no observed values: parser text can quote the input.",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "kind"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "empty_input",
+            "encrypted_container",
+            "max_frame_depth",
+            "max_input_bytes",
+            "max_resource_bytes",
+            "max_resources",
+            "max_total_bytes",
+            "missing_root_document",
+            "non_html_root",
+            "unreadable_container",
+            "unsupported_container"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "encrypted",
+            "limit_exceeded",
+            "malformed",
+            "unsupported"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "encrypted"
+            },
+            "code": {
+              "enum": [
+                "encrypted_container"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "limit_exceeded"
+            },
+            "code": {
+              "enum": [
+                "max_input_bytes",
+                "max_resources",
+                "max_resource_bytes",
+                "max_total_bytes",
+                "max_frame_depth"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "malformed"
+            },
+            "code": {
+              "enum": [
+                "empty_input",
+                "unreadable_container",
+                "missing_root_document"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "unsupported"
+            },
+            "code": {
+              "enum": [
+                "non_html_root",
+                "unsupported_container"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "web_capture_bucketed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attributes",
+        "container",
+        "css",
+        "document",
+        "offline_complete",
+        "references",
+        "resources",
+        "sizes",
+        "tags"
+      ],
+      "properties": {
+        "attributes": {
+          "type": "object",
+          "description": "Counts of a fixed list of loading, visibility and interactivity attributes in the main document.",
+          "additionalProperties": false,
+          "required": [
+            "aria_hidden",
+            "contenteditable",
+            "data_src",
+            "data_srcset",
+            "hidden",
+            "loading",
+            "on_handlers",
+            "shadowroot",
+            "srcset"
+          ],
+          "properties": {
+            "aria_hidden": {
+              "$ref": "#/$defs/count_class"
+            },
+            "contenteditable": {
+              "$ref": "#/$defs/count_class"
+            },
+            "data_src": {
+              "$ref": "#/$defs/count_class"
+            },
+            "data_srcset": {
+              "$ref": "#/$defs/count_class"
+            },
+            "hidden": {
+              "$ref": "#/$defs/count_class"
+            },
+            "loading": {
+              "$ref": "#/$defs/count_class"
+            },
+            "on_handlers": {
+              "$ref": "#/$defs/count_class"
+            },
+            "shadowroot": {
+              "$ref": "#/$defs/count_class"
+            },
+            "srcset": {
+              "$ref": "#/$defs/count_class"
+            }
+          }
+        },
+        "container": {
+          "enum": [
+            "mhtml",
+            "webarchive"
+          ]
+        },
+        "css": {
+          "type": "object",
+          "description": "Occurrences of print-relevant CSS features across inline styles, style elements and stylesheet resources.",
+          "additionalProperties": false,
+          "required": [
+            "at_page",
+            "columns",
+            "container_query",
+            "content_visibility",
+            "css_variables",
+            "display_flex",
+            "display_grid",
+            "display_none",
+            "float",
+            "font_face",
+            "height_vh",
+            "import",
+            "media_print",
+            "media_screen_only",
+            "overflow_clip",
+            "overflow_scroll",
+            "page_break",
+            "position_absolute",
+            "position_fixed",
+            "position_sticky",
+            "print_color_adjust",
+            "transform",
+            "user_select_none",
+            "visibility_hidden"
+          ],
+          "properties": {
+            "at_page": {
+              "$ref": "#/$defs/count_class"
+            },
+            "columns": {
+              "$ref": "#/$defs/count_class"
+            },
+            "container_query": {
+              "$ref": "#/$defs/count_class"
+            },
+            "content_visibility": {
+              "$ref": "#/$defs/count_class"
+            },
+            "css_variables": {
+              "$ref": "#/$defs/count_class"
+            },
+            "display_flex": {
+              "$ref": "#/$defs/count_class"
+            },
+            "display_grid": {
+              "$ref": "#/$defs/count_class"
+            },
+            "display_none": {
+              "$ref": "#/$defs/count_class"
+            },
+            "float": {
+              "$ref": "#/$defs/count_class"
+            },
+            "font_face": {
+              "$ref": "#/$defs/count_class"
+            },
+            "height_vh": {
+              "$ref": "#/$defs/count_class"
+            },
+            "import": {
+              "$ref": "#/$defs/count_class"
+            },
+            "media_print": {
+              "$ref": "#/$defs/count_class"
+            },
+            "media_screen_only": {
+              "$ref": "#/$defs/count_class"
+            },
+            "overflow_clip": {
+              "$ref": "#/$defs/count_class"
+            },
+            "overflow_scroll": {
+              "$ref": "#/$defs/count_class"
+            },
+            "page_break": {
+              "$ref": "#/$defs/count_class"
+            },
+            "position_absolute": {
+              "$ref": "#/$defs/count_class"
+            },
+            "position_fixed": {
+              "$ref": "#/$defs/count_class"
+            },
+            "position_sticky": {
+              "$ref": "#/$defs/count_class"
+            },
+            "print_color_adjust": {
+              "$ref": "#/$defs/count_class"
+            },
+            "transform": {
+              "$ref": "#/$defs/count_class"
+            },
+            "user_select_none": {
+              "$ref": "#/$defs/count_class"
+            },
+            "visibility_hidden": {
+              "$ref": "#/$defs/count_class"
+            }
+          }
+        },
+        "document": {
+          "type": "object",
+          "description": "Whole-capture counts.",
+          "additionalProperties": false,
+          "required": [
+            "custom_elements",
+            "html_subdocuments",
+            "inline_scripts",
+            "max_tag_depth",
+            "other_tags",
+            "resources",
+            "scripts",
+            "subframe_documents",
+            "visible_words"
+          ],
+          "properties": {
+            "custom_elements": {
+              "$ref": "#/$defs/count_class"
+            },
+            "html_subdocuments": {
+              "$ref": "#/$defs/count_class"
+            },
+            "inline_scripts": {
+              "$ref": "#/$defs/count_class"
+            },
+            "max_tag_depth": {
+              "$ref": "#/$defs/count_class"
+            },
+            "other_tags": {
+              "$ref": "#/$defs/count_class"
+            },
+            "resources": {
+              "$ref": "#/$defs/count_class"
+            },
+            "scripts": {
+              "$ref": "#/$defs/count_class"
+            },
+            "subframe_documents": {
+              "$ref": "#/$defs/count_class"
+            },
+            "visible_words": {
+              "$ref": "#/$defs/count_class"
+            }
+          }
+        },
+        "offline_complete": {
+          "type": "boolean",
+          "description": "True when every static fetch reference resolves to the archive or a data: URL."
+        },
+        "references": {
+          "type": "object",
+          "description": "Fetch references found statically in HTML, CSS and SVG, by how they resolve.",
+          "additionalProperties": false,
+          "required": [
+            "archive",
+            "data",
+            "external",
+            "file",
+            "inert",
+            "missing_cid",
+            "unresolved"
+          ],
+          "properties": {
+            "archive": {
+              "$ref": "#/$defs/count_class"
+            },
+            "data": {
+              "$ref": "#/$defs/count_class"
+            },
+            "external": {
+              "$ref": "#/$defs/count_class"
+            },
+            "file": {
+              "$ref": "#/$defs/count_class"
+            },
+            "inert": {
+              "$ref": "#/$defs/count_class"
+            },
+            "missing_cid": {
+              "$ref": "#/$defs/count_class"
+            },
+            "unresolved": {
+              "$ref": "#/$defs/count_class"
+            }
+          }
+        },
+        "resources": {
+          "type": "object",
+          "description": "Archive resources by closed MIME family; any other media type counts as other.",
+          "additionalProperties": false,
+          "required": [
+            "css",
+            "font",
+            "html",
+            "image_raster",
+            "image_svg",
+            "json",
+            "media",
+            "other",
+            "script",
+            "text",
+            "xml"
+          ],
+          "properties": {
+            "css": {
+              "$ref": "#/$defs/count_class"
+            },
+            "font": {
+              "$ref": "#/$defs/count_class"
+            },
+            "html": {
+              "$ref": "#/$defs/count_class"
+            },
+            "image_raster": {
+              "$ref": "#/$defs/count_class"
+            },
+            "image_svg": {
+              "$ref": "#/$defs/count_class"
+            },
+            "json": {
+              "$ref": "#/$defs/count_class"
+            },
+            "media": {
+              "$ref": "#/$defs/count_class"
+            },
+            "other": {
+              "$ref": "#/$defs/count_class"
+            },
+            "script": {
+              "$ref": "#/$defs/count_class"
+            },
+            "text": {
+              "$ref": "#/$defs/count_class"
+            },
+            "xml": {
+              "$ref": "#/$defs/count_class"
+            }
+          }
+        },
+        "sizes": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Byte-size classes. Always classes, in both count modes.",
+          "required": [
+            "main_document",
+            "stylesheets",
+            "total"
+          ],
+          "properties": {
+            "main_document": {
+              "$ref": "#/$defs/size_class"
+            },
+            "stylesheets": {
+              "$ref": "#/$defs/size_class"
+            },
+            "total": {
+              "$ref": "#/$defs/size_class"
+            }
+          }
+        },
+        "tags": {
+          "type": "object",
+          "description": "Start-tag counts in the main document for a fixed list of HTML element names.",
+          "additionalProperties": false,
+          "required": [
+            "article",
+            "aside",
+            "audio",
+            "base",
+            "blockquote",
+            "body",
+            "br",
+            "button",
+            "canvas",
+            "code",
+            "details",
+            "dialog",
+            "div",
+            "dl",
+            "embed",
+            "figcaption",
+            "figure",
+            "footer",
+            "form",
+            "frame",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "header",
+            "html",
+            "iframe",
+            "img",
+            "input",
+            "label",
+            "li",
+            "link",
+            "main",
+            "meta",
+            "nav",
+            "noscript",
+            "object",
+            "ol",
+            "p",
+            "picture",
+            "pre",
+            "script",
+            "section",
+            "select",
+            "slot",
+            "span",
+            "style",
+            "summary",
+            "svg",
+            "table",
+            "tbody",
+            "td",
+            "template",
+            "textarea",
+            "th",
+            "thead",
+            "tr",
+            "ul",
+            "video"
+          ],
+          "properties": {
+            "article": {
+              "$ref": "#/$defs/count_class"
+            },
+            "aside": {
+              "$ref": "#/$defs/count_class"
+            },
+            "audio": {
+              "$ref": "#/$defs/count_class"
+            },
+            "base": {
+              "$ref": "#/$defs/count_class"
+            },
+            "blockquote": {
+              "$ref": "#/$defs/count_class"
+            },
+            "body": {
+              "$ref": "#/$defs/count_class"
+            },
+            "br": {
+              "$ref": "#/$defs/count_class"
+            },
+            "button": {
+              "$ref": "#/$defs/count_class"
+            },
+            "canvas": {
+              "$ref": "#/$defs/count_class"
+            },
+            "code": {
+              "$ref": "#/$defs/count_class"
+            },
+            "details": {
+              "$ref": "#/$defs/count_class"
+            },
+            "dialog": {
+              "$ref": "#/$defs/count_class"
+            },
+            "div": {
+              "$ref": "#/$defs/count_class"
+            },
+            "dl": {
+              "$ref": "#/$defs/count_class"
+            },
+            "embed": {
+              "$ref": "#/$defs/count_class"
+            },
+            "figcaption": {
+              "$ref": "#/$defs/count_class"
+            },
+            "figure": {
+              "$ref": "#/$defs/count_class"
+            },
+            "footer": {
+              "$ref": "#/$defs/count_class"
+            },
+            "form": {
+              "$ref": "#/$defs/count_class"
+            },
+            "frame": {
+              "$ref": "#/$defs/count_class"
+            },
+            "h1": {
+              "$ref": "#/$defs/count_class"
+            },
+            "h2": {
+              "$ref": "#/$defs/count_class"
+            },
+            "h3": {
+              "$ref": "#/$defs/count_class"
+            },
+            "h4": {
+              "$ref": "#/$defs/count_class"
+            },
+            "h5": {
+              "$ref": "#/$defs/count_class"
+            },
+            "h6": {
+              "$ref": "#/$defs/count_class"
+            },
+            "header": {
+              "$ref": "#/$defs/count_class"
+            },
+            "html": {
+              "$ref": "#/$defs/count_class"
+            },
+            "iframe": {
+              "$ref": "#/$defs/count_class"
+            },
+            "img": {
+              "$ref": "#/$defs/count_class"
+            },
+            "input": {
+              "$ref": "#/$defs/count_class"
+            },
+            "label": {
+              "$ref": "#/$defs/count_class"
+            },
+            "li": {
+              "$ref": "#/$defs/count_class"
+            },
+            "link": {
+              "$ref": "#/$defs/count_class"
+            },
+            "main": {
+              "$ref": "#/$defs/count_class"
+            },
+            "meta": {
+              "$ref": "#/$defs/count_class"
+            },
+            "nav": {
+              "$ref": "#/$defs/count_class"
+            },
+            "noscript": {
+              "$ref": "#/$defs/count_class"
+            },
+            "object": {
+              "$ref": "#/$defs/count_class"
+            },
+            "ol": {
+              "$ref": "#/$defs/count_class"
+            },
+            "p": {
+              "$ref": "#/$defs/count_class"
+            },
+            "picture": {
+              "$ref": "#/$defs/count_class"
+            },
+            "pre": {
+              "$ref": "#/$defs/count_class"
+            },
+            "script": {
+              "$ref": "#/$defs/count_class"
+            },
+            "section": {
+              "$ref": "#/$defs/count_class"
+            },
+            "select": {
+              "$ref": "#/$defs/count_class"
+            },
+            "slot": {
+              "$ref": "#/$defs/count_class"
+            },
+            "span": {
+              "$ref": "#/$defs/count_class"
+            },
+            "style": {
+              "$ref": "#/$defs/count_class"
+            },
+            "summary": {
+              "$ref": "#/$defs/count_class"
+            },
+            "svg": {
+              "$ref": "#/$defs/count_class"
+            },
+            "table": {
+              "$ref": "#/$defs/count_class"
+            },
+            "tbody": {
+              "$ref": "#/$defs/count_class"
+            },
+            "td": {
+              "$ref": "#/$defs/count_class"
+            },
+            "template": {
+              "$ref": "#/$defs/count_class"
+            },
+            "textarea": {
+              "$ref": "#/$defs/count_class"
+            },
+            "th": {
+              "$ref": "#/$defs/count_class"
+            },
+            "thead": {
+              "$ref": "#/$defs/count_class"
+            },
+            "tr": {
+              "$ref": "#/$defs/count_class"
+            },
+            "ul": {
+              "$ref": "#/$defs/count_class"
+            },
+            "video": {
+              "$ref": "#/$defs/count_class"
+            }
+          }
+        }
+      }
+    },
+    "web_capture_exact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attributes",
+        "container",
+        "css",
+        "document",
+        "offline_complete",
+        "references",
+        "resources",
+        "sizes",
+        "tags"
+      ],
+      "properties": {
+        "attributes": {
+          "type": "object",
+          "description": "Counts of a fixed list of loading, visibility and interactivity attributes in the main document.",
+          "additionalProperties": false,
+          "required": [
+            "aria_hidden",
+            "contenteditable",
+            "data_src",
+            "data_srcset",
+            "hidden",
+            "loading",
+            "on_handlers",
+            "shadowroot",
+            "srcset"
+          ],
+          "properties": {
+            "aria_hidden": {
+              "$ref": "#/$defs/uint"
+            },
+            "contenteditable": {
+              "$ref": "#/$defs/uint"
+            },
+            "data_src": {
+              "$ref": "#/$defs/uint"
+            },
+            "data_srcset": {
+              "$ref": "#/$defs/uint"
+            },
+            "hidden": {
+              "$ref": "#/$defs/uint"
+            },
+            "loading": {
+              "$ref": "#/$defs/uint"
+            },
+            "on_handlers": {
+              "$ref": "#/$defs/uint"
+            },
+            "shadowroot": {
+              "$ref": "#/$defs/uint"
+            },
+            "srcset": {
+              "$ref": "#/$defs/uint"
+            }
+          }
+        },
+        "container": {
+          "enum": [
+            "mhtml",
+            "webarchive"
+          ]
+        },
+        "css": {
+          "type": "object",
+          "description": "Occurrences of print-relevant CSS features across inline styles, style elements and stylesheet resources.",
+          "additionalProperties": false,
+          "required": [
+            "at_page",
+            "columns",
+            "container_query",
+            "content_visibility",
+            "css_variables",
+            "display_flex",
+            "display_grid",
+            "display_none",
+            "float",
+            "font_face",
+            "height_vh",
+            "import",
+            "media_print",
+            "media_screen_only",
+            "overflow_clip",
+            "overflow_scroll",
+            "page_break",
+            "position_absolute",
+            "position_fixed",
+            "position_sticky",
+            "print_color_adjust",
+            "transform",
+            "user_select_none",
+            "visibility_hidden"
+          ],
+          "properties": {
+            "at_page": {
+              "$ref": "#/$defs/uint"
+            },
+            "columns": {
+              "$ref": "#/$defs/uint"
+            },
+            "container_query": {
+              "$ref": "#/$defs/uint"
+            },
+            "content_visibility": {
+              "$ref": "#/$defs/uint"
+            },
+            "css_variables": {
+              "$ref": "#/$defs/uint"
+            },
+            "display_flex": {
+              "$ref": "#/$defs/uint"
+            },
+            "display_grid": {
+              "$ref": "#/$defs/uint"
+            },
+            "display_none": {
+              "$ref": "#/$defs/uint"
+            },
+            "float": {
+              "$ref": "#/$defs/uint"
+            },
+            "font_face": {
+              "$ref": "#/$defs/uint"
+            },
+            "height_vh": {
+              "$ref": "#/$defs/uint"
+            },
+            "import": {
+              "$ref": "#/$defs/uint"
+            },
+            "media_print": {
+              "$ref": "#/$defs/uint"
+            },
+            "media_screen_only": {
+              "$ref": "#/$defs/uint"
+            },
+            "overflow_clip": {
+              "$ref": "#/$defs/uint"
+            },
+            "overflow_scroll": {
+              "$ref": "#/$defs/uint"
+            },
+            "page_break": {
+              "$ref": "#/$defs/uint"
+            },
+            "position_absolute": {
+              "$ref": "#/$defs/uint"
+            },
+            "position_fixed": {
+              "$ref": "#/$defs/uint"
+            },
+            "position_sticky": {
+              "$ref": "#/$defs/uint"
+            },
+            "print_color_adjust": {
+              "$ref": "#/$defs/uint"
+            },
+            "transform": {
+              "$ref": "#/$defs/uint"
+            },
+            "user_select_none": {
+              "$ref": "#/$defs/uint"
+            },
+            "visibility_hidden": {
+              "$ref": "#/$defs/uint"
+            }
+          }
+        },
+        "document": {
+          "type": "object",
+          "description": "Whole-capture counts.",
+          "additionalProperties": false,
+          "required": [
+            "custom_elements",
+            "html_subdocuments",
+            "inline_scripts",
+            "max_tag_depth",
+            "other_tags",
+            "resources",
+            "scripts",
+            "subframe_documents",
+            "visible_words"
+          ],
+          "properties": {
+            "custom_elements": {
+              "$ref": "#/$defs/uint"
+            },
+            "html_subdocuments": {
+              "$ref": "#/$defs/uint"
+            },
+            "inline_scripts": {
+              "$ref": "#/$defs/uint"
+            },
+            "max_tag_depth": {
+              "$ref": "#/$defs/uint"
+            },
+            "other_tags": {
+              "$ref": "#/$defs/uint"
+            },
+            "resources": {
+              "$ref": "#/$defs/uint"
+            },
+            "scripts": {
+              "$ref": "#/$defs/uint"
+            },
+            "subframe_documents": {
+              "$ref": "#/$defs/uint"
+            },
+            "visible_words": {
+              "$ref": "#/$defs/uint"
+            }
+          }
+        },
+        "offline_complete": {
+          "type": "boolean",
+          "description": "True when every static fetch reference resolves to the archive or a data: URL."
+        },
+        "references": {
+          "type": "object",
+          "description": "Fetch references found statically in HTML, CSS and SVG, by how they resolve.",
+          "additionalProperties": false,
+          "required": [
+            "archive",
+            "data",
+            "external",
+            "file",
+            "inert",
+            "missing_cid",
+            "unresolved"
+          ],
+          "properties": {
+            "archive": {
+              "$ref": "#/$defs/uint"
+            },
+            "data": {
+              "$ref": "#/$defs/uint"
+            },
+            "external": {
+              "$ref": "#/$defs/uint"
+            },
+            "file": {
+              "$ref": "#/$defs/uint"
+            },
+            "inert": {
+              "$ref": "#/$defs/uint"
+            },
+            "missing_cid": {
+              "$ref": "#/$defs/uint"
+            },
+            "unresolved": {
+              "$ref": "#/$defs/uint"
+            }
+          }
+        },
+        "resources": {
+          "type": "object",
+          "description": "Archive resources by closed MIME family; any other media type counts as other.",
+          "additionalProperties": false,
+          "required": [
+            "css",
+            "font",
+            "html",
+            "image_raster",
+            "image_svg",
+            "json",
+            "media",
+            "other",
+            "script",
+            "text",
+            "xml"
+          ],
+          "properties": {
+            "css": {
+              "$ref": "#/$defs/uint"
+            },
+            "font": {
+              "$ref": "#/$defs/uint"
+            },
+            "html": {
+              "$ref": "#/$defs/uint"
+            },
+            "image_raster": {
+              "$ref": "#/$defs/uint"
+            },
+            "image_svg": {
+              "$ref": "#/$defs/uint"
+            },
+            "json": {
+              "$ref": "#/$defs/uint"
+            },
+            "media": {
+              "$ref": "#/$defs/uint"
+            },
+            "other": {
+              "$ref": "#/$defs/uint"
+            },
+            "script": {
+              "$ref": "#/$defs/uint"
+            },
+            "text": {
+              "$ref": "#/$defs/uint"
+            },
+            "xml": {
+              "$ref": "#/$defs/uint"
+            }
+          }
+        },
+        "sizes": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Byte-size classes. Always classes, in both count modes.",
+          "required": [
+            "main_document",
+            "stylesheets",
+            "total"
+          ],
+          "properties": {
+            "main_document": {
+              "$ref": "#/$defs/size_class"
+            },
+            "stylesheets": {
+              "$ref": "#/$defs/size_class"
+            },
+            "total": {
+              "$ref": "#/$defs/size_class"
+            }
+          }
+        },
+        "tags": {
+          "type": "object",
+          "description": "Start-tag counts in the main document for a fixed list of HTML element names.",
+          "additionalProperties": false,
+          "required": [
+            "article",
+            "aside",
+            "audio",
+            "base",
+            "blockquote",
+            "body",
+            "br",
+            "button",
+            "canvas",
+            "code",
+            "details",
+            "dialog",
+            "div",
+            "dl",
+            "embed",
+            "figcaption",
+            "figure",
+            "footer",
+            "form",
+            "frame",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "header",
+            "html",
+            "iframe",
+            "img",
+            "input",
+            "label",
+            "li",
+            "link",
+            "main",
+            "meta",
+            "nav",
+            "noscript",
+            "object",
+            "ol",
+            "p",
+            "picture",
+            "pre",
+            "script",
+            "section",
+            "select",
+            "slot",
+            "span",
+            "style",
+            "summary",
+            "svg",
+            "table",
+            "tbody",
+            "td",
+            "template",
+            "textarea",
+            "th",
+            "thead",
+            "tr",
+            "ul",
+            "video"
+          ],
+          "properties": {
+            "article": {
+              "$ref": "#/$defs/uint"
+            },
+            "aside": {
+              "$ref": "#/$defs/uint"
+            },
+            "audio": {
+              "$ref": "#/$defs/uint"
+            },
+            "base": {
+              "$ref": "#/$defs/uint"
+            },
+            "blockquote": {
+              "$ref": "#/$defs/uint"
+            },
+            "body": {
+              "$ref": "#/$defs/uint"
+            },
+            "br": {
+              "$ref": "#/$defs/uint"
+            },
+            "button": {
+              "$ref": "#/$defs/uint"
+            },
+            "canvas": {
+              "$ref": "#/$defs/uint"
+            },
+            "code": {
+              "$ref": "#/$defs/uint"
+            },
+            "details": {
+              "$ref": "#/$defs/uint"
+            },
+            "dialog": {
+              "$ref": "#/$defs/uint"
+            },
+            "div": {
+              "$ref": "#/$defs/uint"
+            },
+            "dl": {
+              "$ref": "#/$defs/uint"
+            },
+            "embed": {
+              "$ref": "#/$defs/uint"
+            },
+            "figcaption": {
+              "$ref": "#/$defs/uint"
+            },
+            "figure": {
+              "$ref": "#/$defs/uint"
+            },
+            "footer": {
+              "$ref": "#/$defs/uint"
+            },
+            "form": {
+              "$ref": "#/$defs/uint"
+            },
+            "frame": {
+              "$ref": "#/$defs/uint"
+            },
+            "h1": {
+              "$ref": "#/$defs/uint"
+            },
+            "h2": {
+              "$ref": "#/$defs/uint"
+            },
+            "h3": {
+              "$ref": "#/$defs/uint"
+            },
+            "h4": {
+              "$ref": "#/$defs/uint"
+            },
+            "h5": {
+              "$ref": "#/$defs/uint"
+            },
+            "h6": {
+              "$ref": "#/$defs/uint"
+            },
+            "header": {
+              "$ref": "#/$defs/uint"
+            },
+            "html": {
+              "$ref": "#/$defs/uint"
+            },
+            "iframe": {
+              "$ref": "#/$defs/uint"
+            },
+            "img": {
+              "$ref": "#/$defs/uint"
+            },
+            "input": {
+              "$ref": "#/$defs/uint"
+            },
+            "label": {
+              "$ref": "#/$defs/uint"
+            },
+            "li": {
+              "$ref": "#/$defs/uint"
+            },
+            "link": {
+              "$ref": "#/$defs/uint"
+            },
+            "main": {
+              "$ref": "#/$defs/uint"
+            },
+            "meta": {
+              "$ref": "#/$defs/uint"
+            },
+            "nav": {
+              "$ref": "#/$defs/uint"
+            },
+            "noscript": {
+              "$ref": "#/$defs/uint"
+            },
+            "object": {
+              "$ref": "#/$defs/uint"
+            },
+            "ol": {
+              "$ref": "#/$defs/uint"
+            },
+            "p": {
+              "$ref": "#/$defs/uint"
+            },
+            "picture": {
+              "$ref": "#/$defs/uint"
+            },
+            "pre": {
+              "$ref": "#/$defs/uint"
+            },
+            "script": {
+              "$ref": "#/$defs/uint"
+            },
+            "section": {
+              "$ref": "#/$defs/uint"
+            },
+            "select": {
+              "$ref": "#/$defs/uint"
+            },
+            "slot": {
+              "$ref": "#/$defs/uint"
+            },
+            "span": {
+              "$ref": "#/$defs/uint"
+            },
+            "style": {
+              "$ref": "#/$defs/uint"
+            },
+            "summary": {
+              "$ref": "#/$defs/uint"
+            },
+            "svg": {
+              "$ref": "#/$defs/uint"
+            },
+            "table": {
+              "$ref": "#/$defs/uint"
+            },
+            "tbody": {
+              "$ref": "#/$defs/uint"
+            },
+            "td": {
+              "$ref": "#/$defs/uint"
+            },
+            "template": {
+              "$ref": "#/$defs/uint"
+            },
+            "textarea": {
+              "$ref": "#/$defs/uint"
+            },
+            "th": {
+              "$ref": "#/$defs/uint"
+            },
+            "thead": {
+              "$ref": "#/$defs/uint"
+            },
+            "tr": {
+              "$ref": "#/$defs/uint"
+            },
+            "ul": {
+              "$ref": "#/$defs/uint"
+            },
+            "video": {
+              "$ref": "#/$defs/uint"
+            }
+          }
+        }
+      }
+    }
+  }
+}

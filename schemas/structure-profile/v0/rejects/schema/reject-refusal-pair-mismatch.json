@@ -1,0 +1,16 @@
+{
+  "capabilities": [
+    "contract: structure-profile/v0"
+  ],
+  "count_mode": "bucketed",
+  "disclosures": [],
+  "format": "web_capture",
+  "level": "shape",
+  "outcome": "refused",
+  "refusal": {
+    "code": "max_frame_depth",
+    "kind": "malformed"
+  },
+  "rules_profile": "structure-profile-rules/v0",
+  "rules_revision": 0
+}
