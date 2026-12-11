@@ -1,0 +1,13 @@
+{
+  "capabilities": [
+    "contract: org-roster/v0"
+  ],
+  "record_type": "unit",
+  "unit_id": "example-co/operations",
+  "unit_kind": "department",
+  "display_name": "Operations",
+  "parent_unit": "example-co",
+  "status": "active",
+  "updated": "2026-12-01T12:00:00Z",
+  "agent_approval": "on"
+}

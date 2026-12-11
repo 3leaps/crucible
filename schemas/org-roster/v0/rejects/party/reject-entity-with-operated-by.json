@@ -1,0 +1,20 @@
+{
+  "capabilities": [
+    "contract: org-roster/v0"
+  ],
+  "record_type": "party",
+  "party_id": "entity-example-co",
+  "kind": "legal_entity",
+  "display_name": "Example Co",
+  "status": "active",
+  "updated": "2026-12-01T12:00:00Z",
+  "entity_class": "company",
+  "jurisdiction": "US-DE",
+  "operated_by": {
+    "kind": "party",
+    "party": {
+      "kind": "human",
+      "id": "human-alpha"
+    }
+  }
+}

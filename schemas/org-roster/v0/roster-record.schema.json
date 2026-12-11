@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:org-roster/v0/roster-record.schema.json",
+  "title": "Roster Record",
+  "description": "Entry schema for contract: org-roster/v0. One stored record, discriminated by record_type. One file per record, or many records in a roster-snapshot.",
+  "type": "object",
+  "required": [
+    "capabilities"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "description": "Host-less capability tokens. Must include the exact opaque contract token.",
+      "items": {
+        "type": "string"
+      },
+      "contains": {
+        "const": "contract: org-roster/v0"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "contract:org-roster/v0/party.schema.json"
+    },
+    {
+      "$ref": "contract:org-roster/v0/unit.schema.json"
+    },
+    {
+      "$ref": "contract:org-roster/v0/membership.schema.json"
+    },
+    {
+      "$ref": "contract:org-roster/v0/reporting-line.schema.json"
+    },
+    {
+      "$ref": "contract:org-roster/v0/availability.schema.json"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "capabilities": [
+    "contract: org-roster/v0"
+  ],
+  "record_type": "party",
+  "party_id": "agent-assistant-01",
+  "kind": "agent_seat",
+  "display_name": "Assistant Seat 01",
+  "status": "active",
+  "updated": "2026-12-01T12:00:00Z",
+  "accountable_party": {
+    "kind": "human",
+    "id": "human-alpha"
+  },
+  "seat_class": "hosted",
+  "operated_by": {
+    "kind": "unit",
+    "unit_id": "example-co/platform"
+  },
+  "legal_capacity": "full"
+}

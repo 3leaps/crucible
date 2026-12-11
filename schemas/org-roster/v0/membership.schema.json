@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:org-roster/v0/membership.schema.json",
+  "title": "Membership",
+  "description": "A party's assignment to a unit over an effective window, with a capacity. At most one lead per unit at any instant (consumer-enforced). Pool membership is how eligibility to act is expressed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "capabilities",
+    "record_type",
+    "membership_id",
+    "party",
+    "unit_id",
+    "capacity",
+    "status",
+    "effective",
+    "updated"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "description": "Host-less capability tokens. Must include the exact opaque contract token.",
+      "items": {
+        "type": "string"
+      },
+      "contains": {
+        "const": "contract: org-roster/v0"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "record_type": {
+      "const": "membership"
+    },
+    "membership_id": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/record-id"
+    },
+    "party": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/party-ref"
+    },
+    "unit_id": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/unit-id"
+    },
+    "capacity": {
+      "enum": [
+        "lead",
+        "deputy",
+        "member"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "active",
+        "ended"
+      ]
+    },
+    "effective": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/window"
+    },
+    "note": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/note"
+    },
+    "updated": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/instant"
+    }
+  }
+}

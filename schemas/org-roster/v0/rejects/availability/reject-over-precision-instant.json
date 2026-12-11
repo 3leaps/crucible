@@ -1,0 +1,23 @@
+{
+  "capabilities": [
+    "contract: org-roster/v0"
+  ],
+  "record_type": "availability",
+  "window_id": "avail-over-precision-01",
+  "party": {
+    "kind": "human",
+    "id": "human-alpha"
+  },
+  "unavailability": "planned_absence",
+  "basis": "declared",
+  "declared_by": {
+    "kind": "human",
+    "id": "human-alpha"
+  },
+  "status": "active",
+  "window": {
+    "from": "2026-12-11T12:00:00.0000002Z",
+    "until": "2026-12-11T12:00:00.0000008Z"
+  },
+  "updated": "2026-12-11T12:00:00Z"
+}

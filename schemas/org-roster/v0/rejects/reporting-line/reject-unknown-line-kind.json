@@ -1,0 +1,21 @@
+{
+  "capabilities": [
+    "contract: org-roster/v0"
+  ],
+  "record_type": "reporting-line",
+  "line_id": "l-bravo-alpha",
+  "subordinate": {
+    "kind": "human",
+    "id": "human-bravo"
+  },
+  "supervisor": {
+    "kind": "human",
+    "id": "human-alpha"
+  },
+  "line_kind": "dotted",
+  "status": "active",
+  "effective": {
+    "from": "2026-01-01T00:00:00Z"
+  },
+  "updated": "2026-12-01T12:00:00Z"
+}

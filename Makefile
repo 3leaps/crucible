@@ -447,6 +447,8 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 		python3 scripts/test-data-acquisition-controls.py || exit 1; \
 		echo "    SourceRender controls..."; \
 		python3 scripts/test-sourcerender-controls.py || exit 1; \
+		echo "    Org-roster controls..."; \
+		python3 scripts/test-org-roster-controls.py || exit 1; \
 		echo "    Recurrence controls..."; \
 		python3 scripts/test-recurrence-controls.py || exit 1; \
 		echo "    Process-catalog controls..."; \
@@ -466,6 +468,7 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 			schemas/record-collection/v0/contract.json \
 			schemas/data-acquisition/v0/contract.json \
 			schemas/sourcerender/v0/contract.json \
+			schemas/org-roster/v0/contract.json \
 			schemas/recurrence/v0/contract.json \
 			schemas/durable-runner/v0/contract.json \
 			schemas/coverage-attestation/v0/contract.json \

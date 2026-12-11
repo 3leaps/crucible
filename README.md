@@ -116,6 +116,7 @@ This is a **reference-based model**—we don't sync standards into repositories.
 │   ├── agent-wait/v0/         # Portable agent wait/poll contract
 │   ├── data-artifact/v0/      # Portable data artifact contract
 │   ├── sourcerender/v0/       # Evidence-backed reductions and domain profiles (proposed)
+│   ├── org-roster/v0/         # Organisational parties, units, memberships, reporting, availability (proposed)
 │   ├── data-acquisition/v0/   # Source policy, acquisition scope and registration (proposed)
 │   ├── durable-index/v0/      # Object-inventory snapshots, observation plans (proposed)
 │   ├── durable-queue/v0/      # At-least-once queue envelope, ledger, profile (proposed)
@@ -309,6 +310,10 @@ store. See [ADR-0019](docs/decisions/ADR-0019-durable-record-tombstoning.md).
 ### Proposed SourceRender contract
 
 The [SourceRender Contract](docs/standards/sourcerender-contract.md) describes how to trace a reader observation through one or more transforms to acquired source bytes. The [proposed v0 schemas and examples](schemas/sourcerender/v0/README.md) cover domain profiles, caller briefs, evidence, observations, and review.
+
+### Proposed Org Roster contract
+
+The [Org Roster Contract](docs/standards/org-roster-contract.md) defines portable, effective-dated records for organisational parties, units, memberships, reporting lines, and coarse unavailability windows. The [proposed v0 schemas and examples](schemas/org-roster/v0/README.md) validate standalone under Draft 2020-12.
 
 ### Experimental data acquisition contract
 

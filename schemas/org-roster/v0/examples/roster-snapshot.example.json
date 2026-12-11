@@ -1,0 +1,431 @@
+{
+  "capabilities": [
+    "contract: org-roster/v0"
+  ],
+  "as_of": "2026-12-04T15:00:00Z",
+  "records": [
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "party",
+      "party_id": "entity-example-co",
+      "kind": "legal_entity",
+      "display_name": "Example Co",
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z",
+      "entity_class": "company",
+      "jurisdiction": "US-DE"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "party",
+      "party_id": "human-alpha",
+      "kind": "human",
+      "display_name": "Human Alpha",
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z",
+      "legal_capacity": "full"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "party",
+      "party_id": "human-bravo",
+      "kind": "human",
+      "display_name": "Human Bravo",
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z",
+      "legal_capacity": "full"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "party",
+      "party_id": "human-charlie",
+      "kind": "human",
+      "display_name": "Human Charlie",
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z",
+      "legal_capacity": "full"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "party",
+      "party_id": "human-delta",
+      "kind": "human",
+      "display_name": "Human Delta",
+      "status": "active",
+      "legal_capacity": "full",
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "party",
+      "party_id": "agent-assistant-01",
+      "kind": "agent_seat",
+      "display_name": "Assistant Seat 01",
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z",
+      "accountable_party": {
+        "kind": "human",
+        "id": "human-alpha"
+      },
+      "seat_class": "hosted",
+      "operated_by": {
+        "kind": "unit",
+        "unit_id": "example-co/platform"
+      }
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "unit",
+      "unit_id": "example-co",
+      "unit_kind": "organization",
+      "display_name": "Example Co",
+      "legal_entity": {
+        "kind": "legal_entity",
+        "id": "entity-example-co"
+      },
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "unit",
+      "unit_id": "example-co/operations",
+      "unit_kind": "department",
+      "display_name": "Operations",
+      "parent_unit": "example-co",
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z",
+      "agent_approval": "allowed"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "unit",
+      "unit_id": "example-co/operations/approvers",
+      "unit_kind": "pool",
+      "display_name": "Operations approvers",
+      "parent_unit": "example-co/operations",
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "unit",
+      "unit_id": "example-co/platform",
+      "unit_kind": "department",
+      "display_name": "Platform",
+      "parent_unit": "example-co",
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "unit",
+      "unit_id": "example-co/platform/operators",
+      "unit_kind": "pool",
+      "display_name": "Platform operators",
+      "parent_unit": "example-co/platform",
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "unit",
+      "unit_id": "example-co/custody",
+      "unit_kind": "department",
+      "display_name": "Custody",
+      "parent_unit": "example-co",
+      "agent_approval": "locked_off",
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "unit",
+      "unit_id": "example-co/custody/records",
+      "unit_kind": "team",
+      "display_name": "Custody records",
+      "parent_unit": "example-co/custody",
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "membership",
+      "membership_id": "m-alpha-ops",
+      "party": {
+        "kind": "human",
+        "id": "human-alpha"
+      },
+      "unit_id": "example-co/operations",
+      "capacity": "lead",
+      "title": "Head of Operations",
+      "status": "active",
+      "effective": {
+        "from": "2026-01-01T00:00:00Z"
+      },
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "membership",
+      "membership_id": "m-bravo-ops",
+      "party": {
+        "kind": "human",
+        "id": "human-bravo"
+      },
+      "unit_id": "example-co/operations",
+      "capacity": "member",
+      "status": "active",
+      "effective": {
+        "from": "2026-01-01T00:00:00Z"
+      },
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "membership",
+      "membership_id": "m-charlie-ops",
+      "party": {
+        "kind": "human",
+        "id": "human-charlie"
+      },
+      "unit_id": "example-co/operations",
+      "capacity": "member",
+      "status": "active",
+      "effective": {
+        "from": "2026-03-01T00:00:00Z"
+      },
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "membership",
+      "membership_id": "m-bravo-pool",
+      "party": {
+        "kind": "human",
+        "id": "human-bravo"
+      },
+      "unit_id": "example-co/operations/approvers",
+      "capacity": "lead",
+      "status": "active",
+      "effective": {
+        "from": "2026-01-01T00:00:00Z"
+      },
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "membership",
+      "membership_id": "m-charlie-pool",
+      "party": {
+        "kind": "human",
+        "id": "human-charlie"
+      },
+      "unit_id": "example-co/operations/approvers",
+      "capacity": "deputy",
+      "status": "active",
+      "effective": {
+        "from": "2026-03-01T00:00:00Z"
+      },
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "membership",
+      "membership_id": "m-delta-platform",
+      "party": {
+        "kind": "human",
+        "id": "human-delta"
+      },
+      "unit_id": "example-co/platform",
+      "capacity": "lead",
+      "title": "Head of Platform",
+      "status": "active",
+      "effective": {
+        "from": "2026-01-01T00:00:00Z"
+      },
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "membership",
+      "membership_id": "m-delta-operators",
+      "party": {
+        "kind": "human",
+        "id": "human-delta"
+      },
+      "unit_id": "example-co/platform/operators",
+      "capacity": "lead",
+      "status": "active",
+      "effective": {
+        "from": "2026-01-01T00:00:00Z"
+      },
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "membership",
+      "membership_id": "m-assistant-ops",
+      "party": {
+        "kind": "agent_seat",
+        "id": "agent-assistant-01"
+      },
+      "unit_id": "example-co/operations",
+      "capacity": "member",
+      "status": "active",
+      "effective": {
+        "from": "2026-06-01T00:00:00Z"
+      },
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "reporting-line",
+      "line_id": "l-bravo-alpha",
+      "subordinate": {
+        "kind": "human",
+        "id": "human-bravo"
+      },
+      "supervisor": {
+        "kind": "human",
+        "id": "human-alpha"
+      },
+      "line_kind": "primary",
+      "status": "active",
+      "effective": {
+        "from": "2026-01-01T00:00:00Z"
+      },
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "reporting-line",
+      "line_id": "l-charlie-alpha",
+      "subordinate": {
+        "kind": "human",
+        "id": "human-charlie"
+      },
+      "supervisor": {
+        "kind": "human",
+        "id": "human-alpha"
+      },
+      "line_kind": "primary",
+      "status": "active",
+      "effective": {
+        "from": "2026-03-01T00:00:00Z"
+      },
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "reporting-line",
+      "line_id": "l-assistant-alpha",
+      "subordinate": {
+        "kind": "agent_seat",
+        "id": "agent-assistant-01"
+      },
+      "supervisor": {
+        "kind": "human",
+        "id": "human-alpha"
+      },
+      "line_kind": "primary",
+      "status": "active",
+      "effective": {
+        "from": "2026-06-01T00:00:00Z"
+      },
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "reporting-line",
+      "line_id": "l-delta-alpha",
+      "subordinate": {
+        "kind": "human",
+        "id": "human-delta"
+      },
+      "supervisor": {
+        "kind": "human",
+        "id": "human-alpha"
+      },
+      "line_kind": "primary",
+      "status": "active",
+      "effective": {
+        "from": "2026-01-01T00:00:00Z"
+      },
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: org-roster/v0"
+      ],
+      "record_type": "availability",
+      "window_id": "w-bravo-1",
+      "party": {
+        "kind": "human",
+        "id": "human-bravo"
+      },
+      "unavailability": "planned_absence",
+      "basis": "declared",
+      "declared_by": {
+        "kind": "human",
+        "id": "human-bravo"
+      },
+      "status": "active",
+      "window": {
+        "from": "2026-12-04T00:00:00Z",
+        "until": "2026-12-11T00:00:00Z"
+      },
+      "updated": "2026-12-01T12:00:00Z"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "capabilities": [
+    "contract: org-roster/v0"
+  ],
+  "record_type": "unit",
+  "unit_id": "Example Co",
+  "unit_kind": "pool",
+  "display_name": "Operations approvers",
+  "parent_unit": "example-co/operations",
+  "status": "active",
+  "updated": "2026-12-01T12:00:00Z"
+}

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:org-roster/v0/reporting-line.schema.json",
+  "title": "Reporting Line",
+  "description": "A supervisor relationship between two parties over an effective window. Primary lines form a forest: at most one primary supervisor per subordinate at any instant and no cycles (consumer-enforced). A party cannot supervise itself.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "capabilities",
+    "record_type",
+    "line_id",
+    "subordinate",
+    "supervisor",
+    "line_kind",
+    "status",
+    "effective",
+    "updated"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "description": "Host-less capability tokens. Must include the exact opaque contract token.",
+      "items": {
+        "type": "string"
+      },
+      "contains": {
+        "const": "contract: org-roster/v0"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "record_type": {
+      "const": "reporting-line"
+    },
+    "line_id": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/record-id"
+    },
+    "subordinate": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/party-ref"
+    },
+    "supervisor": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/party-ref"
+    },
+    "line_kind": {
+      "enum": [
+        "primary",
+        "secondary"
+      ]
+    },
+    "status": {
+      "enum": [
+        "active",
+        "ended"
+      ]
+    },
+    "effective": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/window"
+    },
+    "note": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/note"
+    },
+    "updated": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/instant"
+    }
+  }
+}

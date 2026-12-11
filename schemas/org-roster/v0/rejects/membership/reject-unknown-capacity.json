@@ -1,0 +1,19 @@
+{
+  "capabilities": [
+    "contract: org-roster/v0"
+  ],
+  "record_type": "membership",
+  "membership_id": "m-alpha-ops",
+  "party": {
+    "kind": "human",
+    "id": "human-alpha"
+  },
+  "unit_id": "example-co/operations",
+  "capacity": "owner",
+  "title": "Head of Operations",
+  "status": "active",
+  "effective": {
+    "from": "2026-01-01T00:00:00Z"
+  },
+  "updated": "2026-12-01T12:00:00Z"
+}
