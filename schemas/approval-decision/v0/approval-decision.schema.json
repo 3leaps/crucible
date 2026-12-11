@@ -233,6 +233,9 @@
         },
         {
           "$ref": "#/$defs/proof_machine_ed25519"
+        },
+        {
+          "$ref": "#/$defs/proof_machine_mldsa65_ed25519_sha512"
         }
       ]
     },
@@ -352,6 +355,29 @@
           "type": "string",
           "minLength": 16,
           "maxLength": 4096
+        }
+      },
+      "additionalProperties": false
+    },
+    "proof_machine_mldsa65_ed25519_sha512": {
+      "type": "object",
+      "required": [
+        "kind",
+        "key_id",
+        "signature_b64"
+      ],
+      "properties": {
+        "kind": {
+          "const": "machine_mldsa65_ed25519_sha512"
+        },
+        "key_id": {
+          "$ref": "#/$defs/token"
+        },
+        "signature_b64": {
+          "type": "string",
+          "minLength": 4500,
+          "maxLength": 4500,
+          "pattern": "^[A-Za-z0-9+/]+[AQgw]==$"
         }
       },
       "additionalProperties": false

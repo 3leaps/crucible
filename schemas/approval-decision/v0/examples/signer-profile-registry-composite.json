@@ -1,0 +1,68 @@
+{
+  "capabilities": [
+    "contract: approval-decision/v0"
+  ],
+  "v": 0,
+  "registry_version": "0.2.0",
+  "profiles": [
+    {
+      "profile_id": "machine-ed25519/v0",
+      "status": "active",
+      "signature_format": "Ed25519 over domain-separated canonical intent digest",
+      "proof_kind": "machine_ed25519",
+      "supported_platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "verification_profile_refs": [
+        "machine-delegated-seat/v0"
+      ],
+      "evidence_capabilities": {
+        "key_custody": [
+          "software",
+          "os-managed",
+          "hardware-backed"
+        ],
+        "user_presence": [
+          "not-applicable"
+        ],
+        "user_verification": [
+          "not-applicable"
+        ],
+        "requires_parsed_flags_for_presence": false
+      },
+      "assurance_notes": "Represents an enrolled machine or delegated service principal. Supplies zero evidence of human user presence or human user verification."
+    },
+    {
+      "profile_id": "machine-mldsa65-ed25519-sha512/v0",
+      "status": "active",
+      "signature_format": "RFC 10073 id-MLDSA65-Ed25519-SHA512 composite (3,373 bytes; 4,500-char Base64) over canonical payload",
+      "proof_kind": "machine_mldsa65_ed25519_sha512",
+      "supported_platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "verification_profile_refs": [
+        "urn:3leaps:crucible:identity-evidence:proof-suite:mldsa65-ed25519-sha512-rfc10073-strict:v0",
+        "urn:3leaps:crucible:identity-evidence:key-rep:mldsa65-ed25519-raw:v0"
+      ],
+      "evidence_capabilities": {
+        "key_custody": [
+          "software",
+          "os-managed",
+          "hardware-backed"
+        ],
+        "user_presence": [
+          "not-applicable"
+        ],
+        "user_verification": [
+          "not-applicable"
+        ],
+        "requires_parsed_flags_for_presence": false
+      },
+      "assurance_notes": "Proposed opt-in RFC 10073 composite machine signer profile. Supplies zero evidence of human presence or human verification. Not strongly unforgeable; do not use signature bytes as a unique identifier."
+    }
+  ]
+}

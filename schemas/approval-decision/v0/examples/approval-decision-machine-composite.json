@@ -1,0 +1,55 @@
+{
+  "capabilities": [
+    "contract: approval-decision/v0"
+  ],
+  "v": 0,
+  "decision_id": "dec-seat-composite-20261211-001",
+  "domain": "3leaps.approval-decision.v0",
+  "intent": {
+    "audience": "review-journal-service",
+    "challenge": "chg-review-20261211-001-abcdef",
+    "decision_id": "dec-seat-composite-20261211-001",
+    "decision_kind": "review_disposition",
+    "decision_version": 0,
+    "expires_at": "2026-12-11T13:15:00Z",
+    "intended_approver": {
+      "id": "reviewer-seat-1",
+      "kind": "seat",
+      "scope": "example-org"
+    },
+    "issued_at": "2026-12-11T13:02:00Z",
+    "outcome": "allow",
+    "policy_ref": {
+      "id": "policy-default-v1",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    "request_fingerprint": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+    "request_id": "req-review-20261211-001",
+    "subject": {
+      "profile_id": "review-decision-companion/v0",
+      "profile_digest": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+      "subject_digest": "sha256:eb28d2410a9df89755926d9637aafe76e02033f83ee1223af7005194a078570b",
+      "summary": "Accept review rev-20261211-001 round 1 for example/catalog"
+    }
+  },
+  "signer_profile": {
+    "id": "machine-mldsa65-ed25519-sha512/v0",
+    "digest": "sha256:0e0264fc4ea40f8b1f4ae5191645541f0ecd1b2c650007c347484af06fb5f5ea"
+  },
+  "proof": {
+    "kind": "machine_mldsa65_ed25519_sha512",
+    "key_id": "seat-key-composite-01",
+    "signature_b64": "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"
+  },
+  "assessment": {
+    "verified_actor": {
+      "id": "reviewer-seat-1",
+      "kind": "seat",
+      "scope": "example-org"
+    },
+    "key_custody": "os-managed",
+    "user_presence": "not-applicable",
+    "user_verification": "not-applicable",
+    "assessed_at": "2026-12-11T13:02:01Z"
+  }
+}
