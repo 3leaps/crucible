@@ -13,7 +13,8 @@ names or digests from the profiled document.
 
 The [examples](examples/) are profiles of synthetic web captures: one in
 bucketed mode, one in exact mode, one with unresolved external and local
-references, and one refusal.
+references, one refusal, and one refusal raised before the format was
+identified (`format: unknown`).
 [rejects/schema](rejects/schema/) holds documents the schema must refuse,
 each one change from an example (for example a free string in a count, an
 unknown key, an exact count in bucketed mode, or a refusal with a message).

@@ -48,9 +48,10 @@
     },
     "format": {
       "enum": [
+        "unknown",
         "web_capture"
       ],
-      "description": "Profiled format. Other formats are reserved for later revisions."
+      "description": "Profiled format. unknown only on a refusal raised before the format was identified. Other formats are reserved for later revisions."
     },
     "level": {
       "enum": [
@@ -142,6 +143,35 @@
           },
           "web_capture": {
             "$ref": "#/$defs/web_capture_exact"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "format": {
+            "const": "unknown"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "outcome": {
+            "const": "refused"
+          },
+          "refusal": {
+            "properties": {
+              "code": {
+                "enum": [
+                  "empty_input",
+                  "encrypted_container",
+                  "max_input_bytes",
+                  "unreadable_container",
+                  "unsupported_container"
+                ]
+              }
+            }
           }
         }
       }

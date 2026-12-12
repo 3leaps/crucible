@@ -40,7 +40,7 @@ entry schema is
 | `level`                           | Disclosure level. v0 defines only `shape`.                                                                                                                |
 | `count_mode`                      | `bucketed` (default): every count is a log2 class. `exact`: every count is an integer.                                                                    |
 | `disclosures`                     | Empty when bucketed; exactly `["exact_counts"]` when exact.                                                                                               |
-| `format`                          | The profiled format. v0 defines `web_capture` (MHTML and WebKit web archives).                                                                            |
+| `format`                          | The profiled format. v0 defines `web_capture` (MHTML and WebKit web archives), and `unknown` for a refusal raised before the format is identified.        |
 | `outcome`                         | `profiled` with a format section, or `refused` with a `refusal`.                                                                                          |
 | `refusal`                         | A closed `{kind, code}` pair. No message and no observed values.                                                                                          |
 
@@ -113,8 +113,15 @@ Size classes are `0`, `lt_1kib`, `lt_64kib`, `lt_1mib`, `lt_16mib`,
 - `document`: `scripts`, `inline_scripts`, `html_subdocuments`,
   `subframe_documents`, `resources`, `visible_words`, `max_tag_depth`,
   `other_tags`, `custom_elements`.
-- `sizes`: size classes of the main document, all stylesheet text, and the
-  whole capture.
+- `sizes`: size classes, all measured after transfer decoding (for
+  example base64 or quoted-printable parts in MHTML), never the container
+  file length:
+  - `main_document`: the decoded bytes of the main document.
+  - `stylesheets`: the UTF-8 length of all stylesheet text (`style`
+    attributes and `style` elements of the main document, and CSS
+    resources), joined with one line feed between parts.
+  - `total`: the decoded bytes of the main document plus every archive
+    resource, including resources of nested frame archives.
 - `offline_complete`: true when no fetch reference is `external`, `file`,
   `missing_cid` or `unresolved`.
 
@@ -139,6 +146,13 @@ comparisons use class order.
 | `limit_exceeded` | `max_input_bytes`, `max_resources`, `max_resource_bytes`, `max_total_bytes`, `max_frame_depth` |
 | `unsupported`    | `non_html_root`, `unsupported_container`                                                       |
 | `encrypted`      | `encrypted_container`                                                                          |
+
+A producer that accepts several formats can refuse before it knows which
+format it has. It then sets `format` to `unknown`, which is valid only with
+`outcome: refused` and one of the codes that can arise before
+identification: `empty_input`, `encrypted_container`, `max_input_bytes`,
+`unreadable_container` or `unsupported_container`. A producer must not
+guess a format it has not identified.
 
 ### Determinism
 

@@ -56,6 +56,7 @@ OPEN_KEYWORDS = {
     "format",
     "patternProperties",
     "propertyNames",
+    "unevaluatedItems",
     "unevaluatedProperties",
     "dependentSchemas",
     "contentMediaType",
@@ -64,17 +65,38 @@ OPEN_KEYWORDS = {
     "$dynamicRef",
     "$anchor",
 }
-SUBSCHEMA_MAPS = ("properties", "$defs")
-SUBSCHEMA_LISTS = ("allOf", "anyOf", "oneOf", "prefixItems")
-SUBSCHEMA_ONE = (
+# Every keyword the proof understands. Anything else is a violation, so a
+# keyword this walker does not model can never open a loophole.
+KNOWN_KEYWORDS = {
+    "$schema",
+    "$id",
+    "$defs",
+    "$ref",
+    "title",
+    "description",
+    "type",
+    "const",
+    "enum",
+    "minimum",
+    "maximum",
+    "properties",
+    "required",
+    "additionalProperties",
     "items",
+    "prefixItems",
     "contains",
+    "minItems",
+    "maxItems",
+    "uniqueItems",
+    "allOf",
+    "anyOf",
+    "oneOf",
     "not",
     "if",
     "then",
     "else",
-    "additionalProperties",
-)
+}
+CLOSED_TYPES = {"object", "array", "integer", "boolean", "string", "null"}
 
 
 def scalar_ok(value):
@@ -92,32 +114,70 @@ def scalar_ok(value):
 
 
 def closed_vocabulary_violations(schema):
-    """Return a list of (json-pointer, rule) violations; empty means proven."""
-    out = []
+    """Return a list of (json-pointer, rule) violations; empty means proven.
 
-    def walk(node, ptr, constrained):
+    Each subschema is walked in one of three modes:
+      value:     it alone decides what the position admits, so it must be
+                 closed by itself: a const, an enum, a local $ref, a type
+                 from CLOSED_TYPES, or a oneOf/anyOf whose branches are all
+                 value-closed.
+      refine:    it is applied together with a closed schema for the same
+                 instance (allOf/oneOf/anyOf branches and then/else under a
+                 closed node, or a property of such a branch that the
+                 enclosing closed object declares), so it can only narrow.
+      condition: it admits nothing by itself (if, not, contains).
+    Open keywords, unknown keywords, external refs, floats and unbounded
+    integers are violations in every mode.
+    """
+    out = []
+    defs = schema.get("$defs") or {}
+
+    def resolve(node):
+        seen = 0
+        while isinstance(node, dict) and "$ref" in node and seen < 16:
+            ref = node["$ref"]
+            if not ref.startswith("#/$defs/"):
+                return None
+            node = defs.get(ref[len("#/$defs/") :])
+            seen += 1
+        return node if isinstance(node, dict) else None
+
+    def types_of(node):
+        t = node.get("type")
+        return [t] if isinstance(t, str) else list(t or [])
+
+    def self_closed(node):
+        types = types_of(node)
+        return (
+            "const" in node
+            or "enum" in node
+            or ("$ref" in node and node["$ref"].startswith("#/$defs/"))
+            or (bool(types) and set(types) <= CLOSED_TYPES)
+        )
+
+    def walk(node, ptr, mode, anchor):
         if not isinstance(node, dict):
-            if node is True:
+            if node is True and mode == "value":
                 out.append((ptr, "true_schema"))
             return
+        for k in sorted(node.keys() - KNOWN_KEYWORDS - OPEN_KEYWORDS):
+            out.append((ptr, "unknown_keyword:" + k))
         for k in sorted(OPEN_KEYWORDS & node.keys()):
             out.append((ptr, "open_keyword:" + k))
         if "$ref" in node and not node["$ref"].startswith("#/$defs/"):
             out.append((ptr, "external_ref"))
-        for key in ("const",):
-            if key in node and not scalar_ok(node[key]):
-                out.append((ptr, "const_value"))
+        if "const" in node and not scalar_ok(node["const"]):
+            out.append((ptr, "const_value"))
         if "enum" in node and not (
             isinstance(node["enum"], list)
             and node["enum"]
             and all(scalar_ok(v) for v in node["enum"])
         ):
             out.append((ptr, "enum_value"))
-        types = node.get("type")
-        types = [types] if isinstance(types, str) else (types or [])
+        types = types_of(node)
         fixed = "const" in node or "enum" in node
-        if "number" in types:
-            out.append((ptr, "number_type"))
+        if set(types) - CLOSED_TYPES:
+            out.append((ptr, "number_type" if "number" in types else "open_type"))
         if "string" in types and not fixed:
             out.append((ptr, "free_string"))
         if "integer" in types and not fixed:
@@ -137,39 +197,87 @@ def closed_vocabulary_violations(schema):
             and node.get("items") is not False
         ):
             out.append((ptr, "open_tuple"))
-        # A leaf position must be constrained by type, const, enum or $ref.
-        if not types and not fixed and "$ref" not in node and not constrained:
-            if not any(
-                k in node
-                for k in SUBSCHEMA_LISTS
-                + (
-                    "if",
-                    "not",
-                    "properties",
-                    "items",
-                    "contains",
-                    "minItems",
-                    "maxItems",
-                )
-            ):
-                out.append((ptr, "unconstrained_position"))
-        for m in SUBSCHEMA_MAPS:
-            for k, sub in sorted((node.get(m) or {}).items()):
-                walk(sub, f"{ptr}/{m}/{k}", False)
-        for m in SUBSCHEMA_LISTS:
-            for i, sub in enumerate(node.get(m) or []):
-                walk(sub, f"{ptr}/{m}/{i}", True)
-        for m in SUBSCHEMA_ONE:
-            if m in node and m != "additionalProperties":
+        if isinstance(node.get("additionalProperties"), dict):
+            out.append(
+                (f"{ptr}/additionalProperties", "schema_valued_additional_properties")
+            )
+
+        closed = self_closed(node)
+        branches = [b for m in ("oneOf", "anyOf") for b in (node.get(m) or [])]
+        if mode == "value" and not closed and not branches and not node.get("allOf"):
+            out.append((ptr, "unconstrained_position"))
+        # A value node closed only by oneOf/anyOf/allOf has each branch
+        # walked as a value below, so every branch must be closed itself.
+
+        # The closed schema that a refinement of this node narrows.
+        here = node if closed else anchor
+        for k, sub in sorted((node.get("$defs") or {}).items()):
+            walk(sub, f"{ptr}/$defs/{k}", "value", None)
+        for k, sub in sorted((node.get("properties") or {}).items()):
+            sub_ptr = f"{ptr}/properties/{k}"
+            if mode == "condition":
+                walk(sub, sub_ptr, "condition", None)
+            elif closed and "object" in types:
+                walk(sub, sub_ptr, "value", None)
+            elif mode == "refine":
+                target = resolve(anchor) if anchor is not None else None
+                declared = (target or {}).get("properties") or {}
+                if (
+                    target is None
+                    or target.get("additionalProperties") is not False
+                    or k not in declared
+                ):
+                    out.append((sub_ptr, "refinement_undeclared_property"))
+                    walk(sub, sub_ptr, "value", None)
+                else:
+                    walk(sub, sub_ptr, "refine", declared[k])
+            else:
+                out.append((sub_ptr, "properties_without_object_type"))
+                walk(sub, sub_ptr, "value", None)
+        for m in ("items",):
+            if m in node:
                 walk(
                     node[m],
                     f"{ptr}/{m}",
-                    m in ("if", "then", "else", "not", "contains"),
+                    "condition" if mode == "condition" else "value",
+                    None,
                 )
-            elif m == "additionalProperties" and isinstance(node.get(m), dict):
-                out.append((f"{ptr}/{m}", "schema_valued_additional_properties"))
+        for i, sub in enumerate(node.get("prefixItems") or []):
+            walk(
+                sub,
+                f"{ptr}/prefixItems/{i}",
+                "condition" if mode == "condition" else "value",
+                None,
+            )
+        for m in ("contains", "not", "if"):
+            if m in node:
+                walk(node[m], f"{ptr}/{m}", "condition", None)
+        for m in ("then", "else"):
+            if m in node:
+                walk(
+                    node[m],
+                    f"{ptr}/{m}",
+                    "condition" if mode == "condition" else "refine",
+                    here,
+                )
+        for i, sub in enumerate(node.get("allOf") or []):
+            sub_mode = (
+                "condition"
+                if mode == "condition"
+                else ("refine" if closed or mode == "refine" else "value")
+            )
+            walk(sub, f"{ptr}/allOf/{i}", sub_mode, here)
+        for m in ("oneOf", "anyOf"):
+            for i, sub in enumerate(node.get(m) or []):
+                if mode == "condition":
+                    sub_mode = "condition"
+                elif closed or mode == "refine":
+                    sub_mode = "refine"
+                else:
+                    sub_mode = "value"
+                walk(sub, f"{ptr}/{m}/{i}", sub_mode, here)
 
-    walk(schema, "#", False)
+    walk(schema, "#", "value", None)
     return out
 
 
@@ -177,41 +285,84 @@ def check_proof(schema):
     violations = closed_vocabulary_violations(schema)
     for ptr, rule in violations:
         fail(f"closed vocabulary: {rule} at {ptr}")
+
     # The proof must catch each class of loophole.
-    mutations = {
-        "free_string": lambda s: s["properties"].__setitem__(
-            "note", {"type": "string"}
+    def put(*path_and_value):
+        *path, key, value = path_and_value
+
+        def mutate(s):
+            node = s
+            for k in path:
+                node = node[k]
+            node[key] = value
+
+        return mutate
+
+    mutations = [
+        ("free_string", put("properties", "note", {"type": "string"})),
+        ("open_object", put("additionalProperties", True)),
+        (
+            "open_keyword:pattern",
+            put("$defs", "x", {"type": "string", "enum": ["a"], "pattern": "^a$"}),
         ),
-        "open_object": lambda s: s.__setitem__("additionalProperties", True),
-        "open_keyword:pattern": lambda s: s["$defs"].__setitem__(
-            "x", {"type": "string", "enum": ["a"], "pattern": "^a$"}
+        (
+            "open_keyword:propertyNames",
+            put(
+                "$defs",
+                "y",
+                {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "propertyNames": {"enum": ["a"]},
+                },
+            ),
         ),
-        "open_keyword:propertyNames": lambda s: s["$defs"].__setitem__(
-            "y",
-            {
-                "type": "object",
-                "additionalProperties": False,
-                "propertyNames": {"enum": ["a"]},
-            },
+        (
+            "schema_valued_additional_properties",
+            put("additionalProperties", {"enum": ["1"]}),
         ),
-        "schema_valued_additional_properties": lambda s: s.__setitem__(
-            "additionalProperties", {"enum": ["1"]}
+        ("unbounded_integer", put("$defs", "uint", {"type": "integer", "minimum": 0})),
+        (
+            "number_type",
+            put("$defs", "uint", {"type": "number", "minimum": 0, "maximum": 1}),
         ),
-        "unbounded_integer": lambda s: s["$defs"].__setitem__(
-            "uint", {"type": "integer", "minimum": 0}
+        ("enum_value", put("$defs", "size_class", {"enum": ["0", 1.5]})),
+        (
+            "external_ref",
+            put(
+                "properties",
+                "rules_revision",
+                {"$ref": "https://example.invalid/x.json"},
+            ),
         ),
-        "number_type": lambda s: s["$defs"].__setitem__(
-            "uint", {"type": "number", "minimum": 0, "maximum": 1}
+        ("untyped_array", put("$defs", "z", {"type": "array"})),
+        # Typeless positions that look constrained but admit any string.
+        (
+            "unconstrained_position",
+            put("properties", "note", {"properties": {"a": {"const": "x"}}}),
         ),
-        "enum_value": lambda s: s["$defs"].__setitem__(
-            "size_class", {"enum": ["0", 1.5]}
+        ("unconstrained_position", put("properties", "note", {"not": {"const": "x"}})),
+        ("unconstrained_position", put("properties", "note", {"minItems": 0})),
+        (
+            "unconstrained_position",
+            put("properties", "note", {"oneOf": [{"const": "a"}, {}]}),
         ),
-        "external_ref": lambda s: s["properties"].__setitem__(
-            "rules_revision", {"$ref": "https://example.invalid/x.json"}
+        ("true_schema", put("properties", "note", {"anyOf": [{"const": "a"}, True]})),
+        (
+            "unknown_keyword:dependentRequired",
+            put("$defs", "uint", "dependentRequired", {}),
         ),
-        "untyped_array": lambda s: s["$defs"].__setitem__("z", {"type": "array"}),
-    }
-    for rule, mutate in mutations.items():
+        (
+            "open_keyword:unevaluatedItems",
+            put("properties", "capabilities", "unevaluatedItems", True),
+        ),
+        (
+            "refinement_undeclared_property",
+            put("allOf", 1, "then", "properties", "note", {"minItems": 0}),
+        ),
+        ("open_type", put("$defs", "w", {"type": ["boolean", "texty"]})),
+    ]
+    for rule, mutate in mutations:
         mutated = copy.deepcopy(schema)
         mutate(mutated)
         found = {r for _, r in closed_vocabulary_violations(mutated)}
