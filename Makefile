@@ -29,13 +29,13 @@ SFETCH_CACHE_DIR ?= $(CURDIR)/.cache/sfetch
 export PATH := $(BIN_DIR):$(PATH)
 
 # Pinned tool versions (repo-local bootstrap; never float)
-SFETCH_VERSION := v0.4.12
+SFETCH_VERSION := v0.4.17
 # Immutable sfetch revision containing bootstrap-sfetch-verified.sh, coupled to
 # SFETCH_VERSION through the engine's fail-closed supported-version range.
-SFETCH_ENGINE_SHA := bd0e7a0e68ef5a3dc7cda862fc74e4e8bc5125f8
-SFETCH_ENGINE_SHA256 := 6114b7b6c1b4f01b5dcab55de635127301a09bc456eb9094656810300b363532
+SFETCH_ENGINE_SHA := 9776f484148ca9fffb9630cdfcf7a04910ffd102
+SFETCH_ENGINE_SHA256 := d2a1590de759222c77ffbe7528e684a3304489b992afd6ec8c5fcd607208d679
 SFETCH_ENGINE_REPO := 3leaps/sfetch
-GONEAT_VERSION ?= v0.6.11
+GONEAT_VERSION ?= v0.6.12
 # Validate meta-schemas against goneat's embedded copies; no network fetches.
 GONEAT_OFFLINE_SCHEMA_VALIDATION ?= true
 export GONEAT_OFFLINE_SCHEMA_VALIDATION
