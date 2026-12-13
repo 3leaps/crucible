@@ -345,7 +345,10 @@ reserved or aliasing spellings without normalizing them or promoting them into
 valid resolution inputs), `kind` (using the `read_dir` vocabulary), `depth`, and
 `descent`. Under `containment/v0`, because the start `name` may traverse a
 relative symlink, the leading components of `observed_path` can differ from the
-caller's request `name`. By default (`include_identity` omitted or `false`),
+caller's request `name`; every leading start-prefix component MUST still be a
+verified raw stored entry name rather than an unverified caller request
+spelling (see the start-prefix verification refusal rule below). By default
+(`include_identity` omitted or `false`),
 entries omit object identity and return exactly `(observed_path, kind, depth,
 descent)`. When a caller opts in with `include_identity: true`, every returned
 entry MUST carry `identity` using the same `object_identity` representation as
@@ -404,6 +407,28 @@ particular:
   (including a same-device bind mount) during descent yields `policy_denied` /
   `cross_device`; an adapter that cannot enforce `no_xdev` refuses before acting
   with `unsupported_capability`.
+- When resolving the start `name` traverses an ancestor directory where the
+  caller's permissions or platform/filesystem capabilities cannot verify a
+  start-prefix component's stored spelling without falling back to the
+  unverified request name — either because the caller has search permission
+  (sufficient for `read_dir` under F1/F3) but lacks permission to list that
+  ancestor and the platform provides no handle-based stored-name query under
+  those permissions, or because the platform provides neither a handle-based
+  stored-name query nor a usable object identity to correlate a listable
+  ancestor's directory entries against the held child — an implementation MAY
+  refuse the walk before enumeration with `unsupported_capability`, no partial
+  entries, and `observed_path` omitted (for example, on non-Apple Unix below a
+  search-only ancestor for non-ASCII names, ASCII names with letters in a
+  case-insensitive directory, or ASCII names without letters that contain `~`,
+  a possible FAT short name). Implementations MUST NOT substitute unverified
+  request spellings into `observed_path`. Where an implementation enforces this
+  refusal boundary, it MUST state the boundary in its capability claim (prose
+  disclosure in the conformance claim is sufficient; no new schema field is
+  required) and cover it with native graded controls on each graded platform
+  cell where the refusal path is reachable (refusal of an unverifiable start
+  spelling alongside success for a verifiable control and a listable ancestor),
+  or explicitly state in the claim where a fallback refusal path is unexercised
+  on graded cells.
 - An entry observed as a directory that turns out to be a symlink, special
   object, or non-directory when opened for required descent refuses the whole
   walk (`policy_denied` / `link_refused`, `policy_denied` / `special_file`, or
