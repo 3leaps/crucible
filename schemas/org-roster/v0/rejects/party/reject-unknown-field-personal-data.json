@@ -1,0 +1,13 @@
+{
+  "capabilities": [
+    "contract: org-roster/v0"
+  ],
+  "record_type": "party",
+  "party_id": "human-alpha",
+  "kind": "human",
+  "display_name": "Human Alpha",
+  "status": "active",
+  "updated": "2026-12-01T12:00:00Z",
+  "legal_capacity": "full",
+  "birth_date": "1990-01-01"
+}

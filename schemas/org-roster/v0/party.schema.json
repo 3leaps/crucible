@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:org-roster/v0/party.schema.json",
+  "title": "Party",
+  "description": "A party that can appear in an organisation: a human, an agent seat, or a legal entity. Structural invariants: an agent seat is never a legal party and always names both the human or legal entity accountable for its actions (accountable_party) and who provisions and operates its runtime (operated_by), which are distinct relations.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "capabilities",
+    "record_type",
+    "party_id",
+    "kind",
+    "display_name",
+    "status",
+    "updated"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "description": "Host-less capability tokens. Must include the exact opaque contract token.",
+      "items": {
+        "type": "string"
+      },
+      "contains": {
+        "const": "contract: org-roster/v0"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "record_type": {
+      "const": "party"
+    },
+    "party_id": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/party-id"
+    },
+    "kind": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/party-kind"
+    },
+    "display_name": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/display-name"
+    },
+    "status": {
+      "enum": [
+        "active",
+        "inactive",
+        "retired"
+      ]
+    },
+    "legal_capacity": {
+      "enum": [
+        "full",
+        "limited",
+        "undetermined"
+      ],
+      "description": "Humans only. full means a legally capable adult for the relevant jurisdiction. Absent or anything other than full fails closed for governance or legal-capacity checks requiring full legal capacity. No birth date or personal data is recorded."
+    },
+    "accountable_party": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/non-agent-party-ref",
+      "description": "Agent seats only, required. The human or legal entity answerable for this seat's actions (the supervisor who approves its requests). Recorded explicitly; never inferred from a reporting line."
+    },
+    "seat_class": {
+      "enum": [
+        "unknown",
+        "live",
+        "headless",
+        "hosted"
+      ],
+      "description": "Agent seats only, optional. Values of the agent-seat-class classifier dimension."
+    },
+    "entity_class": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/slug",
+      "description": "Legal entities only, optional. Free vocabulary such as company or nonprofit."
+    },
+    "jurisdiction": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,3})?$",
+      "description": "Legal entities only, optional. ISO 3166 country or subdivision code."
+    },
+    "external_refs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "system",
+          "ref"
+        ],
+        "properties": {
+          "system": {
+            "$ref": "contract:org-roster/v0/common.schema.json#/$defs/slug"
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      },
+      "description": "Opaque pointers into other systems (identity provider, seat registry). The contract never stores credentials."
+    },
+    "note": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/note"
+    },
+    "updated": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/instant"
+    },
+    "operated_by": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/operator-ref",
+      "description": "Agent seats only, required. The party or unit that provisions and runs the seat's runtime, and can attest that the seat is genuine and running on approved infrastructure. Distinct from accountable_party."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "human"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "accountable_party": false,
+          "seat_class": false,
+          "entity_class": false,
+          "jurisdiction": false,
+          "party_id": {
+            "not": {
+              "pattern": "^agent-"
+            }
+          },
+          "operated_by": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "agent_seat"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "accountable_party",
+          "operated_by"
+        ],
+        "properties": {
+          "legal_capacity": false,
+          "entity_class": false,
+          "jurisdiction": false,
+          "party_id": {
+            "pattern": "^agent-[a-z0-9]+(-[a-z0-9]+)*$",
+            "minLength": 3,
+            "maxLength": 64
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "legal_entity"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "legal_capacity": false,
+          "accountable_party": false,
+          "seat_class": false,
+          "party_id": {
+            "not": {
+              "pattern": "^agent-"
+            }
+          },
+          "operated_by": false
+        }
+      }
+    }
+  ]
+}

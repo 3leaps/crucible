@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:org-roster/v0/availability.schema.json",
+  "title": "Availability Window",
+  "description": "A window during which a party is NOT available to act. Absence of a record means available. Only a coarse class is stored, never a free-text reason (no health or personal data). An open-ended window requires review_by so it cannot linger unseen.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "capabilities",
+    "record_type",
+    "window_id",
+    "party",
+    "unavailability",
+    "basis",
+    "declared_by",
+    "status",
+    "window",
+    "updated"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "description": "Host-less capability tokens. Must include the exact opaque contract token.",
+      "items": {
+        "type": "string"
+      },
+      "contains": {
+        "const": "contract: org-roster/v0"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "record_type": {
+      "const": "availability"
+    },
+    "window_id": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/record-id"
+    },
+    "party": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/party-ref"
+    },
+    "unavailability": {
+      "enum": [
+        "planned_absence",
+        "unplanned_absence",
+        "unreachable",
+        "suspended"
+      ],
+      "description": "planned_absence covers out-of-office and leave. suspended means authority is withdrawn even if the party is reachable."
+    },
+    "basis": {
+      "enum": [
+        "declared",
+        "observed"
+      ],
+      "description": "declared by a person or supervisor; observed by a system such as a missed escalation."
+    },
+    "declared_by": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/party-ref"
+    },
+    "status": {
+      "enum": [
+        "active",
+        "cancelled"
+      ]
+    },
+    "window": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/window"
+    },
+    "review_by": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/instant"
+    },
+    "note": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/note"
+    },
+    "updated": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/instant"
+    }
+  },
+  "anyOf": [
+    {
+      "properties": {
+        "window": {
+          "required": [
+            "until"
+          ]
+        }
+      }
+    },
+    {
+      "required": [
+        "review_by"
+      ]
+    }
+  ]
+}

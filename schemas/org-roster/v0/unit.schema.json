@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:org-roster/v0/unit.schema.json",
+  "title": "Unit",
+  "description": "An organisational unit: the whole organisation, a department, a team, or a pool (a named set of eligible parties, such as the parties eligible to approve a class of action). Hierarchy is by parent_unit and must be acyclic (consumer-enforced). Optional agent_approval is inherited down the tree; locked_off cannot be relaxed by descendants. When the whole path is unset, the effective value is default_off.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "capabilities",
+    "record_type",
+    "unit_id",
+    "unit_kind",
+    "display_name",
+    "status",
+    "updated"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "description": "Host-less capability tokens. Must include the exact opaque contract token.",
+      "items": {
+        "type": "string"
+      },
+      "contains": {
+        "const": "contract: org-roster/v0"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "record_type": {
+      "const": "unit"
+    },
+    "unit_id": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/unit-id"
+    },
+    "unit_kind": {
+      "enum": [
+        "organization",
+        "department",
+        "team",
+        "pool",
+        "other"
+      ]
+    },
+    "display_name": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/display-name"
+    },
+    "parent_unit": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/unit-id"
+    },
+    "legal_entity": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/party-ref",
+      "description": "Optional legal entity this unit belongs to. Its kind must be legal_entity (consumer-enforced)."
+    },
+    "status": {
+      "enum": [
+        "active",
+        "inactive",
+        "retired"
+      ]
+    },
+    "note": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/note"
+    },
+    "updated": {
+      "$ref": "contract:org-roster/v0/common.schema.json#/$defs/instant"
+    },
+    "agent_approval": {
+      "enum": [
+        "allowed",
+        "default_off",
+        "locked_off"
+      ],
+      "description": "Whether agent seats may approve under this unit. Inherited down the unit tree. allowed: agents may be eligible, subject to the escalation policy and any per-delegation human-confirmation requirement. default_off: agents may not approve here, but a descendant may set allowed. locked_off: agents may not approve here, and descendants cannot set allowed or default_off. When omitted, inherit the parent; when the whole path is unset, effective default_off. A security or sensitive-data estate typically sets default_off or locked_off at the organisation unit."
+    }
+  }
+}

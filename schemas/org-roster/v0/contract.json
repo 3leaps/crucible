@@ -1,0 +1,13 @@
+{
+  "capability": "contract: org-roster/v0",
+  "entry_schema": "roster-record.schema.json",
+  "object_schemas": {
+    "availability": "availability.schema.json",
+    "membership": "membership.schema.json",
+    "party": "party.schema.json",
+    "reporting_line": "reporting-line.schema.json",
+    "roster_snapshot": "roster-snapshot.schema.json",
+    "unit": "unit.schema.json"
+  },
+  "status": "proposed"
+}

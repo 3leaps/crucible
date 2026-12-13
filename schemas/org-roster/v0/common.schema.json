@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:org-roster/v0/common.schema.json",
+  "title": "Org Roster common definitions",
+  "description": "Shared definitions for contract: org-roster/v0. Time is strict RFC 3339 instants; windows are half-open [from, until). Ordering (until after from) is consumer-enforced.",
+  "$defs": {
+    "party-id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9._-]{0,63}$",
+      "not": {
+        "pattern": "^run-"
+      },
+      "description": "Opaque party id: lowercase letter first, then lowercase letters, digits, dot, underscore or hyphen, 1-64 characters. The run- prefix is reserved for bounded runs, which are never parties. The agent- prefix is reserved for agent seats (enforced with party kind)."
+    },
+    "party-kind": {
+      "enum": [
+        "human",
+        "agent_seat",
+        "legal_entity"
+      ],
+      "description": "Closed party kinds. Only human and legal_entity can be legally recognised; an agent seat is never a legal party."
+    },
+    "party-ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "description": "Typed reference to a party. The kind is carried so structural rules on party kinds hold without resolving the id.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/party-kind"
+        },
+        "id": {
+          "$ref": "#/$defs/party-id"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "agent_seat"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "pattern": "^agent-[a-z0-9]+(-[a-z0-9]+)*$",
+                "minLength": 3,
+                "maxLength": 64
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "id": {
+                "not": {
+                  "pattern": "^agent-"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "non-agent-party-ref": {
+      "description": "A party reference that is a human or legal entity, never an agent seat.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/party-ref"
+        },
+        {
+          "properties": {
+            "kind": {
+              "enum": [
+                "human",
+                "legal_entity"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "unit-id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$",
+      "maxLength": 128,
+      "description": "Lowercase unit id: segments of a-z and 0-9 joined by single '.', '_', '/' or '-'."
+    },
+    "record-id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._:-]{0,127}$",
+      "description": "Opaque id of a stored roster record (membership, reporting line, or availability window), unique per record type."
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*([._-][a-z0-9]+)*$",
+      "maxLength": 64,
+      "description": "Lowercase token for consumer-defined vocabularies such as entity_class and external_refs.system."
+    },
+    "display-name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "instant": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$",
+      "description": "Strict RFC 3339 instant with Z or a numeric UTC offset and up to microsecond precision (0-6 fractional digits). Bare dates and sub-microsecond precision are rejected."
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from"
+      ],
+      "description": "Half-open validity window [from, until). Omitting until means open-ended; consumers that require a bounded record say so. until must be after from (consumer-enforced).",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/instant"
+        },
+        "until": {
+          "$ref": "#/$defs/instant"
+        }
+      }
+    },
+    "note": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "operator-ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "description": "Who provisions and runs an agent seat's runtime: a human or legal entity, or a unit (typically a platform or operations team). Never an agent seat, and never the seat itself. Distinct from accountable_party, who is answerable for the seat's actions.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "party",
+            "unit"
+          ]
+        },
+        "party": {
+          "$ref": "#/$defs/non-agent-party-ref"
+        },
+        "unit_id": {
+          "$ref": "#/$defs/unit-id"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "party"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "party"
+            ],
+            "properties": {
+              "unit_id": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "unit"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "unit_id"
+            ],
+            "properties": {
+              "party": false
+            }
+          }
+        }
+      ]
+    }
+  }
+}
