@@ -59,9 +59,10 @@ def run_goneat(args: list[str]) -> subprocess.CompletedProcess[str]:
         raise RuntimeError("goneat is required on PATH")
     return subprocess.run(
         [goneat, *args],
-        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
 
