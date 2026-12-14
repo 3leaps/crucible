@@ -36,9 +36,9 @@ who reports to whom, and when a party is unavailable**. It does **not** carry:
   compensation, health information, or free-text absence reasons).
 - Resource ownership, stewardship, or usage assignments (governed by a separate
   contract or profile; see [ADR-0022](../decisions/ADR-0022-org-roster-and-authority-delegation-contracts.md)).
-- Delegation grants or escalation chains (planned for a separate companion
-  `authority-delegation/v0` contract that will reference `org-roster/v0` one
-  way).
+- Delegation grants or escalation chains (defined by the companion
+  [Authority Delegation Contract](authority-delegation-contract.md), which
+  references `org-roster/v0` one way).
 
 ## Wire documents
 

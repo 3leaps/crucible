@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:authority-delegation/v0/common.schema.json",
+  "title": "Authority Delegation common definitions",
+  "description": "Shared definitions for contract: authority-delegation/v0. Reuses party, unit, record-id, window, instant, slug, and note primitives from contract: org-roster/v0 via exact schema ID.",
+  "$defs": {
+    "action-list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true,
+      "description": "Consumer-defined, scoped action tokens.",
+      "items": {
+        "$ref": "contract:org-roster/v0/common.schema.json#/$defs/slug"
+      }
+    },
+    "resource-selector": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "match"
+      ],
+      "description": "Which resources a delegation or escalation policy covers: every resource of a kind, or a listed set of opaque ids.",
+      "properties": {
+        "kind": {
+          "$ref": "contract:org-roster/v0/common.schema.json#/$defs/slug"
+        },
+        "match": {
+          "enum": [
+            "all",
+            "listed"
+          ]
+        },
+        "ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "match": {
+                "const": "listed"
+              }
+            },
+            "required": [
+              "match"
+            ]
+          },
+          "then": {
+            "required": [
+              "ids"
+            ]
+          },
+          "else": {
+            "properties": {
+              "ids": false
+            }
+          }
+        }
+      ]
+    },
+    "decision-ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision_id"
+      ],
+      "description": "Optional pointer to an approval-decision/v0 envelope carrying approval evidence. A decision pointer alone grants no authority; enforcement points verify issuer authority and envelope signatures independently.",
+      "properties": {
+        "decision_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}

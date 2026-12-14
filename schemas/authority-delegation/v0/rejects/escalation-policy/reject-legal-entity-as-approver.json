@@ -1,0 +1,66 @@
+{
+  "capabilities": [
+    "contract: authority-delegation/v0"
+  ],
+  "record_type": "escalation-policy",
+  "policy_id": "p-approve-documents",
+  "applies_to": {
+    "actions": [
+      "approve"
+    ],
+    "resources": [
+      {
+        "kind": "document",
+        "match": "all"
+      }
+    ]
+  },
+  "allowed_party_kinds": [
+    "human",
+    "legal_entity"
+  ],
+  "exclude_requester": true,
+  "steps": [
+    {
+      "target": {
+        "kind": "designated"
+      },
+      "wait_seconds": 3600
+    },
+    {
+      "target": {
+        "kind": "delegate",
+        "require_approved": true
+      },
+      "wait_seconds": 1800
+    },
+    {
+      "target": {
+        "kind": "supervisor",
+        "levels": 1,
+        "line_kind": "primary"
+      },
+      "wait_seconds": 3600
+    },
+    {
+      "target": {
+        "kind": "unit",
+        "unit_id": "example-co/operations/approvers",
+        "select": "any_member"
+      },
+      "wait_seconds": 7200
+    }
+  ],
+  "fallback": {
+    "outcome": "deny",
+    "notify": [
+      {
+        "kind": "human",
+        "id": "human-alpha"
+      }
+    ]
+  },
+  "max_total_seconds": 86400,
+  "status": "active",
+  "updated": "2026-12-01T12:00:00Z"
+}

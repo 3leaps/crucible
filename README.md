@@ -117,6 +117,7 @@ This is a **reference-based model**—we don't sync standards into repositories.
 │   ├── data-artifact/v0/      # Portable data artifact contract
 │   ├── sourcerender/v0/       # Evidence-backed reductions and domain profiles (proposed)
 │   ├── org-roster/v0/         # Organisational parties, units, memberships, reporting, availability (proposed)
+│   ├── authority-delegation/v0/ # Standing delegations, escalation policies, deterministic resolution (proposed)
 │   ├── data-acquisition/v0/   # Source policy, acquisition scope and registration (proposed)
 │   ├── durable-index/v0/      # Object-inventory snapshots, observation plans (proposed)
 │   ├── durable-queue/v0/      # At-least-once queue envelope, ledger, profile (proposed)
@@ -314,6 +315,10 @@ The [SourceRender Contract](docs/standards/sourcerender-contract.md) describes h
 ### Proposed Org Roster contract
 
 The [Org Roster Contract](docs/standards/org-roster-contract.md) defines portable, effective-dated records for organisational parties, units, memberships, reporting lines, and coarse unavailability windows. The [proposed v0 schemas and examples](schemas/org-roster/v0/README.md) validate standalone under Draft 2020-12.
+
+### Proposed Authority Delegation contract
+
+The [Authority Delegation Contract](docs/standards/authority-delegation-contract.md) defines bounded delegation grants, ordered escalation policies, deterministic candidate eligibility, and durable step progression over a companion `org-roster/v0` roster. The [proposed v0 schemas, examples, and normative vectors](schemas/authority-delegation/v0/README.md) validate offline under Draft 2020-12 `id-strict` resolution.
 
 ### Experimental data acquisition contract
 

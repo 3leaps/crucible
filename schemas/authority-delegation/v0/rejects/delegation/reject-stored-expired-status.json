@@ -1,0 +1,42 @@
+{
+  "capabilities": [
+    "contract: authority-delegation/v0"
+  ],
+  "record_type": "delegation",
+  "delegation_id": "d-bravo-charlie",
+  "grantor": {
+    "kind": "human",
+    "id": "human-bravo"
+  },
+  "delegate": {
+    "kind": "human",
+    "id": "human-charlie"
+  },
+  "scope": {
+    "actions": [
+      "approve"
+    ],
+    "resources": [
+      {
+        "kind": "document",
+        "match": "all"
+      }
+    ]
+  },
+  "validity": {
+    "from": "2026-12-01T00:00:00Z",
+    "until": "2026-12-31T00:00:00Z"
+  },
+  "redelegation": {
+    "allowed": false
+  },
+  "approval": {
+    "approved_by": {
+      "kind": "human",
+      "id": "human-alpha"
+    },
+    "approved_at": "2026-12-01T09:00:00Z"
+  },
+  "status": "expired",
+  "updated": "2026-12-01T12:00:00Z"
+}
