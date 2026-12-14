@@ -208,6 +208,54 @@ def synthetic_sign_machine(digest: str, key_id: str) -> str:
     return base64.b64encode(hashlib.sha256(msg).digest()).decode("ascii")
 
 
+COMPOSITE_PROOF_SUITE_URN = "urn:3leaps:crucible:identity-evidence:proof-suite:mldsa65-ed25519-sha512-rfc10073-strict:v0"
+COMPOSITE_KEY_REP_URN = (
+    "urn:3leaps:crucible:identity-evidence:key-rep:mldsa65-ed25519-raw:v0"
+)
+COMPOSITE_SIG_BYTES = 3373
+COMPOSITE_SIG_B64_LEN = 4500
+
+
+def synthetic_sign_machine_composite(digest: str, key_id: str) -> str:
+    """Synthetic offline binding helper for 3,373-byte composite signatures (4,500-char padded Base64)."""
+    seed = hashlib.sha256(
+        f"machine-mldsa65-ed25519-sha512|{digest}|{key_id}".encode("utf-8")
+    ).digest()
+    buf = bytearray()
+    ctr = 0
+    while len(buf) < COMPOSITE_SIG_BYTES:
+        buf.extend(hashlib.sha256(seed + ctr.to_bytes(4, "big")).digest())
+        ctr += 1
+    sig_b64 = base64.b64encode(bytes(buf[:COMPOSITE_SIG_BYTES])).decode("ascii")
+    assert len(sig_b64) == COMPOSITE_SIG_B64_LEN and sig_b64.endswith("==")
+    return sig_b64
+
+
+def classify_composite_verification(
+    suite_id: str,
+    permitted_suites: set[str],
+    sig_b64: str,
+    expected_sig_b64: str,
+    context: bytes = b"",
+) -> str:
+    """Distinctly classify composite verification outcomes (unsupported_suite vs invalid_proof)."""
+    if suite_id != COMPOSITE_PROOF_SUITE_URN or suite_id not in permitted_suites:
+        return "unsupported_suite"
+    if len(context) > 255:
+        return "invalid_proof"
+    if len(sig_b64) != COMPOSITE_SIG_B64_LEN or not sig_b64.endswith("=="):
+        return "invalid_proof"
+    try:
+        raw = base64.b64decode(sig_b64, validate=True)
+    except Exception:
+        return "invalid_proof"
+    if len(raw) != COMPOSITE_SIG_BYTES:
+        return "invalid_proof"
+    if sig_b64 != expected_sig_b64:
+        return "invalid_proof"
+    return "accepted"
+
+
 def compute_request_fingerprint(request: dict) -> str:
     proj = {
         "audience": request["audience"],
@@ -411,6 +459,21 @@ def verify_proof(
     elif proof["kind"] == "machine_ed25519":
         expected_sig = synthetic_sign_machine(expected_digest, key_id)
         require(proof["signature_b64"] == expected_sig, "wrong_principal")
+        tuple_obs = {
+            "key_custody": enrollment["key_custody"],
+            "user_presence": "not-applicable",
+            "user_verification": "not-applicable",
+        }
+    elif proof["kind"] == "machine_mldsa65_ed25519_sha512":
+        sig_b64 = proof["signature_b64"]
+        require(
+            len(sig_b64) == COMPOSITE_SIG_B64_LEN and sig_b64.endswith("=="),
+            "wrong_principal",
+        )
+        raw_sig = base64.b64decode(sig_b64, validate=True)
+        require(len(raw_sig) == COMPOSITE_SIG_BYTES, "wrong_principal")
+        expected_sig = synthetic_sign_machine_composite(expected_digest, key_id)
+        require(sig_b64 == expected_sig, "wrong_principal")
         tuple_obs = {
             "key_custody": enrollment["key_custody"],
             "user_presence": "not-applicable",
@@ -1418,6 +1481,7 @@ def main():
         "proof_webauthn",
         "proof_secure_enclave",
         "proof_machine_ed25519",
+        "proof_machine_mldsa65_ed25519_sha512",
     ):
         require(
             exc_schema["$defs"][key] == ad_schema["$defs"][key],
@@ -1456,6 +1520,14 @@ def main():
         (
             AD_BASE / "approval-decision.schema.json",
             AD_BASE / "examples/approval-decision-machine.json",
+        ),
+        (
+            AD_BASE / "signer-profile-registry.schema.json",
+            AD_BASE / "examples/signer-profile-registry-composite.json",
+        ),
+        (
+            AD_BASE / "approval-decision.schema.json",
+            AD_BASE / "examples/approval-decision-machine-composite.json",
         ),
         (
             AD_BASE / "approval-decision.schema.json",
@@ -3414,6 +3486,158 @@ def main():
         ),
         "lifetime_forbidden",
         exercised,
+    )
+
+    # 4b. Composite ML-DSA-65 + Ed25519 additive proof arm and outcome controls
+    comp_reg_path = AD_BASE / "examples/signer-profile-registry-composite.json"
+    comp_reg_raw = comp_reg_path.read_bytes()
+    comp_reg = strict_load(comp_reg_raw)
+    comp_reg_digest = sha256_ref(comp_reg_raw)
+    comp_profiles = {p["profile_id"]: p for p in comp_reg["profiles"]}
+    comp_profile = comp_profiles["machine-mldsa65-ed25519-sha512/v0"]
+    require(
+        COMPOSITE_PROOF_SUITE_URN in comp_profile["verification_profile_refs"]
+        and COMPOSITE_KEY_REP_URN in comp_profile["verification_profile_refs"],
+        "composite_profile_refs_missing",
+    )
+    comp_dec_path = AD_BASE / "examples/approval-decision-machine-composite.json"
+    comp_dec = strict_load(comp_dec_path.read_bytes())
+    comp_enrolled = dict(enrolled)
+    comp_enrolled["seat-key-composite-01"] = {
+        "principal": {
+            "kind": "seat",
+            "scope": "example-org",
+            "id": "reviewer-seat-1",
+        },
+        "key_custody": "os-managed",
+    }
+    comp_actor, comp_tuple, comp_digest = verify_proof(
+        comp_dec["domain"],
+        comp_dec["intent"],
+        jcs_canonical(comp_dec["intent"]),
+        comp_dec["signer_profile"],
+        comp_dec["proof"],
+        comp_reg_digest,
+        comp_profiles,
+        comp_enrolled,
+        renderer_keys,
+    )
+    require(
+        comp_actor["id"] == "reviewer-seat-1"
+        and comp_tuple["user_presence"] == "not-applicable"
+        and comp_tuple["user_verification"] == "not-applicable",
+        "composite_positive_verify",
+    )
+    # Schema rejects short (88-char, 4096-char), unpadded, and non-canonical trailing-bit base64
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = pathlib.Path(tmpdir) / "bad-composite.json"
+        for bad_sig in (
+            base64.b64encode(b"\x00" * 64).decode("ascii"),
+            "A" * 4096,
+            "A" * 4500,
+            "A" * 4497 + "B==",
+        ):
+            bad_dec = copy.deepcopy(comp_dec)
+            bad_dec["proof"]["signature_b64"] = bad_sig
+            tmp_path.write_text(json.dumps(bad_dec), encoding="utf-8")
+            require(
+                not shape_file(AD_BASE / "approval-decision.schema.json", tmp_path),
+                "composite_bad_length_accepted",
+            )
+    # Legacy proof/profile substitution refused both ways
+    sub_ed_under_comp = copy.deepcopy(comp_dec)
+    sub_ed_under_comp["proof"] = {
+        "kind": "machine_ed25519",
+        "key_id": "seat-key-composite-01",
+        "signature_b64": synthetic_sign_machine(comp_digest, "seat-key-composite-01"),
+    }
+    try:
+        verify_proof(
+            sub_ed_under_comp["domain"],
+            sub_ed_under_comp["intent"],
+            jcs_canonical(sub_ed_under_comp["intent"]),
+            sub_ed_under_comp["signer_profile"],
+            sub_ed_under_comp["proof"],
+            comp_reg_digest,
+            comp_profiles,
+            comp_enrolled,
+            renderer_keys,
+        )
+        raise Refusal("composite_substitution_ed_accepted")
+    except Refusal as exc:
+        require(str(exc) == "unknown_signer_profile", "composite_substitution_reason")
+
+    sub_comp_under_ed = copy.deepcopy(comp_dec)
+    sub_comp_under_ed["signer_profile"]["id"] = "machine-ed25519/v0"
+    try:
+        verify_proof(
+            sub_comp_under_ed["domain"],
+            sub_comp_under_ed["intent"],
+            jcs_canonical(sub_comp_under_ed["intent"]),
+            sub_comp_under_ed["signer_profile"],
+            sub_comp_under_ed["proof"],
+            comp_reg_digest,
+            comp_profiles,
+            comp_enrolled,
+            renderer_keys,
+        )
+        raise Refusal("composite_substitution_comp_accepted")
+    except Refusal as exc:
+        require(str(exc) == "unknown_signer_profile", "composite_substitution_reason")
+
+    # Distinct unsupported_suite vs invalid_proof outcomes
+    valid_sig = comp_dec["proof"]["signature_b64"]
+    tampered_sig = ("B" if valid_sig[0] != "B" else "C") + valid_sig[1:]
+    require(
+        classify_composite_verification(
+            COMPOSITE_PROOF_SUITE_URN, set(), valid_sig, valid_sig
+        )
+        == "unsupported_suite",
+        "composite_policy_unsupported",
+    )
+    require(
+        classify_composite_verification(
+            "urn:example:unknown-suite:v0",
+            {COMPOSITE_PROOF_SUITE_URN},
+            valid_sig,
+            valid_sig,
+        )
+        == "unsupported_suite",
+        "composite_unknown_suite",
+    )
+    require(
+        classify_composite_verification(
+            COMPOSITE_PROOF_SUITE_URN,
+            {COMPOSITE_PROOF_SUITE_URN},
+            tampered_sig,
+            valid_sig,
+        )
+        == "invalid_proof",
+        "composite_tampered_invalid",
+    )
+    require(
+        classify_composite_verification(
+            COMPOSITE_PROOF_SUITE_URN,
+            {COMPOSITE_PROOF_SUITE_URN},
+            valid_sig,
+            valid_sig,
+            context=b"x" * 256,
+        )
+        == "invalid_proof",
+        "composite_overlong_context",
+    )
+    require(
+        classify_composite_verification(
+            COMPOSITE_PROOF_SUITE_URN,
+            {COMPOSITE_PROOF_SUITE_URN},
+            valid_sig,
+            valid_sig,
+            context=b"3leaps.approval-decision.v0",
+        )
+        == "accepted",
+        "composite_valid_context",
     )
 
     # 5. Assert documented refusal reasons parity across both standards

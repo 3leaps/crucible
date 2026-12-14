@@ -110,7 +110,8 @@
             "sk_ssh",
             "webauthn",
             "secure_enclave",
-            "machine_ed25519"
+            "machine_ed25519",
+            "machine_mldsa65_ed25519_sha512"
           ]
         },
         "supported_platforms": {

@@ -45,11 +45,15 @@ verification time:
   verifiers derive those properties solely from verified signature or
   attestation bytes and record the outcome only in the verifier-derived
   `assessment`.
-- **Machine signers:** `machine-ed25519/v0` represents an enrolled delegated
-  service or seat principal. It supplies zero evidence of human presence or
-  human user verification (`user-presence: not-applicable`,
-  `user-verification: not-applicable`). A policy requiring a separately
-  verifiable human decision MUST refuse a machine-only record.
+- **Machine signers:** `machine-ed25519/v0` (and the proposed composite
+  `machine-mldsa65-ed25519-sha512/v0` profile documented in
+  [`composite-mldsa65-ed25519-profile.md`](composite-mldsa65-ed25519-profile.md))
+  represent enrolled delegated service or seat principals. They supply zero
+  evidence of human presence or human user verification
+  (`user-presence: not-applicable`, `user-verification: not-applicable`). A
+  policy requiring a separately verifiable human decision MUST refuse a
+  machine-only record. Receiver policy chooses which suites are permitted; no
+  default suite change applies to existing adopters.
 - **Shared grant-issuer verification:** an `action-grant/v0` issuer signature
   is verified under these same shared signer profiles and assurance dimensions
   over the grant domain (`3leaps.action-grant.v0`). For `single_use` +
@@ -85,6 +89,18 @@ signature, computed digest, and verifier-derived `assessment` sit outside the
 signed payload; outer `decision_id`, `grant_id`, and `exception_id` fields MUST
 equal their signed counterparts, and replay/revocation tracking keys on signed
 content rather than unsigned envelope metadata.
+
+When signing or verifying with the proposed composite profile
+`machine-mldsa65-ed25519-sha512/v0`
+([`composite-mldsa65-ed25519-profile.md`](composite-mldsa65-ed25519-profile.md)):
+
+- Message `M` is the exact signing input above (`<domain>\n` concatenated with
+  the RFC 8785 canonical JSON bytes of `intent` for approval decisions or
+  `payload` for policy exceptions).
+- Application context `ctx` is the exact UTF-8 ASCII bytes of the record's
+  domain string:
+  - Portable approval decision: `3leaps.approval-decision.v0` (27 bytes)
+  - Signed policy exception: `3leaps.policy-exception.v0` (26 bytes)
 
 Verifiers MUST reject duplicate JSON object keys, invalid Unicode, and
 non-canonical numeric representations before verifying or checking a digest. A

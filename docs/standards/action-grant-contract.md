@@ -20,6 +20,14 @@ Combining partial grants to reach a wider scope or budget is forbidden
 
 The signed grant payload (`domain: "3leaps.action-grant.v0"`) binds:
 
+(When signed under the proposed composite profile
+`machine-mldsa65-ed25519-sha512/v0` in
+[`composite-mldsa65-ed25519-profile.md`](composite-mldsa65-ed25519-profile.md),
+message `M` is the exact signing input `"3leaps.action-grant.v0\n"`
+concatenated with the RFC 8785 canonical JSON bytes of `payload`, and
+application context `ctx` is the exact 22-byte UTF-8 ASCII string
+`3leaps.action-grant.v0`.)
+
 - **Identity:** `grant_id`, `issuer`, `grantee`, `audience`, and `issued_at`.
   Issuer and grantee are authenticated separately; the issuer must hold current
   delegation authority for the exact action, target, and grantee.

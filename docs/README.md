@@ -79,6 +79,7 @@ Cross-cutting classification standards for data and artifacts, plus contract sta
 - [historical-manifest-list.md](standards/historical-manifest-list.md) - Normative byte format, exclusion reasons, and golden fixture for `HISTORICAL-MANIFESTS.v1.ndjson` (PDR-0008 §2.13)
 - [identity-evidence-contract.md](standards/identity-evidence-contract.md) - Portable observations, provenance, and scoped assurance assessments for hosts, workloads, and keys (draft)
 - [identity-evidence-request-contract.md](standards/identity-evidence-request-contract.md) - Portable request envelope wrapping an unmodified observation-only `identity-evidence/v0` report with issuer freshness, audience, and optional possession proof (draft)
+- [composite-mldsa65-ed25519-profile.md](standards/composite-mldsa65-ed25519-profile.md) - Proposed RFC 10073 composite ML-DSA-65 + Ed25519 proof-suite and raw key-representation profile
 - [inference-path-taxonomy/v0](../schemas/inference-path-taxonomy/v0/) - Parties, model pins, and declared inference paths (proposed)
 - [repository-classes.md](standards/repository-classes.md) - Repository classes (prims, bolts, wits, voys, pressers): who calls it, per-class checks, prim profiles and sibling dependencies (draft)
 - [recurrence-rule-contract.md](standards/recurrence-rule-contract.md) - Proposed RFC 5545 recurrence rule subset, expansion semantics, and pinned conformance corpus
