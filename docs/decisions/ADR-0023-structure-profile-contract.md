@@ -31,8 +31,9 @@ What a maintainer needs to reproduce such a failure is usually the
 document's shape: which layout features it uses, how deep it nests, whether
 it uses frames, how its references resolve. That shape can be described
 without the content. For the description to be shared, the person sharing
-it must be able to confirm that it holds none of their data, without having
-to trust the tool that produced it.
+it must be able to confirm via schema validation that it carries nothing
+outside a fixed vocabulary, booleans and bounded integers, while
+understanding what validation alone does not prove (honest counts).
 
 ## Decision
 
@@ -74,8 +75,13 @@ to trust the tool that produced it.
 
 ## Consequences
 
-- A profile can travel where the document cannot, and its validity alone
-  answers whether it carries document text.
+- A profile can travel where the document cannot: schema validation alone
+  proves that no readable text, URLs, names or digests appear outside the
+  closed vocabulary, booleans and bounded integers. Validation does not prove
+  that the counts honestly reflect the document (121 count fields carry
+  roughly 550 bits in bucketed mode and roughly 6,400 bits in exact mode,
+  about twelve times higher); comparing against a second producer run on the
+  same document under matching limits checks honesty.
 - A profile still reveals quantities and template signatures. The standard
   says so, and bucketed counts reduce what is revealed.
 - New features to count need a rules revision and a schema change, since

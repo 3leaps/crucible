@@ -164,8 +164,12 @@ def closed_vocabulary_violations(schema):
             out.append((ptr, "unknown_keyword:" + k))
         for k in sorted(OPEN_KEYWORDS & node.keys()):
             out.append((ptr, "open_keyword:" + k))
-        if "$ref" in node and not node["$ref"].startswith("#/$defs/"):
-            out.append((ptr, "external_ref"))
+        if "$ref" in node:
+            ref = node["$ref"]
+            if not ref.startswith("#/$defs/"):
+                out.append((ptr, "external_ref"))
+            elif ref[len("#/$defs/") :] not in defs:
+                out.append((ptr, "unresolved_ref"))
         if "const" in node and not scalar_ok(node["const"]):
             out.append((ptr, "const_value"))
         if "enum" in node and not (
@@ -191,6 +195,13 @@ def closed_vocabulary_violations(schema):
             out.append((ptr, "open_object"))
         if "array" in types and "items" not in node and "prefixItems" not in node:
             out.append((ptr, "untyped_array"))
+        if "array" in types and (
+            not isinstance(node.get("maxItems"), int)
+            or isinstance(node.get("maxItems"), bool)
+            or node["maxItems"] < 0
+            or node["maxItems"] > SAFE_MAX
+        ):
+            out.append((ptr, "unbounded_array"))
         if (
             "array" in types
             and "prefixItems" in node
@@ -361,6 +372,18 @@ def check_proof(schema):
             put("allOf", 1, "then", "properties", "note", {"minItems": 0}),
         ),
         ("open_type", put("$defs", "w", {"type": ["boolean", "texty"]})),
+        (
+            "unbounded_array",
+            put(
+                "$defs",
+                "u",
+                {"type": "array", "items": {"enum": ["a", "b"]}},
+            ),
+        ),
+        (
+            "unresolved_ref",
+            put("properties", "rules_revision", {"$ref": "#/$defs/does_not_exist"}),
+        ),
     ]
     for rule, mutate in mutations:
         mutated = copy.deepcopy(schema)
@@ -404,6 +427,37 @@ def schema_valid_value(value):
 UNRESOLVED_REFS = ("external", "file", "missing_cid", "unresolved")
 
 
+def count_class_bounds(label):
+    """Return (lo, hi) inclusive integer bounds for a count_class label (hi=None for unbounded)."""
+    if label == "0":
+        return (0, 0)
+    if label == "1":
+        return (1, 1)
+    if label.startswith("ge_"):
+        return (int(label[3:]), None)
+    lo_s, hi_s = label.split("_", 1)
+    return (int(lo_s), int(hi_s))
+
+
+def bucketed_total_consistent(total_label, family_labels):
+    """True iff total_label's interval intersects [sum(family minima), sum(family maxima)]."""
+    t_lo, t_hi = count_class_bounds(total_label)
+    f_lo = 0
+    f_hi = 0
+    for lbl in family_labels:
+        lo, hi = count_class_bounds(lbl)
+        f_lo += lo
+        if hi is None or f_hi is None:
+            f_hi = None
+        else:
+            f_hi += hi
+    if t_hi is not None and t_hi < f_lo:
+        return False
+    if f_hi is not None and t_lo > f_hi:
+        return False
+    return True
+
+
 def semantic_reasons(doc):
     """Cross-field rules a schema cannot state. Returns the set of reasons."""
     reasons = set()
@@ -427,7 +481,7 @@ def semantic_reasons(doc):
     if d["html_subdocuments"] != wc["resources"]["html"]:
         reasons.add("html_subdocuments_mismatch")
     if bucketed:
-        if rank(d["resources"]) < max(rank(v) for v in wc["resources"].values()):
+        if not bucketed_total_consistent(d["resources"], wc["resources"].values()):
             reasons.add("resource_total_mismatch")
     elif d["resources"] != sum(wc["resources"].values()):
         reasons.add("resource_total_mismatch")
@@ -526,6 +580,19 @@ def main():
     first = next(iter(examples.values()))
     if not schema_valid_value(first):
         fail("in-memory validation disagrees with file validation")
+
+    # Bucketed interval-intersection straddling control:
+    # 2_3 + 4_7 => sum in [6, 10], which straddles 4_7 and 8_15 (both valid),
+    # while 2_3 (too small) and 16_31 (too large) fail.
+    if not (
+        bucketed_total_consistent("4_7", ["2_3", "4_7"])
+        and bucketed_total_consistent("8_15", ["2_3", "4_7"])
+        and not bucketed_total_consistent("2_3", ["2_3", "4_7"])
+        and not bucketed_total_consistent("16_31", ["2_3", "4_7"])
+        and bucketed_total_consistent("ge_1048576", ["ge_1048576", "1"])
+        and not bucketed_total_consistent("524288_1048575", ["ge_1048576", "0"])
+    ):
+        fail("bucketed resource interval-intersection straddling control failed")
 
     if FAILURES:
         for f in FAILURES:

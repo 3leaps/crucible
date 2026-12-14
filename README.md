@@ -320,6 +320,7 @@ The [Org Roster Contract](docs/standards/org-roster-contract.md) defines portabl
 ### Proposed Authority Delegation contract
 
 The [Authority Delegation Contract](docs/standards/authority-delegation-contract.md) defines bounded delegation grants, ordered escalation policies, deterministic candidate eligibility, and durable step progression over a companion `org-roster/v0` roster. The [proposed v0 schemas, examples, and normative vectors](schemas/authority-delegation/v0/README.md) validate offline under Draft 2020-12 `id-strict` resolution.
+
 ### Proposed structure profile contract
 
 The [Structure Profile Contract](docs/standards/structure-profile-contract.md) describes a content-free report of a document's structure that a person can share when the document itself is confidential. The [proposed v0 schema, examples and controls](schemas/structure-profile/v0/README.md) make the guarantee checkable: a valid profile cannot carry text, URLs, names or digests. See [ADR-0023](docs/decisions/ADR-0023-structure-profile-contract.md).

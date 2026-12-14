@@ -22,9 +22,17 @@ audience: "implementers"
 **Proposed v0.** A structure profile describes the shape of one document
 (element counts, layout and print features, resource kinds, how references
 resolve) without any of its content. A person who cannot share a document
-can share its profile, and anyone can check, without trusting the tool that
-produced it, that the profile holds no text, URLs, names or digests from the
-document.
+can share its profile, and schema validation proves that the profile carries
+nothing outside the schema's fixed vocabulary, booleans and bounded integers
+(no readable text, URLs, names or digests in open fields). Schema validation
+does not prove that the reported counts honestly match the document: across
+the 121 count fields, bucketed mode carries roughly 550 bits of capacity and
+exact mode carries roughly 6,400 bits (about twelve times higher), so a
+faulty or hostile producer could encode a digest or short string in the
+numbers and still produce a valid profile. Because profiling is repeatable
+for a given producer version, extraction settings and limits, running an
+independent producer (or comparing against a trusted producer under matching
+limits) checks honesty.
 
 ## Wire document
 
@@ -55,15 +63,25 @@ The guarantee is a property of the schema, so a reader can verify it:
 4. No keyword that admits open text appears: no `pattern`, `format`,
    `patternProperties`, `propertyNames` or external `$ref`.
 
+5. Every array has a bounded `maxItems` so no open-length sequence can act
+   as an unbounded channel.
+
 A document that validates against a schema with these properties can carry
-only the schema's own vocabulary, booleans and bounded integers. The
-repository controls prove the four properties by walking the schema, and
+only the schema's own vocabulary, booleans and bounded integers; it cannot
+carry readable text, URLs, names or digests in open fields. Validation does
+not show that the numbers are honest counts of the document: across the 121
+count fields, bucketed mode carries roughly 550 bits of capacity and exact
+mode carries roughly 6,400 bits (about twelve times higher), which is enough
+for a faulty or hostile producer to encode a digest or short string in the
+counts. Comparing against a second producer run on the same document under
+matching limits checks whether the numbers reflect the document. The
+repository controls prove the five properties by walking the schema, and
 check that a mutated schema breaking any one of them is detected.
 
-A producer conforms only if its output validates. Producers should also run
-a synthetic canary set: documents seeded with marker text, URLs, hosts and
-paths. No marker may appear in any profile, and a refusal must not echo
-parser text, which can quote the input.
+A producer conforms only if its output validates and it passes a synthetic
+canary set: documents seeded with marker text, URLs, hosts and paths. No
+marker may appear in any profile, and a refusal must not echo parser text,
+which can quote the input.
 
 ## What a profile still reveals
 
@@ -134,7 +152,9 @@ comparisons use class order.
 - `subframe_documents` is at most `html_subdocuments`, and
   `html_subdocuments` equals `resources.html`.
 - In exact mode `document.resources` is the sum of `resources`; in bucketed
-  mode its class is at least the largest family class.
+  mode the integer interval of `document.resources` must intersect
+  `[sum of family minima, sum of family maxima]` (treating `ge_1048576` as
+  unbounded above).
 - `offline_complete` is true exactly when the four unresolved reference
   counts are all zero.
 
@@ -156,9 +176,15 @@ guess a format it has not identified.
 
 ### Determinism
 
-The same input, rules revision and count mode give the same profile. The
-profile holds no clock reading and no random value; a caller that needs a
-timestamp records it outside the profile.
+For the same input bytes, rules revision, count mode, producer version,
+extraction settings and resource limits, a producer gives the same profile
+repeatably. Cross-producer wire compatibility is distinct from
+byte-identical output across different producers, because differing resource
+limits (such as `max_resources` switching success to refusal) or
+implementation choices in visible-word segmentation and CSS feature
+detection can change counts. Producer identity, settings and timestamps
+belong outside the profile; the profile itself holds no clock reading and no
+random value.
 
 ## Reserved for later revisions
 
