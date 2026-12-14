@@ -290,7 +290,10 @@
           "allowed_party_kinds": ["human", "agent_seat"],
           "exclude_requester": true,
           "governing_unit": "example-co/operations",
-          "steps": [{ "target": { "kind": "designated" }, "wait_seconds": 600 }],
+          "steps": [
+            { "target": { "kind": "designated" }, "wait_seconds": 600 },
+            { "target": { "kind": "unit", "unit_id": "example-co/operations", "select": "any_member" }, "wait_seconds": 600 }
+          ],
           "fallback": { "outcome": "deny" },
           "status": "active",
           "updated": "2026-12-04T00:00:00Z"
@@ -358,7 +361,10 @@
           "allowed_party_kinds": ["human", "agent_seat"],
           "exclude_requester": true,
           "governing_unit": "example-co/operations",
-          "steps": [{ "target": { "kind": "party", "party": { "kind": "agent_seat", "id": "agent-assistant-01" } }, "wait_seconds": 600 }],
+          "steps": [
+            { "target": { "kind": "party", "party": { "kind": "agent_seat", "id": "agent-assistant-01" } }, "wait_seconds": 600 },
+            { "target": { "kind": "unit", "unit_id": "example-co/operations", "select": "any_member" }, "wait_seconds": 600 }
+          ],
           "fallback": { "outcome": "deny" },
           "status": "active",
           "updated": "2026-12-04T00:00:00Z"
@@ -437,7 +443,10 @@
           },
           "allowed_party_kinds": ["agent_seat"],
           "exclude_requester": true,
-          "steps": [{ "target": { "kind": "supervisor", "levels": 1, "line_kind": "any" }, "wait_seconds": 600 }],
+          "steps": [
+            { "target": { "kind": "supervisor", "levels": 1, "line_kind": "any" }, "wait_seconds": 600 },
+            { "target": { "kind": "unit", "unit_id": "example-co/operations", "select": "any_member" }, "wait_seconds": 600 }
+          ],
           "fallback": { "outcome": "deny" },
           "status": "active",
           "updated": "2026-12-04T00:00:00Z"
@@ -477,7 +486,10 @@
           },
           "allowed_party_kinds": ["agent_seat"],
           "exclude_requester": true,
-          "steps": [{ "target": { "kind": "designated" }, "wait_seconds": 600 }],
+          "steps": [
+            { "target": { "kind": "designated" }, "wait_seconds": 600 },
+            { "target": { "kind": "unit", "unit_id": "example-co/operations", "select": "any_member" }, "wait_seconds": 600 }
+          ],
           "fallback": { "outcome": "deny" },
           "status": "active",
           "updated": "2026-12-04T00:00:00Z"
@@ -511,7 +523,10 @@
           },
           "allowed_party_kinds": ["agent_seat"],
           "exclude_requester": true,
-          "steps": [{ "target": { "kind": "designated" }, "wait_seconds": 600 }],
+          "steps": [
+            { "target": { "kind": "designated" }, "wait_seconds": 600 },
+            { "target": { "kind": "unit", "unit_id": "example-co/operations", "select": "any_member" }, "wait_seconds": 600 }
+          ],
           "fallback": { "outcome": "deny" },
           "status": "active",
           "updated": "2026-12-04T00:00:00Z"
@@ -530,8 +545,8 @@
       ]
     },
     {
-      "id": "v21-party-kind-mismatch-from-roster",
-      "description": "Party kind is taken from the roster record, not the request reference; referring to an agent seat as kind=human fails closed with party_kind_mismatch.",
+      "id": "v21-request-designated-kind-mismatch-fails-closed",
+      "description": "request.designated is resolved against the roster up front; referring to an agent seat as kind=human fails closed with invalid_request_party.",
       "request": {
         "action": "approve",
         "resource": { "kind": "document", "id": "doc-001" },
@@ -539,9 +554,7 @@
         "designated": { "kind": "human", "id": "agent-assistant-01" }
       },
       "at": "2026-12-03T15:00:00Z",
-      "probes": [
-        { "elapsed_seconds": 0, "approvers_now": ["human-bravo", "human-charlie"], "provisional": [], "fallback": null, "step0_reasons": { "agent-assistant-01": "party_kind_mismatch" } }
-      ]
+      "expect_error": "invalid_request_party"
     },
     {
       "id": "v22-agent-delegation-from-requester-rejected",
@@ -770,6 +783,124 @@
       "at": "2026-12-03T15:00:00Z",
       "probes": [
         { "elapsed_seconds": 0, "approvers_now": ["human-alpha"], "provisional": [], "fallback": null }
+      ]
+    },
+    {
+      "id": "v29-mislabelled-requester-fails-closed",
+      "description": "A requester reference whose kind differs from the roster fails closed with invalid_request_party before any step runs.",
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "agent_seat", "id": "human-bravo" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-03T15:00:00Z",
+      "expect_error": "invalid_request_party"
+    },
+    {
+      "id": "v30-unknown-requester-fails-closed",
+      "description": "A requester absent from the roster fails closed with invalid_request_party before any step runs.",
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-nobody" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-03T15:00:00Z",
+      "expect_error": "invalid_request_party"
+    },
+    {
+      "id": "v31-candidate-party-kind-mismatch",
+      "description": "A step targeting a party reference whose kind disagrees with the roster fails closed on that candidate with party_kind_mismatch.",
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-bad-party-ref",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["human"],
+          "exclude_requester": true,
+          "steps": [{ "target": { "kind": "party", "party": { "kind": "human", "id": "agent-assistant-01" } }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-03T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-03T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": [], "provisional": [], "fallback": "deny", "step0_reasons": { "agent-assistant-01": "party_kind_mismatch" } }
+      ]
+    },
+    {
+      "id": "v32-retired-approver-removed-from-opened-step",
+      "description": "A recorded step opening fixes opens_at_s but re-evaluates candidates at `at`: when human-bravo is later retired, human-bravo leaves approvers_now and confirmers_now while step 0 keeps opens_at_s=0.",
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "progression": [
+        { "at": "2026-12-03T15:00:00Z", "elapsed_seconds": 0, "approvers_now": ["human-bravo"], "confirmers_now": ["human-bravo"], "terminal_outcome": null },
+        { "at": "2026-12-03T15:00:10Z", "elapsed_seconds": 10, "party_overrides": { "human-bravo": { "status": "retired" } }, "approvers_now": [], "confirmers_now": [], "terminal_outcome": null }
+      ]
+    },
+    {
+      "id": "v33-outsider-grantor-rejected",
+      "description": "An active human with no role in the governing policy cannot grant an admitting delegation to an agent seat.",
+      "extra_roster_records": [
+        {
+          "capabilities": ["contract: org-roster/v0"],
+          "record_type": "party",
+          "party_id": "human-echo",
+          "kind": "human",
+          "display_name": "Echo",
+          "status": "active",
+          "updated": "2026-12-01T12:00:00Z"
+        }
+      ],
+      "include_agent_delegation": true,
+      "agent_delegation_overrides": {
+        "delegation_id": "d-echo-agent",
+        "grantor": { "kind": "human", "id": "human-echo" }
+      },
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-agent-unit-outsider",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["agent_seat"],
+          "exclude_requester": true,
+          "steps": [{ "target": { "kind": "unit", "unit_id": "example-co/operations", "select": "any_member" }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": [], "provisional": [], "fallback": "deny", "step0_reasons": { "agent-assistant-01": "missing_agent_delegation" } }
       ]
     }
   ]

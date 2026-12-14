@@ -105,15 +105,19 @@ manifest (`status: "proposed"`). Validation MUST run offline under Draft 2020-12
 Before evaluating any step or candidate, a resolver MUST validate the roster
 and authority records and select the governing policy:
 
-1. **Roster and unit-tree integrity (fail-closed):** The roster MUST satisfy
-   the consumer invariants of [Org Roster Contract](org-roster-contract.md)
-   (per-type unique record IDs, single declared organisation root unit with no
-   `parent_unit`, acyclic `parent_unit` paths to that root, and no dangling
-   parents including a removed `locked_off` ancestor), and authority records
-   MUST satisfy unique `delegation_id`/`policy_id` and `validity.until >
-validity.from`. Any violation MUST fail closed (`invalid_roster`,
-   `malformed_unit_ancestry`, or `invalid_authority_records`) before candidate
-   eligibility is computed.
+1. **Roster, request-party, and unit-tree integrity (fail-closed):** The roster
+   MUST satisfy the consumer invariants of
+   [Org Roster Contract](org-roster-contract.md) (per-type unique record IDs,
+   single declared organisation root unit with no `parent_unit`, acyclic
+   `parent_unit` paths to that root, and no dangling parents including a removed
+   `locked_off` ancestor), authority records MUST satisfy unique
+   `delegation_id`/`policy_id` and `validity.until > validity.from`, and both
+   `request.requester` and `request.designated` MUST resolve to existing roster
+   parties whose roster `kind` matches the request reference. Any violation MUST
+   fail closed (`invalid_roster`, `malformed_unit_ancestry`,
+   `invalid_authority_records`, or `invalid_request_party`) before candidate
+   eligibility is computed. All requester comparisons use canonical roster
+   `party_id`.
 2. **Policy selection (exactly one):** Filter active `escalation-policy` records
    whose `applies_to.actions` includes `request.action` and whose
    `applies_to.resources` matches `request.resource`.
@@ -168,11 +172,12 @@ validity.from`. Any violation MUST fail closed (`invalid_roster`,
      `v0`, an agent seat is admitted **only** when it holds an authenticated,
      active, in-scope direct `delegation` covering `request.action`,
      `request.resource`, and `at`, granted by an `active` `human` party in the
-     roster (never an `inactive`/`retired`/unknown grantor, and never
-     `request.requester` when `exclude_requester == true`) — regardless of
-     whether the agent was reached via `designated`, `party`, `unit`,
-     `supervisor`, or `delegate`. Absence of such an admitting direct delegation
-     → ineligible (`missing_agent_delegation`).
+     roster who is reached by at least one step target of the governing policy
+     for this request (ignoring availability) and is never `request.requester`
+     when `exclude_requester == true` — regardless of whether the agent was
+     reached via `designated`, `party`, `unit`, `supervisor`, or `delegate`.
+     Absence of such an admitting direct delegation → ineligible
+     (`missing_agent_delegation`).
      d. **Agent limits and provisional confirmation:** If `request.action` is in
      `agent_limits.excluded_actions` → ineligible (`excluded_by_agent_limits`).
      If `agent_limits.max_uses` is set and `uses_consumed >= max_uses` →
@@ -181,7 +186,9 @@ validity.from`. Any violation MUST fail closed (`invalid_roster`,
      **provisional** across all candidate paths. A provisional agent approval
      MUST be confirmed by a **confirmer**: a `human` party who is eligible to
      approve in the same evaluation in their own right and is never
-     `request.requester`.
+     `request.requester`. Under an agent-only policy (`allowed_party_kinds:
+["agent_seat"]`), no human is eligible in their own right, so a provisional
+     agent approval has no confirmer and cannot be confirmed (fail-safe).
 
 ## Normative monotone widening and durable progression
 
@@ -199,13 +206,20 @@ validity.from`. Any violation MUST fail closed (`invalid_roster`,
    When `elapsed_seconds >= chain_ends_at_s`, the chain is exhausted:
    `approvers_now` becomes empty and `fallback.outcome` (`deny` or `hold`)
    applies.
-3. **Durable progression (no withdrawn openings or reopened terminal outcomes):**
-   Consumers MUST persist each step opening and skip, the terminal outcome
-   (`approved`, `deny`, or `hold`), and the immutable inputs needed to replay
-   the decision. Later evaluations MUST start from the persisted state:
-   - A recorded step opening or skip is NEVER withdrawn or re-timed when roster
-     availability changes later (for example, when a previously unavailable
-     designated party returns).
+3. **Durable progression (no withdrawn step times or reopened terminal outcomes):**
+   Consumers MUST persist each step opening time (`opens_at_s`) and skip, the
+   terminal outcome (`approved`, `deny`, or `hold`), and the immutable inputs
+   needed to replay the decision. Later evaluations MUST start from the
+   persisted state:
+   - A recorded step opening fixes **when** the step opened (`opens_at_s`) and a
+     recorded skip stays skipped; neither is withdrawn or re-timed when roster
+     availability changes later.
+   - Candidates of an already-opened step MUST still be re-evaluated against
+     current roster state at `at`; anyone who is no longer eligible (for
+     example, a party who has since been `retired`) leaves `approvers_now` and
+     `confirmers_now`. If an opened step is left with zero eligible candidates,
+     its recorded `opens_at_s` stands and the chain continues from
+     `opens_at_s + wait_seconds`.
    - Once a terminal outcome is recorded — including an immediate
      `fallback: deny` at `t = 0` when all steps were skipped — later changes to
      roster availability, memberships, or delegations MUST NOT reopen the
@@ -215,17 +229,18 @@ validity.from`. Any violation MUST fail closed (`invalid_roster`,
 
 Committed normative eligibility and progression vectors live in
 [`schemas/authority-delegation/v0/vectors/resolver-vectors.json`](../../schemas/authority-delegation/v0/vectors/resolver-vectors.json)
-(28 vectors covering monotone widening, immediate skip, requester exclusion,
+(33 vectors covering monotone widening, immediate skip, requester exclusion,
 `hold` fallback, `max_total_seconds` cap, `require_approved`, missing and
 ambiguous policy failure, reopened-denial prevention, dangling parent, removed
 `locked_off` ancestor, cyclic ancestry, `default_off` pool blocking, agent
 direct-delegation admission and confirmation across all 5 target kinds,
-`excluded_actions`, `max_uses`, roster-authoritative `party_kind_mismatch`,
-requester/unknown/inactive grantor rejection, requester-affiliated agent
-exclusion, provisional confirmer selection, monotonic re-delegation depth
-bounds, and non-withdrawal of persisted step openings). Repository harness
-controls run in `scripts/test-authority-delegation-controls.py`
-(`make lint-contracts-1`).
+`excluded_actions`, `max_uses`, up-front `invalid_request_party` for unknown or
+mislabelled `requester`/`designated`, candidate `party_kind_mismatch`,
+requester/unknown/inactive/outsider grantor rejection, requester-affiliated
+agent exclusion, provisional confirmer selection, monotonic re-delegation depth
+bounds, non-withdrawal of persisted step times, and removal of retired
+approvers from opened steps). Repository harness controls run in
+`scripts/test-authority-delegation-controls.py` (`make lint-contracts-1`).
 
 ## Security and privacy considerations
 

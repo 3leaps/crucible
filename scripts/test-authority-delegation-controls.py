@@ -239,11 +239,96 @@ def supervisors_of(
     ]
 
 
+def verify_request_parties(ix: RecordsIndex, req: dict) -> None:
+    """Resolve request.requester and request.designated in the roster up front.
+
+    Unknown party or kind mismatch fails closed with invalid_request_party.
+    """
+    for field in ("requester", "designated"):
+        ref = req.get(field)
+        if not isinstance(ref, dict) or "id" not in ref or "kind" not in ref:
+            raise ResolverError(
+                "invalid_request_party", f"missing or malformed request.{field}"
+            )
+        party = ix.parties.get(ref["id"])
+        if party is None:
+            raise ResolverError(
+                "invalid_request_party",
+                f"request.{field} party not in roster: {ref['id']}",
+            )
+        if party["kind"] != ref["kind"]:
+            raise ResolverError(
+                "invalid_request_party",
+                f"request.{field} kind mismatch for {ref['id']}: "
+                f"ref={ref['kind']} roster={party['kind']}",
+            )
+
+
+def policy_authorized_humans(
+    ix: RecordsIndex, pol: dict, req: dict, at: datetime
+) -> set[str]:
+    """Active non-requester human party_ids reached by any step target of pol
+    for this request (ignoring availability).
+    """
+    authorized: set[str] = set()
+    req_id = req["requester"]["id"]
+
+    def consider(ref: dict) -> None:
+        party = ix.parties.get(ref["id"])
+        if party is None or party["kind"] != ref["kind"]:
+            return
+        if party["kind"] != "human" or party["status"] != "active":
+            return
+        if pol["exclude_requester"] and party["party_id"] == req_id:
+            return
+        authorized.add(party["party_id"])
+
+    for st in pol["steps"]:
+        target = st["target"]
+        kind = target["kind"]
+        if kind in ("designated", "delegate"):
+            consider(req["designated"])
+        elif kind == "party":
+            consider(target["party"])
+        elif kind == "supervisor":
+            cur = [req["designated"]]
+            for _ in range(target["levels"]):
+                nxt: list[dict] = []
+                for c in cur:
+                    nxt.extend(
+                        supervisors_of(ix, c, at, target.get("line_kind", "primary"))
+                    )
+                cur = nxt
+            for c in cur:
+                consider(c)
+        elif kind == "unit":
+            want = {
+                "lead": {"lead"},
+                "deputy": {"deputy"},
+                "any_member": {"lead", "deputy", "member"},
+            }[target["select"]]
+            for m in ix.by.get("membership", []):
+                if (
+                    m["unit_id"] == target["unit_id"]
+                    and m["status"] == "active"
+                    and m["capacity"] in want
+                    and covers(m["effective"], at)
+                ):
+                    consider(m["party"])
+    return authorized
+
+
 def grantor_is_admitting(
-    ix: RecordsIndex, pol: dict, grantor_ref: dict, req: dict
+    ix: RecordsIndex,
+    pol: dict,
+    grantor_ref: dict,
+    req: dict,
+    authorized_humans: set[str] | None = None,
 ) -> bool:
     """A grantor of an admitting delegation must be an active human in the roster
-    (with matching ref kind), and never the requester when exclude_requester is true.
+    (with matching ref kind), never the requester when exclude_requester is true,
+    and (when authorized_humans is supplied) reached by a step target of the
+    governing policy for this request.
     """
     party = ix.party(grantor_ref)
     if party is None:
@@ -254,13 +339,9 @@ def grantor_is_admitting(
         return False
     if party["status"] != "active":
         return False
-    if "human" not in pol["allowed_party_kinds"] and pol["allowed_party_kinds"] != [
-        "agent_seat"
-    ]:
+    if pol["exclude_requester"] and party["party_id"] == req["requester"]["id"]:
         return False
-    if pol["exclude_requester"] and party_key(grantor_ref) == party_key(
-        req["requester"]
-    ):
+    if authorized_humans is not None and party["party_id"] not in authorized_humans:
         return False
     return True
 
@@ -272,6 +353,7 @@ def direct_delegations_for_agent(
     req: dict,
     at: datetime,
     require_approved: bool,
+    authorized_humans: set[str],
     grantor_filter: dict | None = None,
 ) -> list[dict]:
     matches: list[dict] = []
@@ -284,7 +366,7 @@ def direct_delegations_for_agent(
             grantor_filter
         ):
             continue
-        if not grantor_is_admitting(ix, pol, d["grantor"], req):
+        if not grantor_is_admitting(ix, pol, d["grantor"], req, authorized_humans):
             continue
         if not covers(d["validity"], at):
             continue
@@ -399,6 +481,7 @@ def evaluate_candidate(
     step_delegation: dict | None,
     pool_unit_id: str | None,
     delegation_uses: dict[str, int],
+    authorized_humans: set[str],
 ) -> tuple[bool, str | None, bool]:
     party = ix.party(ref)
     if party is None:
@@ -411,9 +494,8 @@ def evaluate_candidate(
     if actual_kind not in pol["allowed_party_kinds"]:
         return (False, "kind_not_allowed", False)
     canonical_ref = {"kind": actual_kind, "id": party["party_id"]}
-    if pol["exclude_requester"] and party_key(canonical_ref) == party_key(
-        req["requester"]
-    ):
+    req_id = req["requester"]["id"]
+    if pol["exclude_requester"] and party["party_id"] == req_id:
         return (False, "is_requester", False)
     if is_unavailable(ix, canonical_ref, at):
         return (False, "unavailable", False)
@@ -424,8 +506,8 @@ def evaluate_candidate(
             acct = party.get("accountable_party")
             opby = party.get("operated_by") or {}
             op_party = opby.get("party") if opby.get("kind") == "party" else None
-            if (acct and party_key(acct) == party_key(req["requester"])) or (
-                op_party and party_key(op_party) == party_key(req["requester"])
+            if (acct and acct["id"] == req_id) or (
+                op_party and op_party["id"] == req_id
             ):
                 return (False, "requester_affiliated_agent", False)
 
@@ -448,17 +530,25 @@ def evaluate_candidate(
             return (False, "agent_approval_off", False)
 
         # For v0, admit agent candidates only through an in-scope direct delegation
-        # from an active human grantor (never the requester when exclude_requester=true)
+        # from an active non-requester human reached by the governing policy
         # across ALL candidate paths, and apply agent_limits uniformly.
         if step_delegation is not None:
             candidate_dels = (
                 [step_delegation]
-                if grantor_is_admitting(ix, pol, step_delegation["grantor"], req)
+                if grantor_is_admitting(
+                    ix, pol, step_delegation["grantor"], req, authorized_humans
+                )
                 else []
             )
         else:
             candidate_dels = direct_delegations_for_agent(
-                ix, pol, canonical_ref, req, at, require_approved=False
+                ix,
+                pol,
+                canonical_ref,
+                req,
+                at,
+                require_approved=False,
+                authorized_humans=authorized_humans,
             )
         if not candidate_dels:
             return (False, "missing_agent_delegation", False)
@@ -516,11 +606,15 @@ def resolve(
     at = parse_instant(at_str)
     ix = RecordsIndex(records)
     verify_roster_invariants(ix)
+    verify_request_parties(ix, req)
     pol = select_policy(ix, req)
+    authorized_humans = policy_authorized_humans(ix, pol, req, at)
     uses = delegation_uses or {}
 
-    # Restore persisted step openings/skips from prior_state so recorded openings
-    # are never withdrawn or re-timed (monotone widening).
+    # Restore persisted step openings/skips from prior_state.
+    # A recorded opening fixes when a step opened (opens_at_s); candidates of
+    # an opened step are still re-evaluated at `at` so retired/ineligible
+    # parties leave approvers_now and confirmers_now.
     recorded_steps: dict[int, dict] = {}
     if prior_state is not None:
         for st_rec in prior_state.get("steps", []):
@@ -534,15 +628,48 @@ def resolve(
 
     for idx, st in enumerate(pol["steps"]):
         if idx in recorded_steps:
-            st_rec = recorded_steps[idx]
-            steps.append(st_rec)
+            prior_rec = recorded_steps[idx]
             persisted_indices.append(idx)
-            live = [c for c in st_rec["candidates"] if c["eligible"]]
-            if st_rec["opens_at_s"] is not None:
-                if st_rec["opens_at_s"] <= elapsed_seconds:
-                    for c in live:
+            if prior_rec["opens_at_s"] is None:
+                # Persisted skip stays skipped; never retroactively opened.
+                steps.append(prior_rec)
+                continue
+            # Persisted opening keeps its recorded opens_at_s, but re-evaluates
+            # candidates against current roster state at `at`.
+            cs_now: list[dict] = []
+            for ref, via, step_del, pool_uid in step_candidates(
+                ix, pol, st["target"], req, at
+            ):
+                eligible, reason, provisional = evaluate_candidate(
+                    ix,
+                    pol,
+                    ref,
+                    req,
+                    at,
+                    via,
+                    step_del,
+                    pool_uid,
+                    uses,
+                    authorized_humans,
+                )
+                cs_now.append(
+                    {
+                        "party": ref["id"],
+                        "via": via,
+                        "eligible": eligible,
+                        "reason": reason,
+                        "provisional": provisional,
+                    }
+                )
+            recorded_open = prior_rec["opens_at_s"]
+            steps.append(
+                {"step": idx, "opens_at_s": recorded_open, "candidates": cs_now}
+            )
+            if recorded_open <= elapsed_seconds:
+                for c in cs_now:
+                    if c["eligible"]:
                         approvers.setdefault(c["party"], c)
-                t = st_rec["opens_at_s"] + st["wait_seconds"]
+            t = recorded_open + st["wait_seconds"]
             continue
 
         cs: list[dict] = []
@@ -550,7 +677,16 @@ def resolve(
             ix, pol, st["target"], req, at
         ):
             eligible, reason, provisional = evaluate_candidate(
-                ix, pol, ref, req, at, via, step_del, pool_uid, uses
+                ix,
+                pol,
+                ref,
+                req,
+                at,
+                via,
+                step_del,
+                pool_uid,
+                uses,
+                authorized_humans,
             )
             cs.append(
                 {
@@ -689,12 +825,26 @@ def run_vectors() -> int:
         if "progression" in vec:
             state = None
             for step in vec["progression"]:
+                step_records = copy.deepcopy(records)
+                for pid, patch in step.get("party_overrides", {}).items():
+                    for r in step_records:
+                        if r["record_type"] == "party" and r["party_id"] == pid:
+                            r.update(copy.deepcopy(patch))
                 state = resolve(
-                    records, req, step["at"], step["elapsed_seconds"], uses, state
+                    step_records,
+                    req,
+                    step["at"],
+                    step["elapsed_seconds"],
+                    uses,
+                    state,
                 )
                 assert state["approvers_now"] == step["approvers_now"], (
                     f"{vid}: approvers_now {state['approvers_now']} != {step['approvers_now']}"
                 )
+                if "confirmers_now" in step:
+                    assert state["confirmers_now"] == step["confirmers_now"], (
+                        f"{vid}: confirmers_now {state['confirmers_now']} != {step['confirmers_now']}"
+                    )
                 assert state["terminal_outcome"] == step["terminal_outcome"], (
                     f"{vid}: terminal_outcome {state['terminal_outcome']} != {step['terminal_outcome']}"
                 )
