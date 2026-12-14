@@ -63,6 +63,7 @@ Examples:
 | [ADR-0020](ADR-0020-filesystem-access-contract.md)                            | Filesystem Access Through Qualified Held-Root Profiles                       | proposed | 2026-11-13 |
 | [ADR-0021](ADR-0021-durable-runner-contract.md)                               | Durable Runner as a Portable Contract with a Core-First Mode Set             | proposed | 2026-11-20 |
 | [ADR-0022](ADR-0022-org-roster-and-authority-delegation-contracts.md)         | Separate Org Roster and Authority Delegation as Companion Proposed Contracts | proposed | 2026-12-11 |
+| [ADR-0023](ADR-0023-structure-profile-contract.md)                            | Content-Free Structure Profiles as a Portable Contract                       | proposed | 2026-12-11 |
 | [DDR-0001](DDR-0001-application-control-data-contract.md)                     | Application Control Data Contract                                            | proposed | 2026-09-06 |
 | [DDR-0002](DDR-0002-segmented-snapshot-identity-and-evidence.md)              | Segmented Snapshot Identity and Evidence                                     | proposed | 2026-09-30 |
 | [DDR-0003](DDR-0003-portable-path-serialization-at-tool-boundaries.md)        | Portable Path Serialization at Tool Boundaries                               | proposed | 2026-10-02 |

@@ -1,0 +1,17 @@
+{
+  "capabilities": [
+    "contract: structure-profile/v0"
+  ],
+  "count_mode": "bucketed",
+  "disclosures": [],
+  "format": "web_capture",
+  "level": "shape",
+  "outcome": "refused",
+  "refusal": {
+    "code": "max_frame_depth",
+    "kind": "limit_exceeded",
+    "message": "subframe depth over max_frame_depth"
+  },
+  "rules_profile": "structure-profile-rules/v0",
+  "rules_revision": 0
+}

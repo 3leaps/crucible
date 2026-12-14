@@ -1,0 +1,5 @@
+{
+  "capability": "contract: structure-profile/v0",
+  "entry_schema": "structure-profile.schema.json",
+  "status": "proposed"
+}

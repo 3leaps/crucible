@@ -451,6 +451,8 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 		python3 scripts/test-org-roster-controls.py || exit 1; \
 		echo "    Authority-delegation controls..."; \
 		python3 scripts/test-authority-delegation-controls.py || exit 1; \
+		echo "    Structure-profile controls..."; \
+		python3 scripts/test-structure-profile-controls.py || exit 1; \
 		echo "    Recurrence controls..."; \
 		python3 scripts/test-recurrence-controls.py || exit 1; \
 		echo "    Process-catalog controls..."; \
@@ -472,6 +474,7 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 			schemas/sourcerender/v0/contract.json \
 			schemas/org-roster/v0/contract.json \
 			schemas/authority-delegation/v0/contract.json \
+			schemas/structure-profile/v0/contract.json \
 			schemas/recurrence/v0/contract.json \
 			schemas/durable-runner/v0/contract.json \
 			schemas/coverage-attestation/v0/contract.json \
