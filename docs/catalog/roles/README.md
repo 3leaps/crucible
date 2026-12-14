@@ -18,10 +18,10 @@ set.
 - [`devrev`](../../../config/agentic/roles/devrev.yaml) — independent correctness review
 - [`secrev`](../../../config/agentic/roles/secrev.yaml) — security review
 - [`cxotech`](../../../config/agentic/roles/cxotech.yaml) — product-side direction
+- [`entarch`](../../../config/agentic/roles/entarch.yaml) — technology-side coherence
 
 ### Supplemental
 
-- [`entarch`](../../../config/agentic/roles/entarch.yaml) — technology-side coherence
 - [`uxdev`](../../../config/agentic/roles/uxdev.yaml) — interactive experience
 - [`dataeng`](../../../config/agentic/roles/dataeng.yaml) — data systems
 - [`prodmktg`](../../../config/agentic/roles/prodmktg.yaml) — positioning and messaging
