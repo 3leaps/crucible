@@ -10,6 +10,45 @@ For detailed release content, see [docs/releases/](docs/releases/).
 
 ---
 
+## v0.2.22 (2026-12-14)
+
+**Proposes `contract: org-roster/v0` for organisational rosters, proposes the RFC 10073 composite ML-DSA-65 + Ed25519 proof-suite profile with closed additive schema support for `approval-decision/v0` and `action-grant/v0`, clarifies `filesystem-access/v0` `walk` start-prefix spelling refusal, and updates CI/toolchain pins.**
+
+- Proposes `contract: org-roster/v0` (`status: proposed`,
+  `schemas/org-roster/v0/`, `docs/standards/org-roster-contract.md`,
+  `ADR-0022`, `DDR-0006`): eight JSON Schemas (`common`, `party`, `unit`,
+  `membership`, `reporting-line`, `availability`, `roster-record`, and
+  `roster-snapshot`), single declared organisation root and `agent_approval`
+  inheritance rules, worked 26-record snapshot example, 25 structural rejects,
+  and harness controls (`scripts/test-org-roster-controls.py`).
+- Proposes the RFC 10073 composite ML-DSA-65 + Ed25519 proof-suite and raw
+  key-representation profile
+  (`docs/standards/composite-mldsa65-ed25519-profile.md`, `status: proposed`)
+  and adds the closed `proof_machine_mldsa65_ed25519_sha512` arm (exact
+  4,500-char padded standard Base64) across `approval-decision/v0` and
+  `action-grant/v0` plus `machine_mldsa65_ed25519_sha512` in
+  `signer-profile-registry.schema.json`, opt-in composite fixtures, and
+  extended controls in `scripts/test-action-grant-controls.py`.
+- Clarifies `filesystem-access/v0` (`docs/standards/filesystem-access.md`) so
+  an implementation may refuse `walk` with `unsupported_capability` before
+  enumeration (omitting `observed_path`) when it cannot verify a start-prefix
+  component's stored spelling (for example, under a search-only ancestor), and
+  must not substitute an unverified request spelling into `observed_path`.
+- Pins Goneat `v0.6.12`, `sfetch` `v0.4.17` (with updated engine commit and
+  SHA-256), and the `fulmen-toolbox` `v0.5.20` glibc runner by immutable index
+  digest across `Makefile`, `.github/workflows/check.yml`, and
+  `.github/workflows/release.yml`, and adds `unzip` to Windows CI Chocolatey
+  prerequisites.
+
+`org-roster/v0`, the composite ML-DSA-65 + Ed25519 proof-suite profile, and
+`filesystem-access/v0` remain `proposed` / experimental: `v0` shapes may change
+before an engine release pins them. Downstream implementers should pin the
+signed `v0.2.22` release tag commit.
+
+See [docs/releases/v0.2.22.md](docs/releases/v0.2.22.md).
+
+---
+
 ## v0.2.21 (2026-12-08)
 
 **Proposes `contract: sourcerender/v0` for evidence-backed editions, extends `filesystem-access/v0` with filesystem-type rules and opt-in `walk` entry identity, and adds the `HISTORICAL-MANIFESTS.v1.ndjson` historical manifest list format to `PDR-0008`.**
@@ -80,36 +119,3 @@ SLH-DSA-capable checker release and minted organization key are published;
 downstream implementers should pin the signed `v0.2.20` release tag commit.
 
 See [docs/releases/v0.2.20.md](docs/releases/v0.2.20.md).
-
----
-
-## v0.2.19 (2026-12-03)
-
-**Adds `write_atomic_exclusive` to `filesystem-access/v0`, intersects `durable-runner/v0` retry backoff bands with the `SafeMaxInt` ceiling at finish time, and hardens `data-acquisition/v0` with 8-byte resolved-secret enforcement and byte-by-byte response secret-echo refusal.**
-
-- Adds the bounded write-then-publish without replacement operation
-  (`write_atomic_exclusive`) to `filesystem-access/v0` (mandatory `max_bytes`
-  `0..67108864` / 64 MiB, `content_length`, optional SHA-256 `content_digest`
-  preflight, optional `durability` `sync_data`/`sync_parent`, same-parent
-  disjoint exclusive temporary staging, enforced no-replace publication,
-  distinct `complete` / `published_cleanup_failed` /
-  `published_durability_unmet` accepted outcomes with `leftover_path` and live
-  `handle`, `unknown_mutation_outcome` support, 30 declarative corpus cases,
-  307 schema controls, and 120 mutation witnesses).
-- Intersects the `durable-runner/v0` retry backoff band with
-  `[0, SafeMaxInt - t]` (inclusive) at the actual finish decision instant `t`
-  alongside any earlier exclusive bound, permitting terminal `failed` when the
-  intersection is empty (after cancellation and unresolved-effect precedence),
-  adding the `retry.ceiling_cap` guard, `ceiling-cap-off-by-one` source mutant,
-  and six new behavioral vectors (419 vectors, 123 guards).
-- Hardens `data-acquisition/v0` credential resolution and paging responses with
-  an 8 UTF-8 byte minimum resolved-secret length
-  (`credential_resolution_failed`) and normative single-layer byte-by-byte
-  secret-echo refusal across raw body bytes, decoded JSON keys/strings, cursor,
-  and remaining next URL (14 new `walk_pages` vectors, 70 total).
-
-All extended `v0` contract surfaces in this release remain `proposed` /
-experimental; downstream consumers should pin the signed `v0.2.19` release tag
-commit.
-
-See [docs/releases/v0.2.19.md](docs/releases/v0.2.19.md).

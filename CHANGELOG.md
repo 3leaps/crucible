@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.22] - 2026-12-14
+
+### Added
+
+- Propose `contract: org-roster/v0` (`status: proposed`) for organisational
+  rosters covering parties (`human`, `agent_seat`, `legal_entity`), units,
+  memberships, reporting lines, and availability windows: eight JSON Schemas
+  (`common.schema.json`, `party.schema.json`, `unit.schema.json`,
+  `membership.schema.json`, `reporting-line.schema.json`,
+  `availability.schema.json`, `roster-record.schema.json`, and
+  `roster-snapshot.schema.json`), manifest
+  (`schemas/org-roster/v0/contract.json`), normative specification
+  (`docs/standards/org-roster-contract.md` including single declared
+  organisation root, per-record-type ID uniqueness, unit/party `status`
+  effects, and `agent_approval` inheritance), decision records (`ADR-0022`,
+  `DDR-0006`), worked snapshot example (26 records), 25 structural rejects, and
+  harness controls (`scripts/test-org-roster-controls.py` wired into
+  `lint-contracts-1`).
+- Propose the RFC 10073 composite ML-DSA-65 + Ed25519 proof-suite and raw
+  key-representation profile
+  (`docs/standards/composite-mldsa65-ed25519-profile.md`, `status: proposed`,
+  proof-suite URN
+  `urn:3leaps:crucible:identity-evidence:proof-suite:mldsa65-ed25519-sha512-rfc10073-strict:v0`
+  and key-representation URN
+  `urn:3leaps:crucible:identity-evidence:key-rep:mldsa65-ed25519-raw:v0`) with
+  closed additive schema support (`proof_machine_mldsa65_ed25519_sha512`, exact
+  4,500-character padded standard Base64) in `approval-decision/v0`
+  (`approval-decision.schema.json`, `policy-exception.schema.json`,
+  `signer-profile-registry.schema.json`) and `action-grant/v0`
+  (`action-grant.schema.json`), per-contract `M` and `ctx` bindings in
+  `docs/standards/approval-decision-contract.md` and
+  `docs/standards/action-grant-contract.md`, opt-in composite fixtures, and
+  extended controls in `scripts/test-action-grant-controls.py`.
+
+### Changed
+
+- Clarify `filesystem-access/v0` (`docs/standards/filesystem-access.md`) so an
+  implementation may refuse `walk` with `unsupported_capability` before
+  enumeration (omitting `observed_path`) when it cannot verify a start-prefix
+  component's stored spelling (for example, under a search-only `+x`,
+  non-readable ancestor), and must not substitute an unverified request
+  spelling into `observed_path`.
+- Pin Goneat `v0.6.12`, `sfetch` `v0.4.17` (with updated engine commit and
+  SHA-256), and the `fulmen-toolbox` `v0.5.20` glibc runner by immutable index
+  digest across `Makefile`, `.github/workflows/check.yml`, and
+  `.github/workflows/release.yml`, and add `unzip` to Windows CI Chocolatey
+  prerequisites.
+
 ## [0.2.21] - 2026-12-08
 
 ### Added
@@ -2177,7 +2225,8 @@ PDR, EPR}` — as a shared standard, with a thin mandate (type set + naming)
 - Getting started guide for multiple user personas (new repo, existing repo, adopting org)
 - Migration guidance for 3leaps and adopting ecosystems
 
-[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.21...HEAD
+[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.22...HEAD
+[0.2.22]: https://github.com/3leaps/crucible/compare/v0.2.21...v0.2.22
 [0.2.21]: https://github.com/3leaps/crucible/compare/v0.2.20...v0.2.21
 [0.2.20]: https://github.com/3leaps/crucible/compare/v0.2.19...v0.2.20
 [0.2.19]: https://github.com/3leaps/crucible/compare/v0.2.18...v0.2.19
