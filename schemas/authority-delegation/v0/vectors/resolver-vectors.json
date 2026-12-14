@@ -39,7 +39,7 @@
     },
     {
       "id": "v03-exclude-requester-separation-of-duties",
-      "description": "When exclude_requester is true, requester named as designated is excluded with reason is_requester.",
+      "description": "When exclude_requester is true, requester named as designated is excluded (is_requester) and delegations granted by the requester do not admit, so supervisor human-alpha opens at t=0.",
       "request": {
         "action": "approve",
         "resource": { "kind": "document", "id": "doc-001" },
@@ -48,7 +48,7 @@
       },
       "at": "2026-12-03T15:00:00Z",
       "probes": [
-        { "elapsed_seconds": 0, "approvers_now": ["human-charlie"], "provisional": [], "fallback": null, "step0_reasons": { "human-bravo": "is_requester" } }
+        { "elapsed_seconds": 0, "approvers_now": ["human-alpha"], "provisional": [], "fallback": null, "step0_reasons": { "human-bravo": "is_requester" } }
       ]
     },
     {
@@ -527,6 +527,249 @@
       "at": "2026-12-04T15:00:00Z",
       "probes": [
         { "elapsed_seconds": 0, "approvers_now": [], "provisional": [], "fallback": "deny", "step0_reasons": { "agent-assistant-01": "agent_max_uses_exceeded" } }
+      ]
+    },
+    {
+      "id": "v21-party-kind-mismatch-from-roster",
+      "description": "Party kind is taken from the roster record, not the request reference; referring to an agent seat as kind=human fails closed with party_kind_mismatch.",
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "agent-assistant-01" }
+      },
+      "at": "2026-12-03T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": ["human-bravo", "human-charlie"], "provisional": [], "fallback": null, "step0_reasons": { "agent-assistant-01": "party_kind_mismatch" } }
+      ]
+    },
+    {
+      "id": "v22-agent-delegation-from-requester-rejected",
+      "description": "A delegation to an agent granted by the requester (when exclude_requester=true) does not admit the agent.",
+      "include_agent_delegation": true,
+      "agent_delegation_overrides": {
+        "delegation_id": "d-requester-self",
+        "grantor": { "kind": "human", "id": "human-delta" }
+      },
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-agent-unit-req",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["agent_seat"],
+          "exclude_requester": true,
+          "steps": [{ "target": { "kind": "unit", "unit_id": "example-co/operations", "select": "any_member" }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": [], "provisional": [], "fallback": "deny", "step0_reasons": { "agent-assistant-01": "missing_agent_delegation" } }
+      ]
+    },
+    {
+      "id": "v23-agent-delegation-from-unknown-grantor-rejected",
+      "description": "A delegation from a grantor absent from the roster does not admit the agent.",
+      "include_agent_delegation": true,
+      "agent_delegation_overrides": {
+        "delegation_id": "d-unknown-grantor",
+        "grantor": { "kind": "human", "id": "human-nobody" }
+      },
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-agent-unit-unk",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["agent_seat"],
+          "exclude_requester": true,
+          "steps": [{ "target": { "kind": "unit", "unit_id": "example-co/operations", "select": "any_member" }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": [], "provisional": [], "fallback": "deny", "step0_reasons": { "agent-assistant-01": "missing_agent_delegation" } }
+      ]
+    },
+    {
+      "id": "v24-requester-own-agent-excluded",
+      "description": "When exclude_requester=true and the requester is the agent's accountable_party (human-alpha), the agent is excluded (requester_affiliated_agent).",
+      "include_agent_delegation": true,
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-agent-acct",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["agent_seat"],
+          "exclude_requester": true,
+          "steps": [{ "target": { "kind": "unit", "unit_id": "example-co/operations", "select": "any_member" }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-alpha" },
+        "designated": { "kind": "human", "id": "human-charlie" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": [], "provisional": [], "fallback": "deny", "step0_reasons": { "agent-assistant-01": "requester_affiliated_agent" } }
+      ]
+    },
+    {
+      "id": "v25-provisional-confirmer-excludes-requester",
+      "description": "Provisional agent approval names eligible non-requester humans as confirmers_now.",
+      "include_agent_delegation": true,
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-agent-confirm",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["human", "agent_seat"],
+          "exclude_requester": true,
+          "governing_unit": "example-co/operations",
+          "steps": [{ "target": { "kind": "delegate", "require_approved": true }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": ["agent-assistant-01", "human-charlie"], "provisional": ["agent-assistant-01"], "confirmers_now": ["human-charlie"], "fallback": null }
+      ]
+    },
+    {
+      "id": "v26-redelegation-depth-bounded-by-first-grant",
+      "description": "First grant max_depth=2 bounds the chain even if sub-grants claim max_depth=3; third-hop delegate is not reached.",
+      "delegation_overrides": {
+        "d-bravo-charlie": { "redelegation": { "allowed": true, "max_depth": 2 } }
+      },
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "delegation",
+          "delegation_id": "d-charlie-alpha",
+          "grantor": { "kind": "human", "id": "human-charlie" },
+          "delegate": { "kind": "human", "id": "human-alpha" },
+          "scope": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "all" }]
+          },
+          "validity": { "from": "2026-12-01T00:00:00Z", "until": "2026-12-31T00:00:00Z" },
+          "redelegation": { "allowed": true, "max_depth": 3 },
+          "approval": {
+            "approved_by": { "kind": "human", "id": "human-alpha" },
+            "approved_at": "2026-12-01T09:00:00Z"
+          },
+          "status": "active",
+          "updated": "2026-12-01T12:00:00Z"
+        },
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "delegation",
+          "delegation_id": "d-alpha-echo",
+          "grantor": { "kind": "human", "id": "human-alpha" },
+          "delegate": { "kind": "human", "id": "human-echo" },
+          "scope": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "all" }]
+          },
+          "validity": { "from": "2026-12-01T00:00:00Z", "until": "2026-12-31T00:00:00Z" },
+          "redelegation": { "allowed": true, "max_depth": 3 },
+          "approval": {
+            "approved_by": { "kind": "human", "id": "human-alpha" },
+            "approved_at": "2026-12-01T09:00:00Z"
+          },
+          "status": "active",
+          "updated": "2026-12-01T12:00:00Z"
+        }
+      ],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-03T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 3600, "approvers_now": ["human-alpha", "human-bravo", "human-charlie"], "provisional": [], "fallback": null }
+      ]
+    },
+    {
+      "id": "v27-persisted-opening-never-withdrawn",
+      "description": "Durable progression: step 0 skipped at t=0 and step 1 (delegate human-charlie) opened at t=0 MUST NOT be withdrawn or re-timed when designated returns at elapsed=1000.",
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "progression": [
+        { "at": "2026-12-04T15:00:00Z", "elapsed_seconds": 0, "approvers_now": ["human-charlie"], "terminal_outcome": null },
+        { "at": "2026-12-11T00:00:01Z", "elapsed_seconds": 1000, "approvers_now": ["human-charlie"], "terminal_outcome": null }
+      ]
+    },
+    {
+      "id": "v28-inactive-grantor-does-not-admit-delegate",
+      "description": "A delegation from a grantor whose roster status is inactive (not active) does not admit delegates.",
+      "party_overrides": {
+        "human-bravo": { "status": "inactive" }
+      },
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-03T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": ["human-alpha"], "provisional": [], "fallback": null }
       ]
     }
   ]

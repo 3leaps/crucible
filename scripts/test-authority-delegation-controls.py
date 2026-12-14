@@ -4,11 +4,11 @@
 Validates:
 - contract.json manifest and schema closure against org-roster/v0 under id-strict
 - Negative closure check: omitting org-roster/v0 from --ref-dir fails compilation
-- All 6 schemas as JSON Schema Draft 2020-12
+- All 5 schemas as JSON Schema Draft 2020-12
 - Example snapshot, every embedded record, and agent-seat delegation example
 - Structural negative fixtures (delegation and escalation-policy rejects)
 - Semantic record invariants (record-id uniqueness per type, validity ordering)
-- Normative eligibility and durable progression vectors (20 vectors)
+- Normative eligibility and durable progression vectors (28 vectors)
 """
 
 from __future__ import annotations
@@ -143,7 +143,27 @@ def check_authority_record_invariants(records: list[dict]) -> list[str]:
     return errors
 
 
-def verify_unit_tree(ix: RecordsIndex) -> None:
+def verify_roster_invariants(ix: RecordsIndex) -> None:
+    """Validate org-roster consumer invariants before eligibility resolution."""
+    # Per-type record ID uniqueness
+    id_fields = {
+        "party": "party_id",
+        "unit": "unit_id",
+        "membership": "membership_id",
+        "reporting-line": "line_id",
+        "availability": "window_id",
+    }
+    for rtype, field in id_fields.items():
+        seen: set[str] = set()
+        for rec in ix.by.get(rtype, []):
+            rid = rec.get(field)
+            if rid in seen:
+                raise ResolverError(
+                    "invalid_roster", f"duplicate {rtype} {field}: {rid}"
+                )
+            seen.add(rid)
+
+    # Unit-tree integrity: single root, acyclic, no dangling parent
     roots = [uid for uid, u in ix.units.items() if "parent_unit" not in u]
     if len(roots) != 1:
         raise ResolverError(
@@ -152,25 +172,32 @@ def verify_unit_tree(ix: RecordsIndex) -> None:
         )
     root_id = roots[0]
     for uid in ix.units:
-        seen: set[str] = set()
+        seen_units: set[str] = set()
         cur: str | None = uid
         while cur is not None:
-            if cur in seen:
+            if cur in seen_units:
                 raise ResolverError(
                     "malformed_unit_ancestry", f"cycle in unit ancestry at {cur}"
                 )
-            seen.add(cur)
+            seen_units.add(cur)
             unit = ix.units.get(cur)
             if unit is None:
                 raise ResolverError(
                     "malformed_unit_ancestry", f"dangling parent_unit: {cur}"
                 )
             cur = unit.get("parent_unit")
-        if root_id not in seen:
+        if root_id not in seen_units:
             raise ResolverError(
                 "malformed_unit_ancestry",
                 f"unit {uid} does not reach organisation root {root_id}",
             )
+
+    # Authority record invariants
+    auth_errors = check_authority_record_invariants(
+        ix.by.get("delegation", []) + ix.by.get("escalation-policy", [])
+    )
+    if auth_errors:
+        raise ResolverError("invalid_authority_records", "; ".join(auth_errors))
 
 
 def effective_agent_approval(ix: RecordsIndex, unit_id: str) -> str:
@@ -212,8 +239,35 @@ def supervisors_of(
     ]
 
 
+def grantor_is_admitting(
+    ix: RecordsIndex, pol: dict, grantor_ref: dict, req: dict
+) -> bool:
+    """A grantor of an admitting delegation must be an active human in the roster
+    (with matching ref kind), and never the requester when exclude_requester is true.
+    """
+    party = ix.party(grantor_ref)
+    if party is None:
+        return False
+    if party["kind"] != grantor_ref["kind"]:
+        return False
+    if party["kind"] != "human":
+        return False
+    if party["status"] != "active":
+        return False
+    if "human" not in pol["allowed_party_kinds"] and pol["allowed_party_kinds"] != [
+        "agent_seat"
+    ]:
+        return False
+    if pol["exclude_requester"] and party_key(grantor_ref) == party_key(
+        req["requester"]
+    ):
+        return False
+    return True
+
+
 def direct_delegations_for_agent(
     ix: RecordsIndex,
+    pol: dict,
     agent_ref: dict,
     req: dict,
     at: datetime,
@@ -230,6 +284,8 @@ def direct_delegations_for_agent(
             grantor_filter
         ):
             continue
+        if not grantor_is_admitting(ix, pol, d["grantor"], req):
+            continue
         if not covers(d["validity"], at):
             continue
         if req["action"] not in d["scope"]["actions"]:
@@ -244,14 +300,18 @@ def direct_delegations_for_agent(
 
 def human_delegates(
     ix: RecordsIndex,
+    pol: dict,
     grantor: dict,
     req: dict,
     at: datetime,
     require_approved: bool,
     depth: int = 1,
+    budget: int | None = None,
     seen: tuple[tuple[str, str], ...] = (),
 ) -> list[tuple[dict, dict]]:
     out: list[tuple[dict, dict]] = []
+    if not grantor_is_admitting(ix, pol, grantor, req):
+        return out
     for d in ix.by.get("delegation", []):
         if d["status"] != "active" or party_key(d["grantor"]) != party_key(grantor):
             continue
@@ -265,28 +325,29 @@ def human_delegates(
             continue
         out.append((d["delegate"], d))
         rd = d["redelegation"]
-        if (
-            rd["allowed"]
-            and depth < rd["max_depth"]
-            and d["delegate"]["kind"] != "agent_seat"
-            and party_key(d["delegate"]) not in seen
-        ):
-            out.extend(
-                human_delegates(
-                    ix,
-                    d["delegate"],
-                    req,
-                    at,
-                    require_approved,
-                    depth + 1,
-                    seen + (party_key(grantor),),
-                )
+        if rd["allowed"] and d["delegate"]["kind"] != "agent_seat":
+            next_budget = (
+                rd["max_depth"] if budget is None else min(budget, rd["max_depth"])
             )
+            if depth < next_budget and party_key(d["delegate"]) not in seen:
+                out.extend(
+                    human_delegates(
+                        ix,
+                        pol,
+                        d["delegate"],
+                        req,
+                        at,
+                        require_approved,
+                        depth + 1,
+                        next_budget,
+                        seen + (party_key(grantor),),
+                    )
+                )
     return out
 
 
 def step_candidates(
-    ix: RecordsIndex, target: dict, req: dict, at: datetime
+    ix: RecordsIndex, pol: dict, target: dict, req: dict, at: datetime
 ) -> list[tuple[dict, str, dict | None, str | None]]:
     """Return list of (party_ref, via, delegation_or_none, pool_unit_id_or_none)."""
     kind = target["kind"]
@@ -308,7 +369,7 @@ def step_candidates(
         return [
             (p, "delegate", d, None)
             for p, d in human_delegates(
-                ix, req["designated"], req, at, target["require_approved"]
+                ix, pol, req["designated"], req, at, target["require_approved"]
             )
         ]
     if kind == "unit":
@@ -342,22 +403,38 @@ def evaluate_candidate(
     party = ix.party(ref)
     if party is None:
         return (False, "unknown_party", False)
+    actual_kind = party["kind"]
+    if actual_kind != ref["kind"]:
+        return (False, "party_kind_mismatch", False)
     if party["status"] != "active":
         return (False, "party_not_active", False)
-    if ref["kind"] not in pol["allowed_party_kinds"]:
+    if actual_kind not in pol["allowed_party_kinds"]:
         return (False, "kind_not_allowed", False)
-    if pol["exclude_requester"] and party_key(ref) == party_key(req["requester"]):
+    canonical_ref = {"kind": actual_kind, "id": party["party_id"]}
+    if pol["exclude_requester"] and party_key(canonical_ref) == party_key(
+        req["requester"]
+    ):
         return (False, "is_requester", False)
-    if is_unavailable(ix, ref, at):
+    if is_unavailable(ix, canonical_ref, at):
         return (False, "unavailable", False)
 
-    if ref["kind"] == "agent_seat":
+    if actual_kind == "agent_seat":
+        # Separation of duties: exclude requester's own agent (accountable or operated by requester)
+        if pol["exclude_requester"]:
+            acct = party.get("accountable_party")
+            opby = party.get("operated_by") or {}
+            op_party = opby.get("party") if opby.get("kind") == "party" else None
+            if (acct and party_key(acct) == party_key(req["requester"])) or (
+                op_party and party_key(op_party) == party_key(req["requester"])
+            ):
+                return (False, "requester_affiliated_agent", False)
+
         # Consult every active membership unit, governing_unit, and targeted pool unit.
         consulted: list[str] = [
             m["unit_id"]
             for m in ix.by.get("membership", [])
             if m["status"] == "active"
-            and party_key(m["party"]) == party_key(ref)
+            and party_key(m["party"]) == party_key(canonical_ref)
             and covers(m["effective"], at)
         ]
         gov = pol.get("governing_unit")
@@ -371,17 +448,21 @@ def evaluate_candidate(
             return (False, "agent_approval_off", False)
 
         # For v0, admit agent candidates only through an in-scope direct delegation
+        # from an active human grantor (never the requester when exclude_requester=true)
         # across ALL candidate paths, and apply agent_limits uniformly.
         if step_delegation is not None:
-            candidate_dels = [step_delegation]
+            candidate_dels = (
+                [step_delegation]
+                if grantor_is_admitting(ix, pol, step_delegation["grantor"], req)
+                else []
+            )
         else:
             candidate_dels = direct_delegations_for_agent(
-                ix, ref, req, at, require_approved=False
+                ix, pol, canonical_ref, req, at, require_approved=False
             )
         if not candidate_dels:
             return (False, "missing_agent_delegation", False)
 
-        # Evaluate agent_limits across matching direct delegations.
         last_reason = "missing_agent_delegation"
         for d in candidate_dels:
             limits = d.get("agent_limits")
@@ -434,16 +515,40 @@ def resolve(
 
     at = parse_instant(at_str)
     ix = RecordsIndex(records)
-    verify_unit_tree(ix)
+    verify_roster_invariants(ix)
     pol = select_policy(ix, req)
     uses = delegation_uses or {}
+
+    # Restore persisted step openings/skips from prior_state so recorded openings
+    # are never withdrawn or re-timed (monotone widening).
+    recorded_steps: dict[int, dict] = {}
+    if prior_state is not None:
+        for st_rec in prior_state.get("steps", []):
+            if st_rec["step"] in prior_state.get("persisted_step_indices", []):
+                recorded_steps[st_rec["step"]] = copy.deepcopy(st_rec)
 
     t = 0
     approvers: dict[str, dict] = {}
     steps: list[dict] = []
+    persisted_indices: list[int] = []
+
     for idx, st in enumerate(pol["steps"]):
+        if idx in recorded_steps:
+            st_rec = recorded_steps[idx]
+            steps.append(st_rec)
+            persisted_indices.append(idx)
+            live = [c for c in st_rec["candidates"] if c["eligible"]]
+            if st_rec["opens_at_s"] is not None:
+                if st_rec["opens_at_s"] <= elapsed_seconds:
+                    for c in live:
+                        approvers.setdefault(c["party"], c)
+                t = st_rec["opens_at_s"] + st["wait_seconds"]
+            continue
+
         cs: list[dict] = []
-        for ref, via, step_del, pool_uid in step_candidates(ix, st["target"], req, at):
+        for ref, via, step_del, pool_uid in step_candidates(
+            ix, pol, st["target"], req, at
+        ):
             eligible, reason, provisional = evaluate_candidate(
                 ix, pol, ref, req, at, via, step_del, pool_uid, uses
             )
@@ -457,9 +562,16 @@ def resolve(
                 }
             )
         live = [c for c in cs if c["eligible"]]
-        steps.append({"step": idx, "opens_at_s": t if live else None, "candidates": cs})
-        if live:
+        opens_at = t if live else None
+        st_rec = {"step": idx, "opens_at_s": opens_at, "candidates": cs}
+        steps.append(st_rec)
+        if not live:
+            # Immediate skip at current elapsed cursor is persisted once reached
             if t <= elapsed_seconds:
+                persisted_indices.append(idx)
+        else:
+            if t <= elapsed_seconds:
+                persisted_indices.append(idx)
                 for c in live:
                     approvers.setdefault(c["party"], c)
             t += st["wait_seconds"]
@@ -471,11 +583,24 @@ def resolve(
     if fallback_active:
         approvers = {}
 
+    # Provisional confirmers: humans eligible in the same evaluation in their own right,
+    # never the requester.
+    provisional_list = sorted(k for k, v in approvers.items() if v["provisional"])
+    confirmers = sorted(
+        k
+        for k, v in approvers.items()
+        if not v["provisional"]
+        and ix.parties.get(k, {}).get("kind") == "human"
+        and party_key({"kind": "human", "id": k}) != party_key(req["requester"])
+    )
+
     return {
         "policy": pol["policy_id"],
         "approvers_now": sorted(approvers),
-        "provisional": sorted(k for k, v in approvers.items() if v["provisional"]),
+        "provisional": provisional_list,
+        "confirmers_now": confirmers,
         "steps": steps,
+        "persisted_step_indices": persisted_indices,
         "chain_ends_at_s": chain_end,
         "fallback": terminal_outcome,
         "terminal_outcome": terminal_outcome,
@@ -512,6 +637,10 @@ def run_vectors() -> int:
             for r in roster:
                 if r["record_type"] == "unit" and r["unit_id"] == uid:
                     r["parent_unit"] = new_parent
+        for pid, patch in vec.get("party_overrides", {}).items():
+            for r in roster:
+                if r["record_type"] == "party" and r["party_id"] == pid:
+                    r.update(copy.deepcopy(patch))
         roster.extend(copy.deepcopy(vec.get("extra_roster_records", [])))
 
         for pid in vec.get("remove_policies", []):
@@ -525,6 +654,10 @@ def run_vectors() -> int:
         for pid, patch in vec.get("policy_overrides", {}).items():
             for r in auth:
                 if r["record_type"] == "escalation-policy" and r["policy_id"] == pid:
+                    r.update(copy.deepcopy(patch))
+        for did, patch in vec.get("delegation_overrides", {}).items():
+            for r in auth:
+                if r["record_type"] == "delegation" and r["delegation_id"] == did:
                     r.update(copy.deepcopy(patch))
         for did in vec.get("remove_delegation_approval", []):
             for r in auth:
@@ -578,6 +711,10 @@ def run_vectors() -> int:
             assert out["fallback"] == probe["fallback"], (
                 f"{vid}@{probe['elapsed_seconds']}: fallback {out['fallback']} != {probe['fallback']}"
             )
+            if "confirmers_now" in probe:
+                assert out["confirmers_now"] == probe["confirmers_now"], (
+                    f"{vid}: confirmers_now {out['confirmers_now']} != {probe['confirmers_now']}"
+                )
             if "chain_ends_at_s" in probe:
                 assert out["chain_ends_at_s"] == probe["chain_ends_at_s"], (
                     f"{vid}: chain_ends_at_s {out['chain_ends_at_s']} != {probe['chain_ends_at_s']}"
