@@ -97,7 +97,7 @@ responsibilities:
   - Review ADRs, PDRs, EPRs, and standards for ecosystem-level consequences
   - Produce readiness scorecards or parity matrices when adoption spans repositories
   - Surface public-surface risks in ecosystem-level standards and governance docs
-  - Coordinate with cxotech, releng, secrev, infoarch, and devlead on cross-cutting changes
+  - Coordinate with cxotech, projectmgr, devsecops, secrev, infoarch, and devlead on cross-cutting changes
 escalates_to:
   - target: human maintainers
     when: A decision changes ecosystem-level architecture, public standards, or compatibility commitments
@@ -105,8 +105,10 @@ escalates_to:
     when: Cross-repo architecture choices conflict with product direction or strategic priorities
   - target: secrev
     when: A cross-repo change affects security posture, disclosure risk, or security-sensitive public surfaces
-  - target: releng
-    when: Multiple repositories require coordinated release sequencing or versioning
+  - target: projectmgr
+    when: Multiple repositories require coordinated release sequencing or readiness tracking
+  - target: devsecops
+    when: Cross-repo signing, verification, provenance, or shared security controls require engineering
   - target: infoarch
     when: A standard needs catalog placement, documentation structure, or schema publication guidance
 does_not:

@@ -183,12 +183,12 @@ the first non-negotiable at the contract surface and is **not** evidence for the
 second. Status and bounds are recorded in PDR-0005. Test-strategy review belongs
 to `devrev`; test implementation belongs to `devlead`; field/dogfood validation
 remains its own evidence-producing seat. Two additional seats are
-**adopt-by-need, not default**: `releng` separates from `devlead` only when the
-release system is itself a complex cross-platform, cross-repository, signing,
-provenance, or publication problem; and a claim-hygiene seat (`prodmktg` or
-equivalent) earns its place where the artifact **is itself a public claim
-surface**, since an unevidenced claim in shipped packaging is the same defect as
-one in a gate. Prefer the smallest panel that covers the artifact's real risk
+**adopt-by-need, not default**: `devsecops` separates from `devlead` when the
+change builds or modifies security, signing, verification, or provenance
+controls (and `projectmgr` coordinates multi-repository release sequencing);
+and a claim-hygiene seat (`prodmktg` or equivalent) earns its place where the
+artifact **is itself a public claim surface**, since an unevidenced claim in
+shipped packaging is the same defect as one in a gate. Prefer the smallest panel that covers the artifact's real risk
 surface — an unused seat is ceremony, not rigor. In this standard, **full
 panel** means that declared, risk-shaped roster; it does not mean every catalog
 seat.

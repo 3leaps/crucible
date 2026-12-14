@@ -187,33 +187,33 @@ Key targets:
 
 Baseline role prompts for AI-assisted development sessions. Each role shapes how an agent approaches work through context engineering. Roles carry a **tier** — default guidance that adopting repos may re-tier: **core** (always-on spine), **supplemental** (adopt by need), **deprecated** (retired). See [PDR-0003](docs/decisions/PDR-0003-role-portfolio-tiering.md) and [PDR-0014](docs/decisions/PDR-0014-agentic-roles-update-and-consolidation.md).
 
-| Role           | Tier         | Category   | Purpose                                              |
-| -------------- | ------------ | ---------- | ---------------------------------------------------- |
-| `devlead`      | core         | agentic    | Implementation, architecture                         |
-| `devrev`       | core         | review     | Code review, four-eyes audit                         |
-| `secrev`       | core         | review     | Security analysis                                    |
-| `cxotech`      | core         | governance | Strategic fulcrum, brief/ADR approval                |
-| `entarch`      | core         | governance | Technology-side architecture coherence               |
-| `uxdev`        | supplemental | agentic    | Interactive experience implementation                |
-| `analyst`      | supplemental | analytics  | Evidence and decision-ready findings                 |
-| `strategist`   | supplemental | consulting | Strategic choices and advice                         |
-| `advisor`      | supplemental | consulting | Client engagement guidance and decision facilitation |
-| `watcher`      | supplemental | automation | Bounded monitoring and escalation                    |
-| `delegate`     | supplemental | governance | Privileged, compartmented assistance                 |
-| `secops`       | supplemental | automation | Privileged infrastructure operations                 |
-| `projectmgr`   | supplemental | governance | Land a stated unit of work with exact state and GO   |
-| `infoarch`     | supplemental | agentic    | Documentation, schemas                               |
-| `dataeng`      | supplemental | analytics  | Data architecture, pipelines, lineage                |
-| `mediaeng`     | supplemental | agentic    | Audio, video, graphics, DSP, and render pipelines    |
-| `creative`     | supplemental | agentic    | Musical, visual, motion, and editorial craft         |
-| `prodmktg`     | supplemental | marketing  | Product positioning and messaging                    |
-| `releng`       | supplemental | automation | Complex release systems                              |
-| `devsecops`    | supplemental | automation | Security tooling and CI security gates               |
-| `dispatch`     | supplemental | governance | Estate routing and coordination                      |
-| `opslead`      | supplemental | governance | Operating procedures and seat/surface lifecycles     |
-| `qa`           | deprecated   | review     | Retired — use `devrev` + task acceptance             |
-| `deliverylead` | deprecated   | governance | Retired — use `projectmgr`                           |
-| `cicd`         | deprecated   | automation | Retired — use `releng` + `devlead`                   |
+| Role           | Tier         | Category   | Purpose                                               |
+| -------------- | ------------ | ---------- | ----------------------------------------------------- |
+| `devlead`      | core         | agentic    | Implementation, architecture                          |
+| `devrev`       | core         | review     | Code review, four-eyes audit                          |
+| `secrev`       | core         | review     | Security analysis                                     |
+| `cxotech`      | core         | governance | Strategic fulcrum, brief/ADR approval                 |
+| `entarch`      | core         | governance | Technology-side architecture coherence                |
+| `uxdev`        | supplemental | agentic    | Interactive experience implementation                 |
+| `analyst`      | supplemental | analytics  | Evidence and decision-ready findings                  |
+| `advisor`      | supplemental | consulting | Strategic diagnosis, options, and engagement guidance |
+| `watcher`      | supplemental | automation | Bounded monitoring and escalation                     |
+| `delegate`     | supplemental | governance | Privileged, compartmented assistance                  |
+| `projectmgr`   | supplemental | governance | Land a stated unit of work with exact state and GO    |
+| `infoarch`     | supplemental | agentic    | Documentation, schemas                                |
+| `dataeng`      | supplemental | analytics  | Data architecture, pipelines, lineage                 |
+| `mediaeng`     | supplemental | agentic    | Audio, video, graphics, DSP, and render pipelines     |
+| `creative`     | supplemental | agentic    | Musical, visual, motion, and editorial craft          |
+| `prodmktg`     | supplemental | marketing  | Product positioning and messaging                     |
+| `devsecops`    | supplemental | automation | Security/provenance tooling and grant-bounded secops  |
+| `dispatch`     | supplemental | governance | Low-privilege estate routing and floor watch          |
+| `opslead`      | supplemental | governance | Operating procedures and seat/surface lifecycles      |
+| `qa`           | deprecated   | review     | Retired — use `devrev` + task acceptance              |
+| `deliverylead` | deprecated   | governance | Retired — use `projectmgr`                            |
+| `cicd`         | deprecated   | automation | Retired — use `devlead` + `devsecops`                 |
+| `strategist`   | deprecated   | consulting | Retired — use `advisor`                               |
+| `secops`       | deprecated   | automation | Retired — use `devsecops` (custody mode)              |
+| `releng`       | deprecated   | automation | Retired — use `devlead` + `devsecops` + `projectmgr`  |
 
 See [config/agentic/roles/README.md](config/agentic/roles/README.md) for full catalog and usage.
 

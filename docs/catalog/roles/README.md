@@ -26,17 +26,14 @@ set.
 - [`dataeng`](../../../config/agentic/roles/dataeng.yaml) — data systems
 - [`prodmktg`](../../../config/agentic/roles/prodmktg.yaml) — positioning and messaging
 - [`analyst`](../../../config/agentic/roles/analyst.yaml) — evidence and findings
-- [`strategist`](../../../config/agentic/roles/strategist.yaml) — strategic choices
-- [`advisor`](../../../config/agentic/roles/advisor.yaml) — client engagement guidance and decision facilitation
+- [`advisor`](../../../config/agentic/roles/advisor.yaml) — strategic diagnosis, options, and engagement guidance
 - [`watcher`](../../../config/agentic/roles/watcher.yaml) — bounded monitoring
 - [`delegate`](../../../config/agentic/roles/delegate.yaml) — privileged, compartmented assistance
-- [`secops`](../../../config/agentic/roles/secops.yaml) — privileged infrastructure and asset operations
 - [`projectmgr`](../../../config/agentic/roles/projectmgr.yaml) — land a stated unit of work with exact state and GO
-- [`dispatch`](../../../config/agentic/roles/dispatch.yaml) — estate routing
+- [`dispatch`](../../../config/agentic/roles/dispatch.yaml) — low-privilege estate routing and floor watch
 - [`opslead`](../../../config/agentic/roles/opslead.yaml) — operating procedures, seat and identity lifecycle records, and operating-convention baselines
 - [`infoarch`](../../../config/agentic/roles/infoarch.yaml) — information structure
-- [`releng`](../../../config/agentic/roles/releng.yaml) — complex release systems
-- [`devsecops`](../../../config/agentic/roles/devsecops.yaml) — security tooling, CI security gates, and supply-chain pinning
+- [`devsecops`](../../../config/agentic/roles/devsecops.yaml) — security/provenance tooling (engineering mode) and grant-bounded live security operations (custody mode)
 - [`mediaeng`](../../../config/agentic/roles/mediaeng.yaml) — deterministic audio, video, graphics, DSP, and rendering pipelines
 - [`creative`](../../../config/agentic/roles/creative.yaml) — musical arrangement, video editing, vector illustration, and procedural media
 
@@ -44,7 +41,10 @@ set.
 
 - [`qa`](../../../config/agentic/roles/qa.yaml) — use `devrev` plus task acceptance criteria
 - [`deliverylead`](../../../config/agentic/roles/deliverylead.yaml) — use `projectmgr`
-- [`cicd`](../../../config/agentic/roles/cicd.yaml) — use `devlead`; add `releng` only when warranted
+- [`cicd`](../../../config/agentic/roles/cicd.yaml) — use `devlead` for workflows; `devsecops` for security, signing, and provenance controls
+- [`strategist`](../../../config/agentic/roles/strategist.yaml) — use `advisor`
+- [`secops`](../../../config/agentic/roles/secops.yaml) — use `devsecops` (custody mode under explicit re-issued grant)
+- [`releng`](../../../config/agentic/roles/releng.yaml) — use `devlead` (release graph), `devsecops` (signing/provenance controls), and `projectmgr` (coordination)
 
 Tier indicates default adoption, not status or authority. Consult each prompt's
 `status`, `outputs`, `authority`, escalation paths, and exclusions.
@@ -65,21 +65,22 @@ commitments.
 from the role alone: each deployment requires explicit, compartmented grants
 for information access, actions, and disclosure.
 
-`secops` is the asset-facing privileged operator. It receives operational
-authority only through an explicit custodianship grant and remains separate
-from independent security review by `secrev`.
-
 `opslead` stewards operating procedures, seat and identity lifecycle records,
 and operating-convention baselines (merge policy, labels, publication
 conventions, naming): it owns the process and the record without holding
-secrets, while `dispatch` operates coordination channels, registries, and
-routing tools and `secops` owns asset custodianship and security-hardening
+secrets, while `dispatch` operates low-privilege coordination routing and
+`devsecops` (in custody mode) owns asset custodianship and security-hardening
 baselines.
 
-`devsecops` engineers security tooling, CI security gates, signing and
-verification tooling, credential-lifecycle tooling, and supply-chain pinning in
-repositories without live secrets or custodianship grants, separate from both
-`secops` operation and independent `secrev` review.
+`devsecops` operates in two strictly separated modes: in engineering mode
+(default), it builds security tooling, CI security gates, signing and
+verification controls, provenance tooling, credential-lifecycle tooling, and
+supply-chain pinning in repositories without live secrets or custodianship
+grants; in custody mode (explicit grant only), it operates live identities,
+credentials, and infrastructure controls under an explicit, revocable
+custodianship grant. A seat holding an active custody grant must not author or
+modify repository controls protecting those assets, and independent security
+review always remains with `secrev`.
 
 `mediaeng` and `creative` separate deterministic media systems from authored
 craft: `mediaeng` engineers codecs, DSP, graphics/vector processing, and
