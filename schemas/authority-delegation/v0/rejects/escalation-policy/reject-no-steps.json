@@ -1,0 +1,35 @@
+{
+  "capabilities": [
+    "contract: authority-delegation/v0"
+  ],
+  "record_type": "escalation-policy",
+  "policy_id": "p-approve-documents",
+  "applies_to": {
+    "actions": [
+      "approve"
+    ],
+    "resources": [
+      {
+        "kind": "document",
+        "match": "all"
+      }
+    ]
+  },
+  "allowed_party_kinds": [
+    "human"
+  ],
+  "exclude_requester": true,
+  "steps": [],
+  "fallback": {
+    "outcome": "deny",
+    "notify": [
+      {
+        "kind": "human",
+        "id": "human-alpha"
+      }
+    ]
+  },
+  "max_total_seconds": 86400,
+  "status": "active",
+  "updated": "2026-12-01T12:00:00Z"
+}

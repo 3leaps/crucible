@@ -1,0 +1,10 @@
+{
+  "capability": "contract: authority-delegation/v0",
+  "entry_schema": "authority-record.schema.json",
+  "object_schemas": {
+    "authority_snapshot": "authority-snapshot.schema.json",
+    "delegation": "delegation.schema.json",
+    "escalation_policy": "escalation-policy.schema.json"
+  },
+  "status": "proposed"
+}

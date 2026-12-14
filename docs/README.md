@@ -67,6 +67,7 @@ Cross-cutting classification standards for data and artifacts, plus contract sta
 - [data-acquisition-contract.md](standards/data-acquisition-contract.md) - Proposed upstream policy, acquisition scope, and shared-capacity registration contract
 - [sourcerender-contract.md](standards/sourcerender-contract.md) - Proposed source-grounded evidence lineage, caller briefs, domain observations, and edition review contract
 - [org-roster-contract.md](standards/org-roster-contract.md) - Proposed organisational parties, units, memberships, reporting lines, and availability contract
+- [authority-delegation-contract.md](standards/authority-delegation-contract.md) - Proposed standing delegation grants, escalation policies, and deterministic resolution contract
 - [data-artifact-contract.md](standards/data-artifact-contract.md) - Portable artifact, representation, catalog, provenance, and protection contract
 - [filesystem-access.md](standards/filesystem-access.md) - Proposed held-root filesystem access profiles, names, capabilities and recipe controls
 - [durable-index-contract.md](standards/durable-index-contract.md) - Proposed object-inventory snapshots, observation plans, and successor rules

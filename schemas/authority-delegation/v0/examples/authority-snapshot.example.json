@@ -1,0 +1,189 @@
+{
+  "capabilities": [
+    "contract: authority-delegation/v0"
+  ],
+  "as_of": "2026-12-04T15:00:00Z",
+  "records": [
+    {
+      "capabilities": [
+        "contract: authority-delegation/v0"
+      ],
+      "record_type": "delegation",
+      "delegation_id": "d-bravo-charlie",
+      "grantor": {
+        "kind": "human",
+        "id": "human-bravo"
+      },
+      "delegate": {
+        "kind": "human",
+        "id": "human-charlie"
+      },
+      "scope": {
+        "actions": [
+          "approve"
+        ],
+        "resources": [
+          {
+            "kind": "document",
+            "match": "all"
+          }
+        ]
+      },
+      "validity": {
+        "from": "2026-12-01T00:00:00Z",
+        "until": "2026-12-31T00:00:00Z"
+      },
+      "redelegation": {
+        "allowed": false
+      },
+      "approval": {
+        "approved_by": {
+          "kind": "human",
+          "id": "human-alpha"
+        },
+        "approved_at": "2026-12-01T09:00:00Z"
+      },
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: authority-delegation/v0"
+      ],
+      "record_type": "escalation-policy",
+      "policy_id": "p-approve-documents",
+      "applies_to": {
+        "actions": [
+          "approve"
+        ],
+        "resources": [
+          {
+            "kind": "document",
+            "match": "all"
+          }
+        ]
+      },
+      "allowed_party_kinds": [
+        "human"
+      ],
+      "exclude_requester": true,
+      "steps": [
+        {
+          "target": {
+            "kind": "designated"
+          },
+          "wait_seconds": 3600
+        },
+        {
+          "target": {
+            "kind": "delegate",
+            "require_approved": true
+          },
+          "wait_seconds": 1800
+        },
+        {
+          "target": {
+            "kind": "supervisor",
+            "levels": 1,
+            "line_kind": "primary"
+          },
+          "wait_seconds": 3600
+        },
+        {
+          "target": {
+            "kind": "unit",
+            "unit_id": "example-co/operations/approvers",
+            "select": "any_member"
+          },
+          "wait_seconds": 7200
+        }
+      ],
+      "fallback": {
+        "outcome": "deny",
+        "notify": [
+          {
+            "kind": "human",
+            "id": "human-alpha"
+          }
+        ]
+      },
+      "max_total_seconds": 86400,
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: authority-delegation/v0"
+      ],
+      "record_type": "escalation-policy",
+      "policy_id": "p-countersign-documents",
+      "applies_to": {
+        "actions": [
+          "countersign"
+        ],
+        "resources": [
+          {
+            "kind": "document",
+            "match": "all"
+          }
+        ]
+      },
+      "allowed_party_kinds": [
+        "human"
+      ],
+      "exclude_requester": true,
+      "steps": [
+        {
+          "target": {
+            "kind": "unit",
+            "unit_id": "example-co/operations/approvers",
+            "select": "any_member"
+          },
+          "wait_seconds": 7200
+        }
+      ],
+      "fallback": {
+        "outcome": "hold"
+      },
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z"
+    },
+    {
+      "capabilities": [
+        "contract: authority-delegation/v0"
+      ],
+      "record_type": "escalation-policy",
+      "policy_id": "p-attest-runtime",
+      "applies_to": {
+        "actions": [
+          "attest-runtime"
+        ],
+        "resources": [
+          {
+            "kind": "seat",
+            "match": "all"
+          }
+        ]
+      },
+      "allowed_party_kinds": [
+        "human"
+      ],
+      "exclude_requester": true,
+      "steps": [
+        {
+          "target": {
+            "kind": "unit",
+            "unit_id": "example-co/platform/operators",
+            "select": "any_member"
+          },
+          "wait_seconds": 7200
+        }
+      ],
+      "fallback": {
+        "outcome": "hold"
+      },
+      "status": "active",
+      "updated": "2026-12-01T12:00:00Z"
+    }
+  ]
+}

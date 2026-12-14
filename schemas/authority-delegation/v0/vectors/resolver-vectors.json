@@ -1,0 +1,533 @@
+{
+  "schema_version": "v0",
+  "description": "Normative eligibility and durable progression test vectors for contract: authority-delegation/v0 combined with contract: org-roster/v0.",
+  "base_roster_example": "../../../org-roster/v0/examples/roster-snapshot.example.json",
+  "base_authority_example": "../examples/authority-snapshot.example.json",
+  "base_agent_delegation_example": "../examples/delegation-agent-seat.example.json",
+  "vectors": [
+    {
+      "id": "v01-happy-path-designated-widening",
+      "description": "Designated human available at t=0; monotone widening opens delegate, supervisor, unit pool, then terminal deny at chain_end.",
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-03T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": ["human-bravo"], "provisional": [], "fallback": null, "chain_ends_at_s": 16200 },
+        { "elapsed_seconds": 3600, "approvers_now": ["human-bravo", "human-charlie"], "provisional": [], "fallback": null, "chain_ends_at_s": 16200 },
+        { "elapsed_seconds": 5400, "approvers_now": ["human-alpha", "human-bravo", "human-charlie"], "provisional": [], "fallback": null, "chain_ends_at_s": 16200 },
+        { "elapsed_seconds": 9000, "approvers_now": ["human-alpha", "human-bravo", "human-charlie"], "provisional": [], "fallback": null, "chain_ends_at_s": 16200 },
+        { "elapsed_seconds": 16200, "approvers_now": [], "provisional": [], "fallback": "deny", "chain_ends_at_s": 16200 }
+      ]
+    },
+    {
+      "id": "v02-unavailable-designated-skipped",
+      "description": "Unavailable designated party (active w-bravo-1) is skipped immediately (opens_at_s null); approved delegate opens at t=0.",
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": ["human-charlie"], "provisional": [], "fallback": null, "chain_ends_at_s": 12600, "step0_opens_at_s": null }
+      ]
+    },
+    {
+      "id": "v03-exclude-requester-separation-of-duties",
+      "description": "When exclude_requester is true, requester named as designated is excluded with reason is_requester.",
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-bravo" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-03T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": ["human-charlie"], "provisional": [], "fallback": null, "step0_reasons": { "human-bravo": "is_requester" } }
+      ]
+    },
+    {
+      "id": "v04-fallback-hold",
+      "description": "Exhausting a policy with fallback.outcome=hold settles in hold with empty approvers_now.",
+      "request": {
+        "action": "countersign",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-03T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": ["human-bravo", "human-charlie"], "provisional": [], "fallback": null, "chain_ends_at_s": 7200 },
+        { "elapsed_seconds": 7200, "approvers_now": [], "provisional": [], "fallback": "hold", "chain_ends_at_s": 7200 }
+      ]
+    },
+    {
+      "id": "v05-max-total-seconds-cap",
+      "description": "max_total_seconds caps chain_ends_at_s below sum of step wait_seconds.",
+      "policy_overrides": {
+        "p-approve-documents": { "max_total_seconds": 1800 }
+      },
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-03T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 1799, "approvers_now": ["human-bravo"], "provisional": [], "fallback": null, "chain_ends_at_s": 1800 },
+        { "elapsed_seconds": 1800, "approvers_now": [], "provisional": [], "fallback": "deny", "chain_ends_at_s": 1800 }
+      ]
+    },
+    {
+      "id": "v06-unapproved-delegation-skipped",
+      "description": "A delegate step with require_approved=true ignores delegations without an approval object.",
+      "remove_delegation_approval": ["d-bravo-charlie"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": ["human-alpha"], "provisional": [], "fallback": null }
+      ]
+    },
+    {
+      "id": "v07-policy-not-found-fail-closed",
+      "description": "Zero matching active policies fails closed with policy_not_found.",
+      "request": {
+        "action": "archive",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "expect_error": "policy_not_found"
+    },
+    {
+      "id": "v08-policy-ambiguous-fail-closed",
+      "description": "Two overlapping active policies fail closed with policy_ambiguous.",
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-approve-documents-duplicate",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["human"],
+          "exclude_requester": true,
+          "steps": [{ "target": { "kind": "designated" }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "expect_error": "policy_ambiguous"
+    },
+    {
+      "id": "v09-reopened-denial-prevented",
+      "description": "Durable progression: terminal fallback=deny recorded at t=0 during 1s unavailability MUST NOT reopen at t=1s after unavailability expires.",
+      "extra_roster_records": [
+        {
+          "capabilities": ["contract: org-roster/v0"],
+          "record_type": "availability",
+          "window_id": "w-bravo-1s",
+          "party": { "kind": "human", "id": "human-bravo" },
+          "unavailability": "unplanned_absence",
+          "basis": "declared",
+          "declared_by": { "kind": "human", "id": "human-bravo" },
+          "window": { "from": "2026-12-03T15:00:00Z", "until": "2026-12-03T15:00:01Z" },
+          "status": "active",
+          "updated": "2026-12-03T15:00:00Z"
+        }
+      ],
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-single-step-deny",
+          "applies_to": {
+            "actions": ["publish"],
+            "resources": [{ "kind": "document", "match": "all" }]
+          },
+          "allowed_party_kinds": ["human"],
+          "exclude_requester": true,
+          "steps": [{ "target": { "kind": "designated" }, "wait_seconds": 3600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-03T00:00:00Z"
+        }
+      ],
+      "request": {
+        "action": "publish",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "progression": [
+        { "at": "2026-12-03T15:00:00Z", "elapsed_seconds": 0, "approvers_now": [], "terminal_outcome": "deny" },
+        { "at": "2026-12-03T15:00:01Z", "elapsed_seconds": 1, "approvers_now": [], "terminal_outcome": "deny" }
+      ]
+    },
+    {
+      "id": "v10-dangling-parent-unit-rejected",
+      "description": "Replacing an allowed unit's parent with an unknown unit is rejected before eligibility with malformed_unit_ancestry.",
+      "unit_parent_overrides": {
+        "example-co/operations": "ghost-parent"
+      },
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "expect_error": "malformed_unit_ancestry"
+    },
+    {
+      "id": "v11-removed-locked-off-ancestor-rejected",
+      "description": "Removing an ancestor unit carrying locked_off leaves its child with a dangling parent and is rejected before eligibility with malformed_unit_ancestry.",
+      "extra_roster_records": [
+        {
+          "capabilities": ["contract: org-roster/v0"],
+          "record_type": "unit",
+          "unit_id": "example-co/finance/payroll",
+          "display_name": "Payroll",
+          "parent_unit": "example-co/finance",
+          "agent_approval": "allowed",
+          "status": "active",
+          "updated": "2026-12-01T12:00:00Z"
+        }
+      ],
+      "remove_units": ["example-co/finance"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "expect_error": "malformed_unit_ancestry"
+    },
+    {
+      "id": "v12-cyclic-unit-ancestry-rejected",
+      "description": "A cycle in unit parent_unit links is rejected before eligibility with malformed_unit_ancestry.",
+      "unit_parent_overrides": {
+        "example-co/operations": "example-co/operations/approvers"
+      },
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "expect_error": "malformed_unit_ancestry"
+    },
+    {
+      "id": "v13-default-off-pool-blocks-agent",
+      "description": "Most-restrictive rule: agent in an allowed home unit plus a default_off pool/governing unit is blocked (agent_approval_off).",
+      "include_agent_delegation": true,
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-agent-default-off-pool",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["human", "agent_seat"],
+          "exclude_requester": true,
+          "governing_unit": "example-co/platform/operators",
+          "steps": [{ "target": { "kind": "delegate", "require_approved": true }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": ["human-charlie"], "provisional": [], "fallback": null, "step0_reasons": { "agent-assistant-01": "agent_approval_off" } }
+      ]
+    },
+    {
+      "id": "v14-agent-designated-with-delegation-provisional",
+      "description": "Naming an agent seat directly as designated under an agent-enabled policy requires an in-scope direct delegation and applies requires_human_confirmation (provisional).",
+      "include_agent_delegation": true,
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-agent-designated",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["human", "agent_seat"],
+          "exclude_requester": true,
+          "governing_unit": "example-co/operations",
+          "steps": [{ "target": { "kind": "designated" }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "agent_seat", "id": "agent-assistant-01" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": ["agent-assistant-01"], "provisional": ["agent-assistant-01"], "fallback": null }
+      ]
+    },
+    {
+      "id": "v15-agent-designated-without-delegation-ineligible",
+      "description": "Naming an agent seat directly as designated without an in-scope direct delegation is rejected (missing_agent_delegation).",
+      "include_agent_delegation": false,
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-agent-designated",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["human", "agent_seat"],
+          "exclude_requester": true,
+          "governing_unit": "example-co/operations",
+          "steps": [{ "target": { "kind": "designated" }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "agent_seat", "id": "agent-assistant-01" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": [], "provisional": [], "fallback": "deny", "step0_reasons": { "agent-assistant-01": "missing_agent_delegation" } }
+      ]
+    },
+    {
+      "id": "v16-agent-explicit-party-path",
+      "description": "Explicit party step targeting an agent seat enforces direct delegation and provisional confirmation.",
+      "include_agent_delegation": true,
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-agent-party",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["human", "agent_seat"],
+          "exclude_requester": true,
+          "governing_unit": "example-co/operations",
+          "steps": [{ "target": { "kind": "party", "party": { "kind": "agent_seat", "id": "agent-assistant-01" } }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": ["agent-assistant-01"], "provisional": ["agent-assistant-01"], "fallback": null }
+      ]
+    },
+    {
+      "id": "v17-agent-unit-pool-path",
+      "description": "Unit pool step containing an agent seat enforces direct delegation and provisional confirmation.",
+      "include_agent_delegation": true,
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-agent-unit",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["agent_seat"],
+          "exclude_requester": true,
+          "steps": [{ "target": { "kind": "unit", "unit_id": "example-co/operations", "select": "any_member" }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "human", "id": "human-bravo" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": ["agent-assistant-01"], "provisional": ["agent-assistant-01"], "fallback": null }
+      ]
+    },
+    {
+      "id": "v18-agent-supervisor-path",
+      "description": "Supervisor step resolving to an agent seat enforces direct delegation and provisional confirmation.",
+      "include_agent_delegation": true,
+      "extra_roster_records": [
+        {
+          "capabilities": ["contract: org-roster/v0"],
+          "record_type": "reporting-line",
+          "line_id": "rl-delta-to-agent-dotted",
+          "subordinate": { "kind": "human", "id": "human-delta" },
+          "supervisor": { "kind": "agent_seat", "id": "agent-assistant-01" },
+          "line_kind": "dotted",
+          "effective": { "from": "2026-01-01T00:00:00Z" },
+          "status": "active",
+          "updated": "2026-12-01T12:00:00Z"
+        }
+      ],
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-agent-supervisor",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["agent_seat"],
+          "exclude_requester": true,
+          "steps": [{ "target": { "kind": "supervisor", "levels": 1, "line_kind": "any" }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-charlie" },
+        "designated": { "kind": "human", "id": "human-delta" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": ["agent-assistant-01"], "provisional": ["agent-assistant-01"], "fallback": null }
+      ]
+    },
+    {
+      "id": "v19-agent-excluded-action-blocked",
+      "description": "Agent direct delegation whose agent_limits.excluded_actions contains the requested action is ineligible (excluded_by_agent_limits).",
+      "include_agent_delegation": true,
+      "agent_delegation_overrides": {
+        "agent_limits": {
+          "requires_human_confirmation": true,
+          "max_uses": 5,
+          "excluded_actions": ["approve"]
+        }
+      },
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-agent-excl",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["agent_seat"],
+          "exclude_requester": true,
+          "steps": [{ "target": { "kind": "designated" }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "agent_seat", "id": "agent-assistant-01" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": [], "provisional": [], "fallback": "deny", "step0_reasons": { "agent-assistant-01": "excluded_by_agent_limits" } }
+      ]
+    },
+    {
+      "id": "v20-agent-max-uses-exhausted",
+      "description": "Agent direct delegation with uses_consumed >= max_uses is ineligible (agent_max_uses_exceeded).",
+      "include_agent_delegation": true,
+      "delegation_uses": { "d-bravo-assistant": 5 },
+      "extra_authority_records": [
+        {
+          "capabilities": ["contract: authority-delegation/v0"],
+          "record_type": "escalation-policy",
+          "policy_id": "p-agent-uses",
+          "applies_to": {
+            "actions": ["approve"],
+            "resources": [{ "kind": "document", "match": "listed", "ids": ["doc-001"] }]
+          },
+          "allowed_party_kinds": ["agent_seat"],
+          "exclude_requester": true,
+          "steps": [{ "target": { "kind": "designated" }, "wait_seconds": 600 }],
+          "fallback": { "outcome": "deny" },
+          "status": "active",
+          "updated": "2026-12-04T00:00:00Z"
+        }
+      ],
+      "remove_policies": ["p-approve-documents"],
+      "request": {
+        "action": "approve",
+        "resource": { "kind": "document", "id": "doc-001" },
+        "requester": { "kind": "human", "id": "human-delta" },
+        "designated": { "kind": "agent_seat", "id": "agent-assistant-01" }
+      },
+      "at": "2026-12-04T15:00:00Z",
+      "probes": [
+        { "elapsed_seconds": 0, "approvers_now": [], "provisional": [], "fallback": "deny", "step0_reasons": { "agent-assistant-01": "agent_max_uses_exceeded" } }
+      ]
+    }
+  ]
+}

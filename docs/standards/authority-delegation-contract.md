@@ -1,0 +1,204 @@
+---
+title: "Authority Delegation Contract"
+description: "Portable data contract for standing delegation grants, escalation policies, deterministic candidate eligibility, and durable step progression"
+category: "standards"
+status: "draft"
+version: "0.0.0"
+lastUpdated: "2026-12-14"
+maintainer: "core-standards"
+reviewers: ["architecture", "security"]
+approvers: ["lead-maintainer"]
+tags: ["authority-delegation", "governance", "escalation", "contract"]
+content_license: "CC0"
+relatedDocs:
+  - "docs/standards/org-roster-contract.md"
+  - "docs/standards/approval-decision-contract.md"
+  - "docs/standards/action-grant-contract.md"
+  - "docs/decisions/ADR-0022-org-roster-and-authority-delegation-contracts.md"
+  - "docs/decisions/DDR-0006-org-roster-identifiers-and-invariants.md"
+audience: "implementers"
+---
+
+# Authority Delegation Contract
+
+**Proposed v0.** `contract: authority-delegation/v0` defines portable,
+individually addressable records for standing delegation grants and ordered
+escalation policies, together with normative candidate-eligibility and durable
+step-progression rules over a companion `contract: org-roster/v0` roster. It
+leaves `proposed` once an independent resolver outside this repository passes
+the committed normative vectors and a real organisational roster is authored as
+conforming records.
+
+## Scope and boundaries
+
+`authority-delegation/v0` describes **who may act on a bounded scope of actions
+and resources, how approval authority widens over time when the designated
+party cannot act, and when an escalation chain settles**. It does **not** carry:
+
+- Organisational parties, units, memberships, reporting lines, or availability
+  windows (defined by [Org Roster Contract](org-roster-contract.md); referenced
+  one-way by exact schema ID).
+- Signed approval evidence or bounded runtime execution grants (defined by
+  [Approval Decision Contract](approval-decision-contract.md) and
+  [Action Grant Contract](action-grant-contract.md)). A `decision_ref` pointer
+  inside a delegation record grants no authority by itself.
+- Resource ownership, stewardship, or usage assignments (`owner` / `steward` /
+  `user` belong in a separate governance contract or profile; see
+  [ADR-0022](../decisions/ADR-0022-org-roster-and-authority-delegation-contracts.md)).
+- Business calendars, notify-only steps, or parallel approval groups (deferred
+  beyond `v0`).
+
+## Wire documents and cross-family schema closure
+
+Resolve `contract: authority-delegation/v0` through its local
+[`schemas/authority-delegation/v0/contract.json`](../../schemas/authority-delegation/v0/contract.json)
+manifest (`status: "proposed"`). Validation MUST run offline under Draft 2020-12
+`id-strict` resolution against the complete local vendored closure of **both**
+`schemas/authority-delegation/v0/` and `schemas/org-roster/v0/`. Omitting
+`org-roster/v0` from the schema closure MUST fail compilation.
+
+| Schema                           | `record_type`       | Purpose                                                                |
+| -------------------------------- | ------------------- | ---------------------------------------------------------------------- |
+| `common.schema.json`             | _(shared defs)_     | `action-list`, `resource-selector`, `decision-ref`                     |
+| `delegation.schema.json`         | `delegation`        | Bounded transfer of authority over actions, resources, and time window |
+| `escalation-policy.schema.json`  | `escalation-policy` | Ordered escalation steps, `allowed_party_kinds`, fail-closed fallback  |
+| `authority-record.schema.json`   | _(entry union)_     | Entry schema over any single authority record                          |
+| `authority-snapshot.schema.json` | _(container)_       | Point-in-time (`as_of`) snapshot of individually valid records         |
+
+### Structural invariants
+
+- **Bounded delegations:** Every `delegation` MUST carry either `validity.until`
+  or `review_by` (or both). `expired` is computed from `validity` against the
+  evaluation instant and MUST NOT be stored as `status`.
+- **Re-delegation bounds:** `redelegation.allowed: true` requires `max_depth`
+  in `1..3`; `redelegation.allowed: false` forbids `max_depth`.
+- **Agent-seat delegate limits:** When `delegate.kind` is `agent_seat`,
+  `agent_limits` is required (default-deny: `requires_human_confirmation` is
+  required; optional `max_uses` and `excluded_actions`) and
+  `redelegation.allowed` MUST be `false`.
+- **No legal-entity delegate or approver:** `delegate.kind` cannot be
+  `legal_entity`, and `escalation-policy.allowed_party_kinds` permits only
+  `human` and `agent_seat`. Legal entities act through capable human
+  representatives.
+- **No fail-open fallback:** `escalation-policy.fallback.outcome` is closed to
+  `deny` or `hold`. There is no `approve` fallback.
+- **Explicit separation of duties:** `exclude_requester` is a required boolean
+  on every `escalation-policy`.
+- **Non-agent approval record:** `delegation.approval.approved_by` MUST be a
+  `human` or `legal_entity` (`non-agent-party-ref`).
+
+### Consumer-enforced record invariants
+
+1. **Per-type record ID uniqueness:** `delegation_id` MUST be unique across all
+   `delegation` records, and `policy_id` MUST be unique across all
+   `escalation-policy` records in a snapshot or store.
+2. **Time-window ordering:** `validity.until` (when present) and `review_by`
+   (when present) MUST be strictly after `validity.from`.
+3. **No amplification:** A delegate MUST NOT exercise authority the grantor does
+   not hold at the enforcement point. Standing delegation records may live in a
+   store, but enforcement points MUST verify issuer authority, authenticated
+   record integrity, scope, validity window, and `max_uses` before issuing a
+   per-action grant.
+
+## Normative eligibility and policy selection
+
+Before evaluating any step or candidate, a resolver MUST validate the roster
+unit tree and select the governing policy:
+
+1. **Unit-tree integrity (fail-closed):** The roster MUST declare exactly one
+   organisation root unit (no `parent_unit`), every other unit MUST resolve
+   along an acyclic `parent_unit` path to that root, and no `parent_unit` may
+   be dangling. Any missing root, multiple roots, dangling parent (including a
+   removed `locked_off` ancestor), or cycle MUST fail closed with
+   `malformed_unit_ancestry` before candidate eligibility is computed.
+2. **Policy selection (exactly one):** Filter active `escalation-policy` records
+   whose `applies_to.actions` includes `request.action` and whose
+   `applies_to.resources` matches `request.resource`.
+   - Zero matches MUST fail closed with `policy_not_found`.
+   - More than one match MUST fail closed with `policy_ambiguous`.
+3. **Candidate eligibility:** For each candidate party produced by a step target
+   (`designated`, `party`, `supervisor`, `delegate`, or `unit`), evaluate in
+   order at instant `at`:
+   - Party missing from roster → ineligible (`unknown_party`).
+   - Party `status != "active"` → ineligible (`party_not_active`).
+   - Party `kind` not in `policy.allowed_party_kinds` → ineligible
+     (`kind_not_allowed`).
+   - `policy.exclude_requester == true` and candidate equals `request.requester`
+     → ineligible (`is_requester`).
+   - Active availability window covers `at` (`from <= at < until`, or open-ended
+     `from <= at`) → ineligible (`unavailable`).
+   - **Agent-seat checks (`kind == "agent_seat"`):**
+     a. **Most-restrictive `agent_approval` inheritance:** Every active
+     membership unit of the agent at `at`, plus `policy.governing_unit` (if
+     set), plus the targeted `unit_id` (for a `unit` step) MUST resolve to
+     effective `allowed`. An unset root path defaults to `default_off`;
+     `locked_off` on any ancestor wins and cannot be relaxed. If no units are
+     consulted or any consulted unit is not `allowed`, the agent is
+     ineligible (`agent_approval_off`).
+     b. **Direct delegation required across all candidate paths:** For `v0`, an
+     agent seat is admitted **only** when it holds an authenticated, active,
+     in-scope direct `delegation` covering `request.action`,
+     `request.resource`, and `at` — regardless of whether the agent was
+     reached via `designated`, `party`, `unit`, `supervisor`, or `delegate`.
+     Absence of such a direct delegation → ineligible
+     (`missing_agent_delegation`).
+     c. **Agent limits enforced uniformly:** If `request.action` is in
+     `agent_limits.excluded_actions` → ineligible
+     (`excluded_by_agent_limits`). If `agent_limits.max_uses` is set and
+     `uses_consumed >= max_uses` → ineligible (`agent_max_uses_exceeded`).
+     When eligible and `agent_limits.requires_human_confirmation == true`,
+     the candidate is marked **provisional** across all candidate paths and
+     requires confirmation by an authorized human or legal-entity confirmer
+     bound to the exact proposed act.
+
+## Normative monotone widening and durable progression
+
+1. **Step skipping and monotone widening:** Walk `policy.steps` in order with
+   cumulative open time `t = 0`:
+   - If a step has zero eligible candidates, it is skipped immediately
+     (`opens_at_s: null`) and does not advance `t`.
+   - If a step has one or more eligible candidates, it opens at `opens_at_s = t`
+     and advances `t` by `step.wait_seconds`.
+   - At elapsed time `elapsed_seconds`, `approvers_now` is the union of eligible
+     candidates from all opened steps with `opens_at_s <= elapsed_seconds`
+     (monotone widening).
+2. **Chain end and fallback:** Let `chain_ends_at_s = min(t, max_total_seconds)`
+   when `max_total_seconds` is set, else `t` (`0` if every step was skipped).
+   When `elapsed_seconds >= chain_ends_at_s`, the chain is exhausted:
+   `approvers_now` becomes empty and `fallback.outcome` (`deny` or `hold`)
+   applies.
+3. **Durable progression (no reopened terminal outcomes):** Consumers MUST
+   persist each step opening and skip, the terminal outcome (`approved`, `deny`,
+   or `hold`), and the immutable inputs needed to replay the decision. Once a
+   terminal outcome is recorded — including an immediate `fallback: deny` at
+   `t = 0` when all steps were skipped — later changes to roster availability,
+   memberships, or delegations MUST NOT reopen the settled request.
+
+## Normative vectors and repository controls
+
+Committed normative eligibility and progression vectors live in
+[`schemas/authority-delegation/v0/vectors/resolver-vectors.json`](../../schemas/authority-delegation/v0/vectors/resolver-vectors.json)
+(20 vectors covering monotone widening, immediate skip, requester exclusion,
+`hold` fallback, `max_total_seconds` cap, `require_approved`, missing and
+ambiguous policy failure, reopened-denial prevention, dangling parent, removed
+`locked_off` ancestor, cyclic ancestry, `default_off` pool blocking, agent
+admission and provisional confirmation across all 5 target kinds,
+`excluded_actions`, and `max_uses`). Repository harness controls run in
+`scripts/test-authority-delegation-controls.py` (`make lint-contracts-1`).
+
+## Security and privacy considerations
+
+- **Fail-closed enforcement:** Consumers MUST reject incomplete roster inputs,
+  dangling or cyclic unit ancestry, missing or overlapping policies, and
+  unverified agent delegations before admitting any candidate.
+- **No unsigned authority:** `delegation.approval.decision_ref` is an evidence
+  pointer only; enforcement points MUST verify issuer authority and
+  cryptographic signatures independently at the `approval-decision/v0` /
+  `action-grant/v0` boundary.
+- **Separate runtime-attestation populations:** Runtime attestation (for
+  example, action `attest-runtime` on resource kind `seat`) should target a
+  dedicated operators pool distinct from general approval pools unless policy
+  explicitly joins them.
+- **Public surface hygiene:** Keep real organisational rosters, delegation
+  tables, and escalation policies out of public repositories; examples use
+  synthetic placeholder entities only.
