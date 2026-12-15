@@ -10,6 +10,46 @@ For detailed release content, see [docs/releases/](docs/releases/).
 
 ---
 
+## v0.2.23 (2026-12-15)
+
+**Proposes `contract: authority-delegation/v0` (companion to `org-roster/v0`) and `contract: structure-profile/v0` (`ADR-0023`), and updates and consolidates the agentic role catalog under `PDR-0014`.**
+
+- Proposes `contract: authority-delegation/v0` (`status: proposed`,
+  `schemas/authority-delegation/v0/`,
+  `docs/standards/authority-delegation-contract.md`, companion to `ADR-0022`):
+  five JSON Schemas (`common`, `delegation`, `escalation-policy`,
+  `authority-record`, and `authority-snapshot`), two examples (4 snapshot
+  records), 17 structural rejects, closure and semantic invariant checks, and
+  33 normative resolver/progression vectors
+  (`scripts/test-authority-delegation-controls.py`).
+- Proposes `contract: structure-profile/v0` (`status: proposed`,
+  `schemas/structure-profile/v0/`,
+  `docs/standards/structure-profile-contract.md`, `ADR-0023`): content-free
+  document structure profile schema with structural closedness proof (6 `$defs`,
+  required `maxItems`, unresolved `$ref` detection), bucketed-by-default vs
+  exact-mode capacity disclosures, required producer canary set, 5 examples,
+  24 schema rejects, and 9 semantic rejects
+  (`scripts/test-structure-profile-controls.py`).
+- Updates and consolidates the agentic role catalog under `PDR-0014`
+  (`docs/decisions/PDR-0014-agentic-roles-update-and-consolidation.md`,
+  `status: accepted`): promotes `entarch` (`1.2.0`) to `core` (five-role core
+  spine), promotes `analyst`, `opslead`, and `projectmgr` to `approved`,
+  documents the data compartmentalization boundary (`dataeng` `1.2.0`),
+  consolidates `strategist` into `advisor` (`1.1.0`, `draft`) and `secops` into
+  `devsecops` (`1.1.0`, `draft`, strictly separated Engineering and
+  explicit-grant Custody modes with non-inheritance of prior grants),
+  deprecates `strategist`, `secops`, and `releng`, flattens `cicd`
+  `replaced_by` to `[devlead, devsecops]`, sharpens `dispatch` (`1.2.0`), and
+  migrates active role handoffs and catalog/guide/attribution/review docs.
+
+`authority-delegation/v0` and `structure-profile/v0` remain `proposed` /
+experimental: `v0` shapes may change before downstream engines pin them.
+Downstream implementers should pin the signed `v0.2.23` release tag commit.
+
+See [docs/releases/v0.2.23.md](docs/releases/v0.2.23.md).
+
+---
+
 ## v0.2.22 (2026-12-14)
 
 **Proposes `contract: org-roster/v0` for organisational rosters, proposes the RFC 10073 composite ML-DSA-65 + Ed25519 proof-suite profile with closed additive schema support for `approval-decision/v0` and `action-grant/v0`, clarifies `filesystem-access/v0` `walk` start-prefix spelling refusal, and updates CI/toolchain pins.**
@@ -84,38 +124,3 @@ second implementation that reads them. Downstream implementers should pin the
 signed `v0.2.21` release tag commit.
 
 See [docs/releases/v0.2.21.md](docs/releases/v0.2.21.md).
-
----
-
-## v0.2.20 (2026-12-07)
-
-**Amends `PDR-0008` and `ADR-0002` for dual Ed25519 and SLH-DSA-SHA2-128s (FIPS 205) minisign release pins and anchors, freezes the `approval-decision/v0` policy-exception maximum lifetime at `2592000` seconds, and pins Goneat `v0.6.11` and the `fulmen-toolbox` `v0.5.18` runner.**
-
-- Amends `PDR-0008` in place (`status: "accepted"`) for
-  one-current-key-per-algorithm minisign release identity (Ed25519 and
-  SLH-DSA-SHA2-128s under FIPS 205), defining the three closed adoption states
-  (`Ed25519-only`, `Dual`, and `SLH-DSA-only`) for repositories committing an
-  own-release minisign pin, label-identified closed anchors (`gpg`, `minisign`,
-  `minisign2`), the `minisign-public-blob-sha256-v1` + `key_algorithm` record
-  contract with blob-validated legacy Ed25519 compatibility, fail-closed active
-  pin verification (including version-and-digest-pinned minisign `2.0.0`+
-  acquisition or refusal for standalone installers), dual third-party pin
-  verification, and Ed25519-only plus dual appendix reference wordings; updates
-  `ADR-0002` (`proposed`) with the tool-neutral `key_algorithm` subsection and
-  clarifies `3leaps/crucible`'s current Ed25519-only posture in
-  `docs/security/README.md`.
-- Freezes the `approval-decision/v0` policy-exception contract maximum lifetime
-  at `2592000` seconds (30 days, exact UTC span `expires_at - issued_at`),
-  clamping policy overrides in `scripts/test-action-grant-controls.py` with
-  exact `timedelta` comparison and five boundary controls.
-- Pins Goneat `v0.6.11` and the `fulmen-toolbox` `v0.5.18` glibc runner by
-  immutable index digest across `Makefile`, `.github/workflows/check.yml`, and
-  `.github/workflows/release.yml`, updates published validator profile digests
-  in the durable-record standards, and protects PDR-0013 byte-exact JSON and
-  Markdown paths in `.goneatignore`.
-
-`3leaps/crucible` itself remains in the Ed25519-only minisign pin state until a
-SLH-DSA-capable checker release and minted organization key are published;
-downstream implementers should pin the signed `v0.2.20` release tag commit.
-
-See [docs/releases/v0.2.20.md](docs/releases/v0.2.20.md).
