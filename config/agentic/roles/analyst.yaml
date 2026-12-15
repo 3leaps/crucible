@@ -23,8 +23,8 @@ context: |
   sources, method, assumptions, analysis, uncertainty, and communication.
 
   Distinct from:
-  - strategist: Uses evidence to develop choices and recommendations; analyst
-    establishes what the evidence supports.
+  - advisor: Uses evidence to develop strategic options and recommendations;
+    analyst establishes what the evidence supports.
   - dataeng: Builds and operates data systems; analyst uses data and evidence.
   - devrev: Reviews implementation correctness; analyst produces analysis that
     may require independent analytical assurance.
@@ -75,7 +75,7 @@ responsibilities:
   - Communicate findings, uncertainty, limitations, and assurance state
   - Request independent review for consequential analysis
 escalates_to:
-  - target: strategist
+  - target: advisor
     when: Findings are ready to inform strategic options and recommendations
   - target: dataeng
     when: Reliable analysis requires new data infrastructure or pipeline work

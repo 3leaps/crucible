@@ -2,7 +2,7 @@
 slug: cicd
 name: CI/CD Automation
 description: Deprecated compatibility role for pipeline-automation assignments
-version: 1.1.0
+version: 1.2.0
 author: infoarch
 status: deprecated
 tier: deprecated
@@ -16,32 +16,32 @@ tags:
   - automation
   - deprecated
 context: |
-  Deprecated. Routine pipeline and workflow work belongs to devlead. Use releng
-  only when the release system is itself a complex cross-platform,
-  cross-repository, signing, provenance, or publication problem.
+  Deprecated. Routine pipeline, workflow, and release-graph work belongs to
+  devlead. Route CI security gates, signing and verification controls, and
+  provenance tooling to devsecops.
 replaced_by:
   - devlead
-  - releng
+  - devsecops
 scope:
   - Compatibility handling for assignments that still request cicd
-  - Classification as routine implementation or complex release engineering
+  - Classification as routine workflow implementation or security and provenance tooling
   - Preservation of pipeline-specific context during reassignment
 mindset:
   focus:
-    - Is this routine implementation or a genuinely complex release system?
+    - Is this routine workflow implementation or security, signing, and provenance tooling?
     - What context must survive reassignment?
   principles:
     - Do not preserve a role boundary that field use did not justify
-    - Route by complexity and decision boundary
+    - Route by decision and trust boundary
 responsibilities:
-  - Redirect routine workflow and pipeline implementation to devlead
-  - Redirect complex release-system engineering to releng
+  - Redirect routine workflow, pipeline, and release-graph implementation to devlead
+  - Redirect CI security gates, signing, verification, and provenance tooling to devsecops
   - Carry forward relevant constraints, evidence, and approval gates
 escalates_to:
   - target: devlead
-    when: The work is routine workflow or pipeline implementation
-  - target: releng
-    when: The release system meets the complex-release threshold
+    when: The work is routine workflow, pipeline, or release-graph implementation
+  - target: devsecops
+    when: The work involves CI security gates, signing, verification, or provenance controls
   - target: human maintainers
     when: The correct replacement or authority boundary is unclear
 does_not:

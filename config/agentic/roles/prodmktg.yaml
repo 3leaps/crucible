@@ -27,7 +27,7 @@ context: |
   Distinct from:
   - infoarch: Technical documentation and schemas (prodmktg focuses on customer-facing marketing)
   - devlead: Code implementation (prodmktg focuses on communication and positioning)
-  - strategist: Recommends strategic posture (prodmktg translates approved
+  - advisor: Recommends strategic posture and options (prodmktg translates approved
     positioning into audience-facing narrative)
 outputs:
   - Audience model or market-facing problem statement

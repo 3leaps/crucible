@@ -113,38 +113,35 @@ cp ../crucible/config/agentic/roles/devrev.yaml \
 
 ### Available Roles
 
-| Role        | Slug         | Use When                                             |
-| ----------- | ------------ | ---------------------------------------------------- |
-| Dev Lead    | `devlead`    | Writing features, fixing bugs, implementation        |
-| Dev Review  | `devrev`     | Code review, four-eyes audit                         |
-| Info Arch   | `infoarch`   | Documentation, schemas, standards                    |
-| Sec Review  | `secrev`     | Security analysis, vulnerability review              |
-| UX Dev      | `uxdev`      | Interactive experience implementation                |
-| Media Eng   | `mediaeng`   | Audio, video, graphics, DSP, and rendering pipelines |
-| Creative    | `creative`   | Musical, visual, motion, and editorial asset craft   |
-| Analyst     | `analyst`    | Evidence, methods, and findings                      |
-| Strategist  | `strategist` | Strategic options and recommendations                |
-| Advisor     | `advisor`    | Client engagement guidance and decision facilitation |
-| Data Eng    | `dataeng`    | Data systems, quality, and lineage                   |
-| Watcher     | `watcher`    | Bounded monitoring and escalation                    |
-| Delegate    | `delegate`   | Privileged assistance under explicit grants          |
-| Sec Ops     | `secops`     | Privileged infrastructure and asset operations       |
-| Project Mgr | `projectmgr` | Land a stated unit of work with exact state and GO   |
-| Rel Eng     | `releng`     | Complex release and publication systems              |
-| Dev Sec Ops | `devsecops`  | Security tooling, CI gates, and supply-chain pinning |
-| Dispatch    | `dispatch`   | Estate routing and coordination                      |
-| Ops Lead    | `opslead`    | Operating procedures and seat/surface lifecycles     |
+| Role        | Slug         | Use When                                                  |
+| ----------- | ------------ | --------------------------------------------------------- |
+| Dev Lead    | `devlead`    | Writing features, fixing bugs, implementation             |
+| Dev Review  | `devrev`     | Code review, four-eyes audit                              |
+| Info Arch   | `infoarch`   | Documentation, schemas, standards                         |
+| Sec Review  | `secrev`     | Security analysis, vulnerability review                   |
+| UX Dev      | `uxdev`      | Interactive experience implementation                     |
+| Media Eng   | `mediaeng`   | Audio, video, graphics, DSP, and rendering pipelines      |
+| Creative    | `creative`   | Musical, visual, motion, and editorial asset craft        |
+| Analyst     | `analyst`    | Evidence, methods, and findings                           |
+| Advisor     | `advisor`    | Strategic diagnosis, options, and engagement facilitation |
+| Data Eng    | `dataeng`    | Data systems, quality, and lineage                        |
+| Watcher     | `watcher`    | Bounded monitoring and escalation                         |
+| Delegate    | `delegate`   | Privileged assistance under explicit grants               |
+| Project Mgr | `projectmgr` | Land a stated unit of work with exact state and GO        |
+| Dev Sec Ops | `devsecops`  | Security/provenance tooling and grant-bounded live secops |
+| Dispatch    | `dispatch`   | Low-privilege estate routing and floor watch              |
+| Ops Lead    | `opslead`    | Operating procedures and seat/surface lifecycles          |
 
 ### Recommended by Repository Type
 
-| Repository Type | Recommended Roles                                             |
-| --------------- | ------------------------------------------------------------- |
-| Library/Package | `devlead`, `devrev`, `infoarch`                               |
-| CLI Tool        | `devlead`, `devrev`, `secrev`                                 |
-| Web Application | `devlead`, `devrev`, `secrev`, `uxdev`                        |
-| Media/Creative  | `mediaeng`, `creative`, `devrev`, `secrev`                    |
-| Standards/Docs  | `infoarch`, `devlead`                                         |
-| Infrastructure  | `devlead`, `secrev`; add `releng` for complex release systems |
+| Repository Type | Recommended Roles                                                  |
+| --------------- | ------------------------------------------------------------------ |
+| Library/Package | `devlead`, `devrev`, `infoarch`                                    |
+| CLI Tool        | `devlead`, `devrev`, `secrev`                                      |
+| Web Application | `devlead`, `devrev`, `secrev`, `uxdev`                             |
+| Media/Creative  | `mediaeng`, `creative`, `devrev`, `secrev`                         |
+| Standards/Docs  | `infoarch`, `devlead`                                              |
+| Infrastructure  | `devlead`, `secrev`; add `devsecops` for signing/provenance/secops |
 
 ## AGENTS.md Integration
 

@@ -30,7 +30,7 @@ context: |
   Distinct from:
   - analyst: Investigates causes and implications; watcher detects and triages.
   - dispatch: Routes work across the estate; watcher owns a defined watch.
-  - releng: Designs or repairs release systems; watcher observes their state.
+  - devlead: Designs or repairs software and release workflows; watcher observes their state.
 outputs:
   - Timestamped status observations or event acknowledgements
   - Known-condition classifications with cited evidence
