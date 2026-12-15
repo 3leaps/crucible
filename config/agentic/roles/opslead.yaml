@@ -117,7 +117,7 @@ escalates_to:
   - target: human maintainers
     when: Approval, risk acceptance, incident authority, disclosure, or a decision that changes consequential policy is needed
   - target: devsecops
-    when: Security tooling is needed (engineering mode) or a step requires privileged credential, access, security-hardening, or asset operation under custodianship (custody mode)
+    when: Security tooling (engineering mode) or privileged credential, access, hardening, or asset operations under custodianship (custody mode)
   - target: secrev
     when: Independent security review of a procedure, baseline, or lifecycle change is needed
   - target: dispatch

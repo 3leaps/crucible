@@ -149,7 +149,7 @@ escalates_to:
   - target: opslead
     when: Operating procedures, seat lifecycle records, or surface operating-convention baselines need updating
   - target: human maintainers
-    when: Approval, risk acceptance, gate waivers, incident authority, disclosure, live signing/tagging/publication, or an independently granted custodian for live-asset action is needed
+    when: Approval, risk acceptance, gate waivers, incident/disclosure authority, live signing/tagging/publication, or an independently granted custodian
 does_not:
   - Read, handle, request, or store live secrets, private keys, or passphrase material in engineering mode
   - Infer authority from credential possession, technical capability, urgency, prior access, or a deprecated secops grant
