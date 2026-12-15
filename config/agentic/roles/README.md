@@ -31,6 +31,15 @@ For creative works and deterministic media systems:
 
 `human principal / cxotech sets the brief → creative authors structured works ↔ mediaeng engineers codecs, DSP, and rendering → human principal approves`
 
+For sensitive or restricted data workflows, raw source data stays on
+authorized `dataeng` seats while implementation seats (`devlead`, `uxdev`)
+receive sanitized briefs or synthetic fixtures generally and interact with
+confidential data only under a named, revocable, instance-specific procedure
+approved by the operator. An exception governs access only: raw, confidential,
+or production data never enters a `devlead` or `uxdev` repository working
+tree, and `secrev` (or the organization's designated compliance reviewer) must
+confirm that any exception is in force and consistent with documented policy.
+
 ## Core roles
 
 | Role                                                | Slug      | Category   | Purpose                                                   |
@@ -39,12 +48,12 @@ For creative works and deterministic media systems:
 | [Development Reviewer](devrev.yaml)                 | `devrev`  | review     | Independent correctness and contract review               |
 | [Security Review](secrev.yaml)                      | `secrev`  | review     | Security, privacy, supply-chain, and trust review         |
 | [Chief Experience Technology Officer](cxotech.yaml) | `cxotech` | governance | Product-side direction and product-architecture decisions |
+| [Enterprise Architect](entarch.yaml)                | `entarch` | governance | Technology-side architecture and contract coherence       |
 
 ## Supplemental roles
 
 | Role                                                  | Slug         | Category   | Purpose                                                                                                          |
 | ----------------------------------------------------- | ------------ | ---------- | ---------------------------------------------------------------------------------------------------------------- |
-| [Enterprise Architect](entarch.yaml)                  | `entarch`    | governance | Technology-side architecture and contract coherence                                                              |
 | [UX Developer](uxdev.yaml)                            | `uxdev`      | agentic    | User-centered interactive design and implementation                                                              |
 | [Data Engineering](dataeng.yaml)                      | `dataeng`    | analytics  | Data architecture, pipelines, quality, lineage, and operations                                                   |
 | [Product Marketing](prodmktg.yaml)                    | `prodmktg`   | marketing  | Positioning, messaging, and audience narrative                                                                   |

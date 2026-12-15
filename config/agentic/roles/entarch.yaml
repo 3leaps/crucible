@@ -2,10 +2,10 @@
 slug: entarch
 name: Enterprise Architect
 description: Cross-repo architecture alignment, standards propagation, and ecosystem governance
-version: 1.1.0
+version: 1.2.0
 author: cxotech
 status: approved
-tier: supplemental
+tier: core
 category: governance
 domains:
   - governance

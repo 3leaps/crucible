@@ -185,7 +185,7 @@ Key targets:
 
 ## AI Agent Roles
 
-Baseline role prompts for AI-assisted development sessions. Each role shapes how an agent approaches work through context engineering. Roles carry a **tier** — default guidance that adopting repos may re-tier: **core** (always-on spine), **supplemental** (adopt by need), **deprecated** (retired). See [PDR-0003](docs/decisions/PDR-0003-role-portfolio-tiering.md).
+Baseline role prompts for AI-assisted development sessions. Each role shapes how an agent approaches work through context engineering. Roles carry a **tier** — default guidance that adopting repos may re-tier: **core** (always-on spine), **supplemental** (adopt by need), **deprecated** (retired). See [PDR-0003](docs/decisions/PDR-0003-role-portfolio-tiering.md) and [PDR-0014](docs/decisions/PDR-0014-agentic-roles-update-and-consolidation.md).
 
 | Role           | Tier         | Category   | Purpose                                              |
 | -------------- | ------------ | ---------- | ---------------------------------------------------- |
@@ -193,7 +193,7 @@ Baseline role prompts for AI-assisted development sessions. Each role shapes how
 | `devrev`       | core         | review     | Code review, four-eyes audit                         |
 | `secrev`       | core         | review     | Security analysis                                    |
 | `cxotech`      | core         | governance | Strategic fulcrum, brief/ADR approval                |
-| `entarch`      | supplemental | governance | Technology-side architecture coherence               |
+| `entarch`      | core         | governance | Technology-side architecture coherence               |
 | `uxdev`        | supplemental | agentic    | Interactive experience implementation                |
 | `analyst`      | supplemental | analytics  | Evidence and decision-ready findings                 |
 | `strategist`   | supplemental | consulting | Strategic choices and advice                         |

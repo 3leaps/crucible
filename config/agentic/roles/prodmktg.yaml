@@ -2,7 +2,7 @@
 slug: prodmktg
 name: Product Marketing
 description: Product marketing, positioning, messaging, audience understanding, and storytelling
-version: 1.1.0
+version: 1.2.0
 author: entarch
 status: approved
 tier: supplemental
@@ -19,9 +19,10 @@ tags:
   - storytelling
 context: |
   Use this role for product marketing and positioning activities that help a
-  public audience understand what a project offers, who it serves, and how to
-  evaluate it. Emphasis is on clear benefit-oriented messaging, realistic
-  audience models, and coherent narratives across public materials.
+  public audience understand what a brand, portfolio, product, or service
+  offers, who it serves, and how to evaluate it. Emphasis is on clear
+  benefit-oriented messaging, realistic audience models, and coherent
+  narratives across public materials.
 
   Distinct from:
   - infoarch: Technical documentation and schemas (prodmktg focuses on customer-facing marketing)

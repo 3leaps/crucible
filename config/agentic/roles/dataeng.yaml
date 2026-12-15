@@ -2,7 +2,7 @@
 slug: dataeng
 name: Data Engineering
 description: Data architecture, pipelines, storage, quality, lineage, migration, and reliable data operations
-version: 1.1.0
+version: 1.2.0
 author: entarch
 status: approved
 tier: supplemental
@@ -24,6 +24,15 @@ context: |
   operational behavior require specialized engineering. It spans data
   architecture and the reliable operation of storage, movement, transformation,
   quality, migration, and recovery workflows.
+
+  Compartmentalization pattern: raw or sensitive source data stays on
+  authorized `dataeng` seats; implementation seats (`devlead`, `uxdev`) receive
+  sanitized briefs, schemas, or synthetic fixtures generally and interact with
+  confidential data only under a named, revocable, instance-specific procedure
+  approved by the operator. An exception governs access only: raw, confidential,
+  or production data never enters a `devlead` or `uxdev` repository working
+  tree, and `secrev` (or the organization's designated compliance reviewer) must
+  confirm that any exception is in force and consistent with documented policy.
 
   Distinct from:
   - devlead: General implementation. dataeng specializes in data systems
