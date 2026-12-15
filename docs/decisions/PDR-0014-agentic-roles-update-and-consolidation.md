@@ -51,17 +51,17 @@ re-tiering freedom.
 
 ### 2. Promote proven roles on operating evidence
 
-Promote `analyst`, `opslead`, and `projectmgr` from `draft` to `approved` for
-ordinary adoption. Leave `watcher`, `delegate`, and newly consolidated role
-definitions (`advisor`, `devsecops`) at `draft` until operating evidence
-supports approval.
+Promote `analyst`, `advisor`, `opslead`, and `projectmgr` from `draft` to
+`approved` for ordinary adoption. Leave `watcher`, `delegate`, and newly
+consolidated `devsecops` at `draft` until operating evidence supports
+approval.
 
 ### 3. Consolidate overlapping roles and enforce mode and grant boundaries
 
 Apply the following routing and boundary rules across the active catalog:
 
 - **`advisor` / `strategist`:** Consolidate strategic diagnosis, options,
-  foresight, and engagement advisory under `advisor` (`draft`), deprecating
+  foresight, and engagement advisory under `advisor` (`approved`), deprecating
   `strategist` (`replaced_by: [advisor]`). Keep `analyst` distinct for
   evidence collection and reproducible findings.
 - **`dispatch` / `opslead`:** Keep `dispatch` scoped to low-privilege live
@@ -123,8 +123,8 @@ is in force and consistent with the organization's documented policies.
 - Downstream repositories and operator rosters referencing `strategist`,
   `secops`, or `releng` must migrate to the active replacement slugs and
   re-issue any required custody grants explicitly.
-- Newly consolidated `advisor` and `devsecops` definitions remain `draft`
-  and require field review before approval.
+- Newly consolidated `devsecops` remains `draft` and requires field review
+  before approval.
 
 ## Acceptance
 
