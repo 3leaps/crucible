@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.23] - 2026-12-15
+
+### Added
+
+- Propose `contract: authority-delegation/v0` (`status: proposed`, companion to
+  `org-roster/v0` and `ADR-0022`) for standing delegation grants, escalation
+  policies, deterministic candidate eligibility, and durable step progression:
+  five JSON Schemas (`common.schema.json`, `delegation.schema.json`,
+  `escalation-policy.schema.json`, `authority-record.schema.json`, and
+  `authority-snapshot.schema.json`), manifest
+  (`schemas/authority-delegation/v0/contract.json`), normative specification
+  (`docs/standards/authority-delegation-contract.md`), two examples (4 snapshot
+  records), 17 structural rejects, closure negative check, 3 semantic invariant
+  checks, and 33 normative resolver/progression vectors
+  (`scripts/test-authority-delegation-controls.py` wired into
+  `lint-contracts-1`).
+- Propose `contract: structure-profile/v0` (`status: proposed`, `ADR-0023`) for
+  content-free document structure profiles with a schema-checkable closedness
+  guarantee: schema (`schemas/structure-profile/v0/structure-profile.schema.json`),
+  manifest (`schemas/structure-profile/v0/contract.json`), normative
+  specification (`docs/standards/structure-profile-contract.md`), decision
+  record (`docs/decisions/ADR-0023-structure-profile-contract.md`), structural
+  closedness proof (6 `$defs`, required `maxItems` on arrays, unresolved `$ref`
+  detection), 5 examples, 24 schema rejects, and 9 semantic rejects
+  (`scripts/test-structure-profile-controls.py` wired into `lint-contracts-1`).
+- Add `PDR-0014` (`docs/decisions/PDR-0014-agentic-roles-update-and-consolidation.md`,
+  `status: accepted`) documenting the five-role core spine, role promotions,
+  consolidations and mode/grant boundaries, and the data compartmentalization
+  boundary.
+
+### Changed
+
+- Promote `entarch` (`1.2.0`) from `supplemental` to `core` (five-role default
+  core spine: `cxotech`, `entarch`, `devlead`, `devrev`, `secrev`), promote
+  `analyst` (`1.1.0`), `advisor` (`1.1.0`), `opslead` (`1.1.0`, explicit
+  live-revocation handoff), and `projectmgr` (`1.3.0`) from `draft` to
+  `approved`, and update `dataeng` (`1.2.0`), `prodmktg` (`1.2.0`), and
+  `creative` (`1.1.0`).
+- Consolidate `strategist` into `advisor` (`1.1.0`, `approved`) and `secops` into
+  `devsecops` (`1.1.0`, `draft`, strictly separated Engineering mode and
+  explicit-grant Custody mode with non-inheritance of legacy `secops` grants,
+  no self-modification of controls under an active grant, and independent
+  `secrev` review); sharpen `dispatch` (`1.2.0`) with explicit `opslead` seam;
+  flatten `cicd` (`1.2.0`) `replaced_by` to `[devlead, devsecops]`; and update
+  active role handoffs (`analyst`, `prodmktg`, `watcher`, `opslead`, `entarch`)
+  and catalog, adoption-guide, attribution, and review documentation.
+
+### Deprecated
+
+- Deprecate `strategist` (`replaced_by: [advisor]`), `secops`
+  (`replaced_by: [devsecops]`, explicit non-inheritance of prior grants), and
+  `releng` (`replaced_by: [devlead, devsecops, projectmgr]`).
+
 ## [0.2.22] - 2026-12-14
 
 ### Added
@@ -2225,7 +2278,8 @@ PDR, EPR}` — as a shared standard, with a thin mandate (type set + naming)
 - Getting started guide for multiple user personas (new repo, existing repo, adopting org)
 - Migration guidance for 3leaps and adopting ecosystems
 
-[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.22...HEAD
+[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.23...HEAD
+[0.2.23]: https://github.com/3leaps/crucible/compare/v0.2.22...v0.2.23
 [0.2.22]: https://github.com/3leaps/crucible/compare/v0.2.21...v0.2.22
 [0.2.21]: https://github.com/3leaps/crucible/compare/v0.2.20...v0.2.21
 [0.2.20]: https://github.com/3leaps/crucible/compare/v0.2.19...v0.2.20
