@@ -33,11 +33,11 @@ For detailed release content, see [docs/releases/](docs/releases/).
 - Updates and consolidates the agentic role catalog under `PDR-0014`
   (`docs/decisions/PDR-0014-agentic-roles-update-and-consolidation.md`,
   `status: accepted`): promotes `entarch` (`1.2.0`) to `core` (five-role core
-  spine), promotes `analyst`, `opslead`, and `projectmgr` to `approved`,
-  documents the data compartmentalization boundary (`dataeng` `1.2.0`),
-  consolidates `strategist` into `advisor` (`1.1.0`, `draft`) and `secops` into
-  `devsecops` (`1.1.0`, `draft`, strictly separated Engineering and
-  explicit-grant Custody modes with non-inheritance of prior grants),
+  spine), promotes `analyst`, `advisor`, `opslead`, and `projectmgr` to
+  `approved`, documents the data compartmentalization boundary (`dataeng`
+  `1.2.0`), consolidates `strategist` into `advisor` (`1.1.0`, `approved`) and
+  `secops` into `devsecops` (`1.1.0`, `draft`, strictly separated Engineering
+  and explicit-grant Custody modes with non-inheritance of prior grants),
   deprecates `strategist`, `secops`, and `releng`, flattens `cicd`
   `replaced_by` to `[devlead, devsecops]`, sharpens `dispatch` (`1.2.0`), and
   migrates active role handoffs and catalog/guide/attribution/review docs.

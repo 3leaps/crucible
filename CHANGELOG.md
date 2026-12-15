@@ -41,10 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Promote `entarch` (`1.2.0`) from `supplemental` to `core` (five-role default
   core spine: `cxotech`, `entarch`, `devlead`, `devrev`, `secrev`), promote
-  `analyst` (`1.1.0`), `opslead` (`1.1.0`, explicit live-revocation handoff),
-  and `projectmgr` (`1.3.0`) from `draft` to `approved`, and update `dataeng`
-  (`1.2.0`), `prodmktg` (`1.2.0`), and `creative` (`1.1.0`).
-- Consolidate `strategist` into `advisor` (`1.1.0`, `draft`) and `secops` into
+  `analyst` (`1.1.0`), `advisor` (`1.1.0`), `opslead` (`1.1.0`, explicit
+  live-revocation handoff), and `projectmgr` (`1.3.0`) from `draft` to
+  `approved`, and update `dataeng` (`1.2.0`), `prodmktg` (`1.2.0`), and
+  `creative` (`1.1.0`).
+- Consolidate `strategist` into `advisor` (`1.1.0`, `approved`) and `secops` into
   `devsecops` (`1.1.0`, `draft`, strictly separated Engineering mode and
   explicit-grant Custody mode with non-inheritance of legacy `secops` grants,
   no self-modification of controls under an active grant, and independent
