@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `open_regular`, `lookup`, opt-in `read_dir` entry metadata
+  (`metadata: true`, `read_dir_entry_metadata` capability flag, and
+  `directory_identity`), pre-enumeration `read_dir`
+  `expected_directory_identity`, exact native `mtime` (`{seconds, nanoseconds}`
+  with floor-divided pre-epoch seconds and canonical signed 64-bit decimal
+  range), held-versus-observed identity rules in F6, and stepwise pre-open
+  mutation corpus controls (`runtime.pre_open`, `runtime.mutations`, and
+  `expected.matches_pre_open_identity` /
+  `expected.matches_pre_open_parent_identity`) to `filesystem-access/v0`
+  (`docs/standards/filesystem-access.md`,
+  `docs/decisions/ADR-0020-filesystem-access-contract.md`,
+  `schemas/filesystem-access/v0/*`,
+  `scripts/filesystem-access-schema-controls.py`,
+  `scripts/filesystem-access-native-probes.py`, and
+  `scripts/test-filesystem-access-controls.py`).
+
+### Changed
+
+- **Breaking for pinned `filesystem-access/v0` adopters:** update three
+  observable `filesystem-access/v0` behaviors in this revision:
+  1. `stat` accepted results now require `kind`, `mtime`, and (when
+     `kind == "regular_file"`) `byte_length` in addition to `identity`.
+  2. `open_root` `expected_identity` mismatch (`root-identity-mismatch`) now
+     refuses with `policy_denied` / `identity_mismatch` instead of `io_error`,
+     unifying expected-identity mismatch semantics across `open_root` and
+     `read_dir` (while stale handle generations and unmapped root references
+     remain `io_error`).
+  3. `walk` with `include_identity: true` and `capabilities.no_xdev: true` now
+     refuses with `policy_denied` / `cross_device` when observing entry
+     identity on a depth-pruned mount point (`depth == max_depth`), consistent
+     with `lookup` and `read_dir` (`metadata: true`) mount-crossing metadata
+     observations.
+- Clarify `filesystem-access/v0` `walk` and metadata `read_dir` refusal
+  ordering (`docs/standards/filesystem-access.md`) so the order between the
+  `max_entries` limit check and per-entry checks on the same entry is
+  unspecified, `walk` implementations may enumerate siblings before descending,
+  and pre-enumeration capability refusals remain tested on identity-complete
+  trees (`walk-identity-unsupported-on-identity-complete-tree`).
+
 ## [0.2.23] - 2026-12-15
 
 ### Added

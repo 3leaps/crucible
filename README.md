@@ -383,8 +383,10 @@ they confer no authority.
 ### Experimental filesystem access contract
 
 The [filesystem access contract](docs/standards/filesystem-access.md) defines
-root-relative names, held-root containment and no-links profiles, bounded
-operations, typed errors and per-operation capability claims. Its
+root-relative names, held-root containment and no-links profiles, bounded read,
+write-publish, and listing/walk operations alongside open-only regular-file
+handles (with caller-owned read bounds) and root-relative leaf observations,
+typed errors and per-operation capability claims. Its
 [schema bundle and declarative cases](schemas/filesystem-access/v0/README.md)
 provide logical controls; runtime enforcement and adversarial platform
 qualification remain the responsibility of adopters. See
