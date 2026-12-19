@@ -704,9 +704,16 @@ unsupported filesystem type must be refused:
    itself. Expected-identity `open_root` requires an allowed `stat` row on the
    root filesystem in addition to `open_root`. `open_regular` requires allowed
    `open_regular` and `stat` rows on the leaf filesystem and an allowed `stat`
-   row on the parent directory's filesystem. `lookup` requires an allowed
-   `lookup` row on the observed entry's filesystem and allowed `stat` rows on
-   both the parent directory's filesystem and the observed entry's filesystem.
+   row on the parent directory's filesystem; under `containment/v0`, when a
+   candidate final component is a symlink, an implementation MAY enforce that
+   parent `stat` requirement either before probing or expanding the candidate
+   final link (refusing `unsupported_capability` immediately if the link's
+   directory resides on an identity-refused filesystem) or after link expansion
+   on the resolved regular-file target's parent directory (which MUST always
+   allow `stat`). `lookup` requires resolution to the held parent directory, an
+   allowed `stat` row on that held parent directory's filesystem (for
+   `parent_identity`), and allowed `lookup` and `stat` rows on the observed
+   entry's filesystem (for observing the entry and reporting its `identity`).
    `read_dir` with `expected_directory_identity` requires an allowed `stat` row
    on the listed directory's filesystem in addition to `read_dir`; `read_dir`
    with `metadata: true` additionally requires `read_dir_entry_metadata: true`
