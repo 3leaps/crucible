@@ -46,7 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `max_entries` limit check and per-entry checks on the same entry is
   unspecified, `walk` implementations may enumerate siblings before descending,
   and pre-enumeration capability refusals remain tested on identity-complete
-  trees (`walk-identity-unsupported-on-identity-complete-tree`).
+  trees (`walk-identity-unsupported-on-identity-complete-tree`); align the
+  `read_dir` `max_entries` and accepted `entries` ceiling with `walk` at
+  `131,072` (up from `65,536`).
 
 ## [0.2.23] - 2026-12-15
 
