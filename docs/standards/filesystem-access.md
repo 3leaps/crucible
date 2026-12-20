@@ -898,7 +898,16 @@ open-time `(identity, parent_identity)`. Native conformance runners materialize
 execute the OS `rename` / `mkdir` / hard-link steps while holding that handle
 open, run the case operation, and verify parent swaps and renames via
 `matches_pre_open_identity` and `matches_pre_open_parent_identity` against live
-OS object identities rather than synthetic recipe inode numbers.
+OS object identities rather than synthetic recipe inode numbers. On Windows, a
+directory with an open descendant file cannot be renamed regardless of share
+mode because the OS refuses the directory rename; a stepwise case whose
+`runtime.mutations` rename an ancestor directory of its `runtime.pre_open`
+object is therefore not natively executable when the host refuses that rename.
+A Windows native runner MUST attempt the `rename` mutation while holding the
+`pre_open` handle, MUST execute and grade the remainder of the case natively if
+the rename succeeds, and when the host refuses that ancestor rename MUST report
+the case as natively unexecutable (skipped, never passed) while still grading
+the case in the logical model.
 
 The Python controls exercise lexical admission, physical link resolution,
 exclusive-create non-mutation, bounded reads/listings, capability refusals and
