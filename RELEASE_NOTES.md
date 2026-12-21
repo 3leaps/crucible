@@ -10,6 +10,47 @@ For detailed release content, see [docs/releases/](docs/releases/).
 
 ---
 
+## v0.2.24 (2026-12-21)
+
+**Extends `contract: filesystem-access/v0` with non-blocking open-only regular-file handles (`open_regular`), root-relative no-follow leaf observations (`lookup`), opt-in `read_dir` entry metadata and `expected_directory_identity`, `131,072` `read_dir` `max_entries` ceiling parity with `walk`, required `kind`/`mtime`/`byte_length` on `stat`, unified `identity_mismatch`, and stepwise pre-open mutation controls.**
+
+- Adds `open_regular` (non-blocking, no-follow regular-file open returning a
+  held handle, `identity`, `byte_length`, `mtime`, and open-time
+  `parent_identity` before reading content, with caller-owned subsequent read
+  byte bounds) and `lookup` (root-relative no-follow leaf observation returning
+  `kind`, `identity`, `mtime`, `byte_length` for regular files, and actual
+  `parent_identity`, failing closed on final links under `no-links/v0` and
+  observing them without expansion under `containment/v0`) to
+  `filesystem-access/v0` (`docs/standards/filesystem-access.md`,
+  `schemas/filesystem-access/v0/`,
+  `docs/decisions/ADR-0020-filesystem-access-contract.md`).
+- Adds opt-in `read_dir` entry metadata (`metadata: true`,
+  `read_dir_entry_metadata` capability-report flag, and `directory_identity`),
+  pre-enumeration `expected_directory_identity` verification ahead of
+  `max_entries`, raises the `read_dir` `max_entries` and accepted `entries`
+  ceiling from `65,536` to `131,072` (matching `walk`), clarifies `walk` and
+  metadata `read_dir` refusal ordering, documents held-versus-observed identity
+  continuity rules in F6, and unifies expected-identity mismatches across
+  `open_root` and `read_dir` under `policy_denied` / `identity_mismatch`.
+- Announces three observable breaking changes for pinned `filesystem-access/v0`
+  adopters: accepted `stat` results now require `kind`, `mtime`, and (for
+  regular-file handles) `byte_length`; `open_root` `expected_identity`
+  mismatches refuse with `policy_denied` / `identity_mismatch` instead of
+  `io_error`; and `walk` with `include_identity: true` and
+  `capabilities.no_xdev: true` refuses a depth-pruned mount point with
+  `policy_denied` / `cross_device`. Expands conformance controls to 433 schema
+  controls, 16 native Unix probes, 168 logical cases (including stepwise
+  `runtime.pre_open` + `runtime.mutations` cases and F8 Windows native runner
+  ancestor-rename handling), and 204 mutation witnesses.
+
+`filesystem-access/v0` remains `proposed` / experimental: `v0` shapes may change
+before promotion. Downstream implementers should pin the signed `v0.2.24`
+release tag commit.
+
+See [docs/releases/v0.2.24.md](docs/releases/v0.2.24.md).
+
+---
+
 ## v0.2.23 (2026-12-15)
 
 **Proposes `contract: authority-delegation/v0` (companion to `org-roster/v0`) and `contract: structure-profile/v0` (`ADR-0023`), and updates and consolidates the agentic role catalog under `PDR-0014`.**
@@ -86,41 +127,3 @@ before an engine release pins them. Downstream implementers should pin the
 signed `v0.2.22` release tag commit.
 
 See [docs/releases/v0.2.22.md](docs/releases/v0.2.22.md).
-
----
-
-## v0.2.21 (2026-12-08)
-
-**Proposes `contract: sourcerender/v0` for evidence-backed editions, extends `filesystem-access/v0` with filesystem-type rules and opt-in `walk` entry identity, and adds the `HISTORICAL-MANIFESTS.v1.ndjson` historical manifest list format to `PDR-0008`.**
-
-- Proposes `contract: sourcerender/v0` (`status: proposed`,
-  `schemas/sourcerender/v0/`, `docs/standards/sourcerender-contract.md`): five
-  JSON Schemas (`profile`, `brief`, `evidence-run` with closed `origin_basis`
-  and `acquired_at_basis` enums, `observations`, `review`), bulk/aggregate v0
-  limits, hostile MHTML/HTML and model-bound security considerations, synthetic
-  worked examples (`kitchen`, `catalog`, and `saved-page` with
-  `profile:mhtml-dom/v1` MIME/DOM locators, HTML edition readback, and
-  missing-resolver `inconclusive` review), and fixture controls
-  (`scripts/test-sourcerender-controls.py`).
-- Extends `filesystem-access/v0` (`schemas/filesystem-access/v0/`,
-  `docs/standards/filesystem-access.md`) with filesystem-type qualification and
-  refusal-placement rules (`filesystem_policy` capability-report table,
-  explicit allow sets, and fail-closed `unsupported_capability` before acting)
-  and opt-in observational `walk` entry identity (`include_identity`,
-  `identity`, and `walk_entry_identity`), backed by 11 additive corpus cases
-  (120 total) and extended controls.
-- Adds the normative `HISTORICAL-MANIFESTS.v1.ndjson` historical manifest list
-  format (`PDR-0008` §2.13, `docs/standards/historical-manifest-list.md`)
-  covering eligible pre-adoption releases at dual-signing adoption with closed
-  exclusion reasons, committed golden fixture
-  (`config/release/examples/historical-manifests-v1.golden.ndjson`), and
-  independent rebuild + 35 negative controls
-  (`scripts/test-historical-manifest-list.py`).
-
-`sourcerender/v0` and `filesystem-access/v0` remain `proposed` / experimental:
-`v0` shapes may change before an engine release pins them. Leaving `proposed`
-for `sourcerender/v0` requires one engine that emits all five documents and a
-second implementation that reads them. Downstream implementers should pin the
-signed `v0.2.21` release tag commit.
-
-See [docs/releases/v0.2.21.md](docs/releases/v0.2.21.md).
