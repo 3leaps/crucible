@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.24] - 2026-12-21
+
 ### Added
 
 - Add `open_regular`, `lookup`, opt-in `read_dir` entry metadata
@@ -15,9 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `expected_directory_identity`, exact native `mtime` (`{seconds, nanoseconds}`
   with floor-divided pre-epoch seconds and canonical signed 64-bit decimal
   range), held-versus-observed identity rules in F6, and stepwise pre-open
-  mutation corpus controls (`runtime.pre_open`, `runtime.mutations`, and
+  mutation corpus controls (`runtime.pre_open`, `runtime.mutations`,
   `expected.matches_pre_open_identity` /
-  `expected.matches_pre_open_parent_identity`) to `filesystem-access/v0`
+  `expected.matches_pre_open_parent_identity`, and native Windows
+  ancestor-rename handling in F8) to `filesystem-access/v0`
   (`docs/standards/filesystem-access.md`,
   `docs/decisions/ADR-0020-filesystem-access-contract.md`,
   `schemas/filesystem-access/v0/*`,
@@ -2321,7 +2324,8 @@ PDR, EPR}` — as a shared standard, with a thin mandate (type set + naming)
 - Getting started guide for multiple user personas (new repo, existing repo, adopting org)
 - Migration guidance for 3leaps and adopting ecosystems
 
-[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.23...HEAD
+[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.24...HEAD
+[0.2.24]: https://github.com/3leaps/crucible/compare/v0.2.23...v0.2.24
 [0.2.23]: https://github.com/3leaps/crucible/compare/v0.2.22...v0.2.23
 [0.2.22]: https://github.com/3leaps/crucible/compare/v0.2.21...v0.2.22
 [0.2.21]: https://github.com/3leaps/crucible/compare/v0.2.20...v0.2.21
