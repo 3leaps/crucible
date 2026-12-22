@@ -14,6 +14,6 @@
   },
   "provider": {
     "http_status": 200,
-    "native_finish_reason": "end_turn"
+    "native_finish_reason": "complete"
   }
 }

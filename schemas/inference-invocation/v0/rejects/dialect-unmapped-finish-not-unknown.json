@@ -7,44 +7,46 @@
   "revision": 1,
   "transport": "http-1.1",
   "contract_pins": {
-    "core_semantics_digest": "sha256:16704da70d6e5fd06b2671d2006157b7e63caff877b6b796e78ecf64983d7a1c",
-    "outcome_schema_digest": "sha256:c8473c80d755c5ceb3ea99b69a9f20c01258f16098b1967a79803dbbd50afb20",
-    "transport_profile_digest": "sha256:78209ac305964be5642ad4eec5d5a8aacaf781c5a64331eaa6e2c7d57af55fca"
+    "core_semantics_digest": "sha256:779bad51e0486cb5d83dd56fb24abca67e8c45cc66259192508ad972c9bf87c4",
+    "invocation_schema_digest": "sha256:7846538a514f0e8e8d626b0fa86b22601d924e0460d4fa563228f834e3765be5",
+    "outcome_schema_digest": "sha256:3770fd62f1b599d153e4f22120327d218dcafc156c627b994406d034ede03f14",
+    "dialect_profile_schema_digest": "sha256:9234d936a6168deb4d2fefc0e9021c854faccfbabe560f2952d17432ad740053",
+    "transport_profile_digest": "sha256:5ba568e7fa92bc36c252c92d61076334bb064c8e5477456cbad87686a724bc6c"
   },
   "schema_name_transmitted": true,
   "finish_mappings": {
-    "source_field": "/stop_reason",
-    "refusal_field": "/refusal",
+    "source_field": "/termination",
+    "refusal_field": "/decline_note",
     "unmapped_finish_class": "normal",
     "content_refusal_overrides_finish": true,
     "values": {
-      "end_turn": "normal",
-      "refusal": "refusal",
-      "content_filter": "content_filter",
-      "max_tokens": "length_limit",
-      "context_limit": "context_limit",
-      "tool_use": "tool_request",
-      "pause_turn": "pause"
+      "complete": "normal",
+      "policy_decline": "refusal",
+      "safety_filter": "content_filter",
+      "output_cap": "length_limit",
+      "input_window": "context_limit",
+      "action_request": "tool_request",
+      "step_yield": "pause"
     }
   },
   "content_mappings": {
-    "container_field": "/content",
-    "discriminator_field": "/type",
-    "output_text_field": "/text",
+    "container_field": "/segments",
+    "discriminator_field": "/segment_kind",
+    "output_text_field": "/payload",
     "max_output_text_items": 1,
     "unmapped_item_class": "unexpected",
     "tool_call_precedence": "after_refusal_and_incomplete",
     "item_types": {
-      "text": "output_text",
-      "reasoning": "ignored",
-      "tool_call": "tool_call",
-      "refusal": "refusal"
+      "answer_json": "output_text",
+      "scratch": "ignored",
+      "invoke_action": "tool_call",
+      "decline_segment": "refusal"
     }
   },
   "provider_fact_sources": {
     "request_id": {
       "source": "response_header",
-      "header": "x-request-id"
+      "header": "x-synthetic-trace"
     },
     "retry_after_ms": {
       "source": "response_header",
@@ -53,23 +55,23 @@
     },
     "native_finish_reason": {
       "source": "response_envelope",
-      "pointer": "/stop_reason"
+      "pointer": "/termination"
     },
     "reported_model": {
       "source": "response_envelope",
-      "pointer": "/model"
+      "pointer": "/served_model"
     },
     "usage_input_tokens": {
       "source": "response_envelope",
-      "pointer": "/usage/input_tokens"
+      "pointer": "/meter/prompt_units"
     },
     "usage_output_tokens": {
       "source": "response_envelope",
-      "pointer": "/usage/output_tokens"
+      "pointer": "/meter/completion_units"
     },
     "native_error_type": {
       "source": "error_envelope",
-      "pointer": "/error/code"
+      "pointer": "/fault/code"
     }
   }
 }

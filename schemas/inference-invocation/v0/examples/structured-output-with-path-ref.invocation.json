@@ -1,6 +1,8 @@
 {
   "kind": "invocation",
-  "capabilities": ["contract: inference-invocation/v0"],
+  "capabilities": [
+    "contract: inference-invocation/v0"
+  ],
   "operation": "structured_output",
   "path": {
     "path_ref": {
@@ -12,7 +14,10 @@
   },
   "input": {
     "messages": [
-      { "role": "user", "text": "Notice: Friday departures from East Pier now leave at 09:00. Which terminal and time apply on Friday?" }
+      {
+        "role": "user",
+        "text": "Notice: Friday departures from East Pier now leave at 09:00. Which terminal and time apply on Friday?"
+      }
     ]
   },
   "output": {
@@ -21,10 +26,17 @@
     "schema": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["terminal", "time"],
+      "required": [
+        "terminal",
+        "time"
+      ],
       "properties": {
-        "terminal": { "type": "string" },
-        "time": { "type": "string" }
+        "terminal": {
+          "type": "string"
+        },
+        "time": {
+          "type": "string"
+        }
       }
     }
   },

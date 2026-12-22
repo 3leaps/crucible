@@ -7,8 +7,10 @@
   "revision": 1,
   "transport": "synthetic-local/v0",
   "contract_pins": {
-    "core_semantics_digest": "sha256:16704da70d6e5fd06b2671d2006157b7e63caff877b6b796e78ecf64983d7a1c",
-    "outcome_schema_digest": "sha256:c8473c80d755c5ceb3ea99b69a9f20c01258f16098b1967a79803dbbd50afb20",
+    "core_semantics_digest": "sha256:779bad51e0486cb5d83dd56fb24abca67e8c45cc66259192508ad972c9bf87c4",
+    "invocation_schema_digest": "sha256:7846538a514f0e8e8d626b0fa86b22601d924e0460d4fa563228f834e3765be5",
+    "outcome_schema_digest": "sha256:3770fd62f1b599d153e4f22120327d218dcafc156c627b994406d034ede03f14",
+    "dialect_profile_schema_digest": "sha256:9234d936a6168deb4d2fefc0e9021c854faccfbabe560f2952d17432ad740053",
     "transport_profile_digest": "sha256:b4784bb2d57f18979411ac4a33c201144a63c024753d30070f31a56f877c5184"
   },
   "schema_name_transmitted": false,
@@ -33,7 +35,7 @@
     "item_types": {
       "json_text": "output_text",
       "scratchpad": "ignored",
-      "tool_use": "tool_call",
+      "action_block": "tool_call",
       "refusal_block": "refusal"
     }
   },
@@ -52,7 +54,7 @@
     },
     "request_id": {
       "source": "response_header",
-      "header": "x-request-id"
+      "header": "x-synthetic-trace"
     }
   }
 }
