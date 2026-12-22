@@ -17,6 +17,6 @@
     "time": "09:00"
   },
   "provider": {
-    "native_finish_reason": "end_turn"
+    "native_finish_reason": "complete"
   }
 }

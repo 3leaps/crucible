@@ -7,9 +7,10 @@ additionally follows the rules below and the selected transport profile.
 
 ## 1. Strict JSON profile
 
-Every JSON document an implementation parses (an invocation document, the
-result schema, a dialect profile manifest, a provider response envelope, and
-the output text) is parsed under this profile:
+Every JSON document an implementation or consumer parses under this contract
+(an invocation document, an outcome document, the result schema, a dialect
+profile manifest, a provider response envelope, and the output text) is parsed
+under this profile:
 
 - RFC 8259 syntax, exactly one value, surrounded only by JSON whitespace;
 - valid UTF-8, and no unpaired surrogate escapes;
@@ -104,9 +105,13 @@ Every transport profile enforces four host obligations at hand-off:
    response payload bytes before content parsing.
 
 This repository defines the HTTP/1.1 transport profile in
-[transports/http-1.1.md](./transports/http-1.1.md) (token `"http-1.1"`). Any
-additional transport profile requires an explicit hand-off, response-evidence,
-size-accounting, and cancellation specification plus independent qualification.
+[transports/http-1.1.md](./transports/http-1.1.md) (token `"http-1.1"`). In
+`v0`, the `http` transport prefix is reserved to `"http-1.1"`; supporting
+another HTTP version requires a separate transport profile specification and a
+schema revision. Any additional non-HTTP transport profile requires an explicit
+hand-off, response-evidence, size-accounting, and cancellation specification
+plus independent qualification (the in-tree `"synthetic-local/v0"` token is an
+offline design witness only and defines no production transport).
 
 ## 4. Decision table
 
@@ -175,11 +180,17 @@ are published with each dialect profile outside this repository.
 - **Governing authority.** A dialect profile's normative specification and
   reviewed conformance vectors govern request construction and wire behavior.
   Its `dialect_profile` manifest is a machine-validated index of its transport
-  token, contract artifact digests, `schema_name_transmitted` flag, optional
-  `envelope_projection` binding, optional `http_overload_statuses` overrides,
-  finish-class mappings, content-item classifications, and provider-fact
-  sources so implementations and qualification harnesses verify the same
-  mapping rules without silent divergence.
+  token, contract artifact digests (`semantic-validation.md`,
+  `invocation.schema.json`, `outcome.schema.json`,
+  `dialect-profile.schema.json`, and the pinned transport profile),
+  `schema_name_transmitted` flag, optional `envelope_projection` binding,
+  optional `http_overload_statuses` overrides, finish-class mappings,
+  content-item classifications, and provider-fact sources so implementations
+  and qualification harnesses verify the same mapping rules without silent
+  divergence. A dialect package whose `dialect_profile` manifest and normative
+  specification or conformance vectors disagree on any indexed binding or
+  mapping is invalid and fails qualification; neither source overrides the
+  other by precedence.
 - **Logical envelope projection.** By default (`envelope_projection` omitted or
   `kind: "identity"`), `finish_mappings`, `content_mappings`, and
   `response_envelope` fact pointers evaluate the parsed strict-JSON response

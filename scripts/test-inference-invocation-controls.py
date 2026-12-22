@@ -370,14 +370,20 @@ def goneat_validate(goneat_bin: str, schema_file: Path, data_file: Path) -> bool
 def validate_dialect_semantics(
     manifest: dict,
     expected_core_digest: str,
+    expected_invocation_digest: str,
     expected_outcome_digest: str,
+    expected_dialect_schema_digest: str,
     expected_transport_digests: dict[str, str],
 ) -> None:
     pins = manifest["contract_pins"]
     if pins["core_semantics_digest"] != expected_core_digest:
         raise ValueError("core_semantics_digest mismatch")
+    if pins["invocation_schema_digest"] != expected_invocation_digest:
+        raise ValueError("invocation_schema_digest mismatch")
     if pins["outcome_schema_digest"] != expected_outcome_digest:
         raise ValueError("outcome_schema_digest mismatch")
+    if pins["dialect_profile_schema_digest"] != expected_dialect_schema_digest:
+        raise ValueError("dialect_profile_schema_digest mismatch")
 
     transport = manifest["transport"]
     if transport not in expected_transport_digests:
@@ -989,7 +995,11 @@ def main() -> int:
         raise AssertionError(f"unexpected object_schemas keys: {object_schemas}")
 
     expected_core_digest = sha256_prefixed(BASE / "semantic-validation.md")
+    expected_invocation_digest = sha256_prefixed(BASE / "invocation.schema.json")
     expected_outcome_digest = sha256_prefixed(BASE / "outcome.schema.json")
+    expected_dialect_schema_digest = sha256_prefixed(
+        BASE / "dialect-profile.schema.json"
+    )
     expected_transport_digests = {
         "http-1.1": sha256_prefixed(BASE / "transports" / "http-1.1.md"),
         "synthetic-local/v0": "sha256:"
@@ -1012,7 +1022,9 @@ def main() -> int:
             validate_dialect_semantics(
                 doc,
                 expected_core_digest,
+                expected_invocation_digest,
                 expected_outcome_digest,
+                expected_dialect_schema_digest,
                 expected_transport_digests,
             )
             dialects[doc["dialect_id"]] = doc
@@ -1024,11 +1036,24 @@ def main() -> int:
     http_alt = dialects["synthetic.http-alt/v0"]
     local_witness = dialects["synthetic.local/v0"]
 
-    # 2. Strict JSON profile and dialect semantic negative controls.
+    # 2. Strict JSON profile (including outcome duplicate-member smuggling) and
+    # dialect semantic negative controls.
     assert_raises(
         StrictJSONError,
         lambda: parse_strict_json('{"a": 1, "a": 2}'),
         "duplicate JSON member names",
+    )
+    assert_raises(
+        StrictJSONError,
+        lambda: parse_strict_json(
+            '{"kind":"outcome","capabilities":["contract: inference-invocation/v0"],'
+            '"status":"completed","reason":"completed","dispatch":"response_received",'
+            '"attempts":1,'
+            '"profile":{"transport":"http-1.1","dialect_id":"synthetic.http/v0","revision":1},'
+            '"profile":{"transport":"synthetic-local/v0","dialect_id":"synthetic.local/v0","revision":1},'
+            '"result":{"terminal":"East Pier","time":"09:00"}}'
+        ),
+        "outcome record with duplicate profile members",
     )
     assert_raises(
         StrictJSONError,
@@ -1062,11 +1087,29 @@ def main() -> int:
         lambda: validate_dialect_semantics(
             bad_http_digest,
             expected_core_digest,
+            expected_invocation_digest,
             expected_outcome_digest,
+            expected_dialect_schema_digest,
             expected_transport_digests,
         ),
         "mismatched http-1.1 transport_profile_digest",
     )
+
+    for pin_key in ("invocation_schema_digest", "dialect_profile_schema_digest"):
+        bad_pin = copy.deepcopy(http_default)
+        bad_pin["contract_pins"][pin_key] = "sha256:" + ("0" * 64)
+        assert_raises(
+            ValueError,
+            lambda bp=bad_pin: validate_dialect_semantics(
+                bp,
+                expected_core_digest,
+                expected_invocation_digest,
+                expected_outcome_digest,
+                expected_dialect_schema_digest,
+                expected_transport_digests,
+            ),
+            f"mismatched {pin_key}",
+        )
 
     bad_local_digest = copy.deepcopy(local_witness)
     bad_local_digest["contract_pins"]["transport_profile_digest"] = "sha256:" + (
@@ -1077,33 +1120,39 @@ def main() -> int:
         lambda: validate_dialect_semantics(
             bad_local_digest,
             expected_core_digest,
+            expected_invocation_digest,
             expected_outcome_digest,
+            expected_dialect_schema_digest,
             expected_transport_digests,
         ),
         "mismatched synthetic-local/v0 transport_profile_digest",
     )
 
     no_normal = copy.deepcopy(http_default)
-    no_normal["finish_mappings"]["values"] = {"max_tokens": "length_limit"}
+    no_normal["finish_mappings"]["values"] = {"output_cap": "length_limit"}
     assert_raises(
         ValueError,
         lambda: validate_dialect_semantics(
             no_normal,
             expected_core_digest,
+            expected_invocation_digest,
             expected_outcome_digest,
+            expected_dialect_schema_digest,
             expected_transport_digests,
         ),
         "dialect without normal finish coverage",
     )
 
     no_output_text = copy.deepcopy(http_default)
-    no_output_text["content_mappings"]["item_types"] = {"reasoning": "ignored"}
+    no_output_text["content_mappings"]["item_types"] = {"scratch": "ignored"}
     assert_raises(
         ValueError,
         lambda: validate_dialect_semantics(
             no_output_text,
             expected_core_digest,
+            expected_invocation_digest,
             expected_outcome_digest,
+            expected_dialect_schema_digest,
             expected_transport_digests,
         ),
         "dialect without output_text content coverage",
@@ -1118,7 +1167,9 @@ def main() -> int:
         lambda: validate_dialect_semantics(
             mismatched_finish_ptr,
             expected_core_digest,
+            expected_invocation_digest,
             expected_outcome_digest,
+            expected_dialect_schema_digest,
             expected_transport_digests,
         ),
         "native_finish_reason pointer diverging from finish_mappings.source_field",
@@ -1133,7 +1184,9 @@ def main() -> int:
         lambda: validate_dialect_semantics(
             nested_error_msg,
             expected_core_digest,
+            expected_invocation_digest,
             expected_outcome_digest,
+            expected_dialect_schema_digest,
             expected_transport_digests,
         ),
         "nested error message segment on native_error_type",
@@ -1149,7 +1202,9 @@ def main() -> int:
         lambda: validate_dialect_semantics(
             request_id_msg,
             expected_core_digest,
+            expected_invocation_digest,
             expected_outcome_digest,
+            expected_dialect_schema_digest,
             expected_transport_digests,
         ),
         "error message segment on request_id",
@@ -1165,7 +1220,9 @@ def main() -> int:
         lambda: validate_dialect_semantics(
             api_key_header,
             expected_core_digest,
+            expected_invocation_digest,
             expected_outcome_digest,
+            expected_dialect_schema_digest,
             expected_transport_digests,
         ),
         "api-key header on request_id",
@@ -1174,14 +1231,16 @@ def main() -> int:
     duplicate_fact_source = copy.deepcopy(http_default)
     duplicate_fact_source["provider_fact_sources"]["reported_model"] = {
         "source": "response_envelope",
-        "pointer": "/stop_reason",
+        "pointer": "/termination",
     }
     assert_raises(
         ValueError,
         lambda: validate_dialect_semantics(
             duplicate_fact_source,
             expected_core_digest,
+            expected_invocation_digest,
             expected_outcome_digest,
+            expected_dialect_schema_digest,
             expected_transport_digests,
         ),
         "two provider facts bound to identical source location",
@@ -1381,9 +1440,9 @@ def main() -> int:
             "HTTP completed outcome missing http_status",
         )
 
-        # Case B: Paired HTTP 529 evidence across default vs override dialect profiles,
-        # plus same-reason-class wrong-status controls (503 vs 529, 500 vs 529).
-        http_529_server_error = {
+        # Case B: Paired HTTP 598 evidence across default vs override dialect profiles,
+        # plus same-reason-class wrong-status controls (503 vs 598, 500 vs 598).
+        http_598_server_error = {
             "kind": "outcome",
             "capabilities": ["contract: inference-invocation/v0"],
             "status": "provider_failure",
@@ -1395,40 +1454,40 @@ def main() -> int:
                 "dialect_id": "synthetic.http/v0",
                 "revision": 1,
             },
-            "provider": {"http_status": 529},
+            "provider": {"http_status": 598},
         }
-        http_529_overloaded_default = {
-            **copy.deepcopy(http_529_server_error),
+        http_598_overloaded_default = {
+            **copy.deepcopy(http_598_server_error),
             "reason": "overloaded",
         }
         qualify_outcome_against_profile(
-            http_529_server_error,
+            http_598_server_error,
             http_default,
-            http_obs(True, True, 529),
+            http_obs(True, True, 598),
             goneat_bin,
             tmpdir,
         )
         assert_raises(
             ValueError,
             lambda: qualify_outcome_against_profile(
-                http_529_overloaded_default,
+                http_598_overloaded_default,
                 http_default,
-                http_obs(True, True, 529),
+                http_obs(True, True, 598),
                 goneat_bin,
                 tmpdir,
             ),
-            "529 classified as overloaded without dialect override",
+            "598 classified as overloaded without dialect override",
         )
         assert_raises(
             ValueError,
             lambda: qualify_outcome_against_profile(
-                http_529_server_error,
+                http_598_server_error,
                 http_default,
                 http_obs(True, True, 500),
                 goneat_bin,
                 tmpdir,
             ),
-            "same server_error class with mismatched observed status 500 vs reported 529",
+            "same server_error class with mismatched observed status 500 vs reported 598",
         )
 
         alt_binding = {
@@ -1436,44 +1495,44 @@ def main() -> int:
             "dialect_id": "synthetic.http-alt/v0",
             "revision": 1,
         }
-        http_529_overloaded_alt = {
-            **copy.deepcopy(http_529_server_error),
+        http_598_overloaded_alt = {
+            **copy.deepcopy(http_598_server_error),
             "reason": "overloaded",
             "profile": alt_binding,
         }
-        http_529_server_error_alt = {
-            **copy.deepcopy(http_529_server_error),
+        http_598_server_error_alt = {
+            **copy.deepcopy(http_598_server_error),
             "reason": "server_error",
             "profile": alt_binding,
         }
         qualify_outcome_against_profile(
-            http_529_overloaded_alt,
+            http_598_overloaded_alt,
             http_alt,
-            http_obs(True, True, 529),
+            http_obs(True, True, 598),
             goneat_bin,
             tmpdir,
         )
         assert_raises(
             ValueError,
             lambda: qualify_outcome_against_profile(
-                http_529_server_error_alt,
+                http_598_server_error_alt,
                 http_alt,
-                http_obs(True, True, 529),
+                http_obs(True, True, 598),
                 goneat_bin,
                 tmpdir,
             ),
-            "529 classified as server_error when dialect overrides 529 to overloaded",
+            "598 classified as server_error when dialect overrides 598 to overloaded",
         )
         assert_raises(
             ValueError,
             lambda: qualify_outcome_against_profile(
-                http_529_overloaded_alt,
+                http_598_overloaded_alt,
                 http_alt,
                 http_obs(True, True, 503),
                 goneat_bin,
                 tmpdir,
             ),
-            "same overloaded class with mismatched observed status 503 vs reported 529",
+            "same overloaded class with mismatched observed status 503 vs reported 598",
         )
 
         # Case C: Non-HTTP unanswered exit 0 vs valid answer followed by nonzero exit.
@@ -1613,12 +1672,12 @@ def main() -> int:
     assert evaluate_envelope_under_profile(
         json.dumps(
             {
-                "stop_reason": "end_turn",
-                "content": [
-                    {"type": "reasoning", "summary": "ignored"},
+                "termination": "complete",
+                "segments": [
+                    {"segment_kind": "scratch", "summary": "ignored"},
                     {
-                        "type": "text",
-                        "text": '{"terminal":"East Pier","time":"09:00"}',
+                        "segment_kind": "answer_json",
+                        "payload": '{"terminal":"East Pier","time":"09:00"}',
                     },
                 ],
             }
@@ -1643,7 +1702,7 @@ def main() -> int:
 
     # Strict JSON envelope rejection (NaN inside otherwise valid envelope -> malformed_envelope).
     assert evaluate_envelope_under_profile(
-        '{"stop_reason":"end_turn","unused":NaN,"content":[{"type":"text","text":"{\\"terminal\\":\\"East Pier\\",\\"time\\":\\"09:00\\"}"}]}',
+        '{"termination":"complete","unused":NaN,"segments":[{"segment_kind":"answer_json","payload":"{\\"terminal\\":\\"East Pier\\",\\"time\\":\\"09:00\\"}"}]}',
         sample_schema,
         http_default,
     ) == ("unexpected_response", "malformed_envelope", None)
@@ -1655,8 +1714,8 @@ def main() -> int:
     assert evaluate_envelope_under_profile(
         json.dumps(
             {
-                "stop_reason": "end_turn",
-                "content": [{"type": "text", "text": " \t\r\n "}],
+                "termination": "complete",
+                "segments": [{"segment_kind": "answer_json", "payload": " \t\r\n "}],
             }
         ),
         sample_schema,
@@ -1666,8 +1725,8 @@ def main() -> int:
     assert evaluate_envelope_under_profile(
         json.dumps(
             {
-                "stop_reason": "end_turn",
-                "content": [{"type": "text", "text": "\u00a0"}],
+                "termination": "complete",
+                "segments": [{"segment_kind": "answer_json", "payload": "\u00a0"}],
             }
         ),
         sample_schema,
@@ -1677,8 +1736,8 @@ def main() -> int:
     assert evaluate_envelope_under_profile(
         json.dumps(
             {
-                "stop_reason": "end_turn",
-                "content": [{"type": "text", "text": "{} {}"}],
+                "termination": "complete",
+                "segments": [{"segment_kind": "answer_json", "payload": "{} {}"}],
             }
         ),
         sample_schema,
@@ -1698,8 +1757,13 @@ def main() -> int:
     assert evaluate_envelope_under_profile(
         json.dumps(
             {
-                "stop_reason": "end_turn",
-                "content": [{"type": "text", "text": '{"n":1.0,"tags":["ok"]}'}],
+                "termination": "complete",
+                "segments": [
+                    {
+                        "segment_kind": "answer_json",
+                        "payload": '{"n":1.0,"tags":["ok"]}',
+                    }
+                ],
             }
         ),
         int_enum_schema,
@@ -1715,8 +1779,10 @@ def main() -> int:
         assert evaluate_envelope_under_profile(
             json.dumps(
                 {
-                    "stop_reason": "end_turn",
-                    "content": [{"type": "text", "text": bad_output}],
+                    "termination": "complete",
+                    "segments": [
+                        {"segment_kind": "answer_json", "payload": bad_output}
+                    ],
                 }
             ),
             int_enum_schema,
@@ -1737,11 +1803,11 @@ def main() -> int:
     status_dec, reason_dec, result_dec = evaluate_envelope_under_profile(
         json.dumps(
             {
-                "stop_reason": "end_turn",
-                "content": [
+                "termination": "complete",
+                "segments": [
                     {
-                        "type": "text",
-                        "text": '{"n":0.1000000000000000000000000001}',
+                        "segment_kind": "answer_json",
+                        "payload": '{"n":0.1000000000000000000000000001}',
                     }
                 ],
             }
@@ -1756,14 +1822,10 @@ def main() -> int:
     )
     assert validate_output_against_subset(result_dec, exact_num_schema)
 
-    nested_125 = "0"
-    for _ in range(125):
-        nested_125 = f"[{nested_125}]"
-    # Outer envelope dict (1) + content list (2) + item dict (3) + 125 nested arrays = 128 containers with scalar leaf 0.
     env_depth_128 = (
-        '{"stop_reason":"end_turn","extra":'
+        '{"termination":"complete","extra":'
         + (("[" * 127) + "0" + ("]" * 127))
-        + ',"content":[{"type":"text","text":"{\\"terminal\\":\\"East Pier\\",\\"time\\":\\"09:00\\"}"}]}'
+        + ',"segments":[{"segment_kind":"answer_json","payload":"{\\"terminal\\":\\"East Pier\\",\\"time\\":\\"09:00\\"}"}]}'
     )
     assert evaluate_envelope_under_profile(
         env_depth_128,
@@ -1772,9 +1834,9 @@ def main() -> int:
     ) == ("completed", "completed", {"terminal": "East Pier", "time": "09:00"})
 
     env_depth_129 = (
-        '{"stop_reason":"end_turn","extra":'
+        '{"termination":"complete","extra":'
         + (("[" * 128) + "0" + ("]" * 128))
-        + ',"content":[{"type":"text","text":"{\\"terminal\\":\\"East Pier\\",\\"time\\":\\"09:00\\"}"}]}'
+        + ',"segments":[{"segment_kind":"answer_json","payload":"{\\"terminal\\":\\"East Pier\\",\\"time\\":\\"09:00\\"}"}]}'
     )
     assert evaluate_envelope_under_profile(
         env_depth_129,
@@ -1786,9 +1848,12 @@ def main() -> int:
     assert evaluate_envelope_under_profile(
         json.dumps(
             {
-                "stop_reason": "brand_new_vendor_reason",
-                "content": [
-                    {"type": "text", "text": '{"terminal":"East Pier","time":"09:00"}'}
+                "termination": "unlisted_signal",
+                "segments": [
+                    {
+                        "segment_kind": "answer_json",
+                        "payload": '{"terminal":"East Pier","time":"09:00"}',
+                    }
                 ],
             }
         ),
@@ -1800,9 +1865,9 @@ def main() -> int:
     assert evaluate_envelope_under_profile(
         json.dumps(
             {
-                "stop_reason": "end_turn",
-                "refusal": "Policy decline",
-                "content": [],
+                "termination": "complete",
+                "decline_note": "Policy decline",
+                "segments": [],
             }
         ),
         sample_schema,
@@ -1814,8 +1879,8 @@ def main() -> int:
     assert evaluate_envelope_under_profile(
         json.dumps(
             {
-                "stop_reason": "max_tokens",
-                "content": [{"type": "tool_call", "name": "noop"}],
+                "termination": "output_cap",
+                "segments": [{"segment_kind": "invoke_action", "name": "noop"}],
             }
         ),
         sample_schema,
@@ -1825,8 +1890,8 @@ def main() -> int:
     assert evaluate_envelope_under_profile(
         json.dumps(
             {
-                "stop_reason": "end_turn",
-                "content": [{"type": "tool_call", "name": "noop"}],
+                "termination": "complete",
+                "segments": [{"segment_kind": "invoke_action", "name": "noop"}],
             }
         ),
         sample_schema,

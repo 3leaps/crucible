@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "contract:inference-invocation/v0/dialect-profile.schema.json",
   "title": "Inference Dialect Profile",
-  "description": "Machine-validated index of one dialect profile's transport binding, contract pins, finish-class mappings, content-item classifications, and provider-fact sources. The dialect profile's normative specification and conformance vectors govern request construction and wire behavior; this manifest indexes response and fact mappings so implementations and qualification harnesses check profile identity and mapping rules consistently.",
+  "description": "Machine-validated index of one dialect profile's transport binding, contract pins, finish-class mappings, content-item classifications, and provider-fact sources. The dialect profile's normative specification and conformance vectors govern request construction and wire behavior; this manifest indexes response and fact mappings so implementations and qualification harnesses check profile identity and mapping rules consistently. A dialect package whose dialect_profile manifest and normative specification or conformance vectors disagree on any indexed binding or mapping is invalid and fails qualification; neither source overrides the other by precedence.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -51,7 +51,17 @@
       "type": "string",
       "maxLength": 64,
       "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$",
-      "description": "Versioned transport profile token (for example http-1.1), matching outcome.profile.transport."
+      "description": "Versioned transport profile token (for example http-1.1), matching outcome.profile.transport. In v0 the http prefix is reserved to http-1.1.",
+      "allOf": [
+        {
+          "if": {
+            "pattern": "^http"
+          },
+          "then": {
+            "const": "http-1.1"
+          }
+        }
+      ]
     },
     "contract_pins": {
       "$ref": "#/$defs/contract_pins"
@@ -215,7 +225,9 @@
       "additionalProperties": false,
       "required": [
         "core_semantics_digest",
+        "invocation_schema_digest",
         "outcome_schema_digest",
+        "dialect_profile_schema_digest",
         "transport_profile_digest"
       ],
       "properties": {
@@ -229,10 +241,20 @@
           "pattern": "^sha256:[0-9a-f]{64}$",
           "description": "SHA-256 digest of schemas/inference-invocation/v0/semantic-validation.md."
         },
+        "invocation_schema_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 digest of schemas/inference-invocation/v0/invocation.schema.json."
+        },
         "outcome_schema_digest": {
           "type": "string",
           "pattern": "^sha256:[0-9a-f]{64}$",
           "description": "SHA-256 digest of schemas/inference-invocation/v0/outcome.schema.json."
+        },
+        "dialect_profile_schema_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 digest of schemas/inference-invocation/v0/dialect-profile.schema.json."
         },
         "transport_profile_digest": {
           "type": "string",

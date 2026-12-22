@@ -5,8 +5,11 @@ and RFC 9112). Every outcome decided under this binding records
 `outcome.profile.transport` as `"http-1.1"` whenever `attempts` is `1` or
 `status` is `transport_failure_before_send`.
 
-Supporting another HTTP version requires a separate transport profile token
-that defines its head metric, framing rules, and connection recovery boundary.
+Supporting another HTTP version requires a separate transport profile
+specification and a revision to `outcome.schema.json` and
+`dialect-profile.schema.json` (`v0` reserves the `http` transport prefix to
+`"http-1.1"` and forbids `provider.http_status` and HTTP-only reasons under
+every other transport token).
 
 ## 1. Wire and connection rules
 

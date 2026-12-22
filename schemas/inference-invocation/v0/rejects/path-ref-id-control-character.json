@@ -1,6 +1,8 @@
 {
   "kind": "invocation",
-  "capabilities": ["contract: inference-invocation/v0"],
+  "capabilities": [
+    "contract: inference-invocation/v0"
+  ],
   "operation": "structured_output",
   "path": {
     "path_ref": {
@@ -11,12 +13,23 @@
     "model": "example-model-2026-01"
   },
   "input": {
-    "messages": [{ "role": "user", "text": "Ping?" }]
+    "messages": [
+      {
+        "role": "user",
+        "text": "Ping?"
+      }
+    ]
   },
   "output": {
     "guarantee": "provider_constrained",
     "schema_name": "ping",
-    "schema": { "type": "object", "additionalProperties": false }
+    "schema": {
+      "type": "object",
+      "additionalProperties": false
+    }
   },
-  "limits": { "max_output_tokens": 64, "deadline_ms": 5000 }
+  "limits": {
+    "max_output_tokens": 64,
+    "deadline_ms": 5000
+  }
 }

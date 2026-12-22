@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`semantic-validation.md`); the `http-1.1` transport profile
   (`transports/http-1.1.md`, `TR-HTTP-01`..`TR-HTTP-10`); a portable
   result-schema subset (`output-schema-subset.md`); vendor-free synthetic HTTP
-  and non-HTTP examples and single-fault rejects; and schema plus profile-bound
+  and non-HTTP examples and negative rejects; and schema plus profile-bound
   qualification controls (`scripts/test-inference-invocation-controls.sh` and
   `scripts/test-inference-invocation-controls.py` wired into contract shard 1
   and `lint-config`).

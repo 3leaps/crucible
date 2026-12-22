@@ -1220,7 +1220,17 @@
         "transport": {
           "type": "string",
           "maxLength": 64,
-          "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$"
+          "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$",
+          "allOf": [
+            {
+              "if": {
+                "pattern": "^http"
+              },
+              "then": {
+                "const": "http-1.1"
+              }
+            }
+          ]
         },
         "dialect_id": {
           "type": "string",

@@ -5,7 +5,7 @@ set -eu
 base="schemas/inference-invocation/v0"
 schema="$base/inference-invocation.schema.json"
 expected_examples=21
-expected_rejects=67
+expected_rejects=81
 
 assert_schema_rejected() {
     validator="$1"

@@ -14,7 +14,7 @@
   },
   "provider": {
     "http_status": 429,
-    "native_error_type": "rate_limit_error",
+    "native_error_type": "quota_throttled",
     "retry_after_ms": 20000
   }
 }

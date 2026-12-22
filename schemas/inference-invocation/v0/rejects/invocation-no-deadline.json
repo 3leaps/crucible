@@ -1,9 +1,30 @@
 {
   "kind": "invocation",
-  "capabilities": ["contract: inference-invocation/v0"],
+  "capabilities": [
+    "contract: inference-invocation/v0"
+  ],
   "operation": "structured_output",
-  "path": { "model": "example-model-2026-01" },
-  "input": { "messages": [ { "role": "user", "text": "Classify." } ] },
-  "output": { "guarantee": "provider_constrained", "schema_name": "c", "schema": { "type": "object", "additionalProperties": false, "properties": {} } },
-  "limits": { "max_output_tokens": 64 }
+  "path": {
+    "model": "example-model-2026-01"
+  },
+  "input": {
+    "messages": [
+      {
+        "role": "user",
+        "text": "Classify."
+      }
+    ]
+  },
+  "output": {
+    "guarantee": "provider_constrained",
+    "schema_name": "c",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    }
+  },
+  "limits": {
+    "max_output_tokens": 64
+  }
 }

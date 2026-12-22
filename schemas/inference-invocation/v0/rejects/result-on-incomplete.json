@@ -18,6 +18,6 @@
   },
   "provider": {
     "http_status": 200,
-    "native_finish_reason": "max_tokens"
+    "native_finish_reason": "output_cap"
   }
 }
