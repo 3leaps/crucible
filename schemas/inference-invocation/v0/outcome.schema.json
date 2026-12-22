@@ -22,9 +22,10 @@
       "description": "Host-less capability tokens. Must include the exact inference-invocation contract token.",
       "items": {
         "type": "string",
-        "minLength": 1
+        "pattern": "^[^\u0000-\u001f\u007f]{1,256}$"
       },
       "minItems": 1,
+      "maxItems": 64,
       "uniqueItems": true,
       "contains": {
         "const": "contract: inference-invocation/v0"
@@ -85,7 +86,7 @@
         "pointer": {
           "type": "string",
           "maxLength": 4096,
-          "pattern": "^(/([^~/\u0000-\u001f]|~[01])*)*$",
+          "pattern": "^(/([^~/\u0000-\u001f\u007f]|~[01])*)*$",
           "description": "RFC 6901 pointer built only from declared property names and array indices. No control characters; the output-schema subset's path budget keeps it within 4096 characters."
         },
         "keyword": {
@@ -406,6 +407,27 @@
               },
               "attempts": {
                 "const": 1
+              },
+              "provider": {
+                "properties": {
+                  "http_status": {
+                    "allOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 200,
+                        "maximum": 599
+                      },
+                      {
+                        "not": {
+                          "enum": [
+                            204,
+                            304
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
               }
             },
             "required": [
@@ -491,6 +513,39 @@
                 "maximum": 299
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "provider": {
+            "required": [
+              "http_status"
+            ],
+            "properties": {
+              "http_status": {
+                "const": 204
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "unexpected_response"
+          },
+          "reason": {
+            "enum": [
+              "unexpected_encoding",
+              "unexpected_media_type",
+              "malformed_envelope"
+            ]
           }
         }
       }
@@ -875,9 +930,16 @@
       "description": "Facts observed in the final response. Each fact other than http_status comes from one named source and is absent unless the source supplied a conforming value.",
       "properties": {
         "http_status": {
-          "type": "integer",
-          "minimum": 101,
-          "maximum": 999
+          "anyOf": [
+            {
+              "const": 101
+            },
+            {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 999
+            }
+          ]
         },
         "native_finish_reason": {
           "type": "string",

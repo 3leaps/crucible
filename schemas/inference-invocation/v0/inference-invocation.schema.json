@@ -9,9 +9,10 @@
       "description": "Host-less capability tokens. Must include the exact inference-invocation contract token.",
       "items": {
         "type": "string",
-        "minLength": 1
+        "pattern": "^[^\u0000-\u001f\u007f]{1,256}$"
       },
       "minItems": 1,
+      "maxItems": 64,
       "uniqueItems": true,
       "contains": {
         "const": "contract: inference-invocation/v0"

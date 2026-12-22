@@ -23,9 +23,10 @@
       "description": "Host-less capability tokens. Must include the exact inference-invocation contract token.",
       "items": {
         "type": "string",
-        "minLength": 1
+        "pattern": "^[^\u0000-\u001f\u007f]{1,256}$"
       },
       "minItems": 1,
+      "maxItems": 64,
       "uniqueItems": true,
       "contains": {
         "const": "contract: inference-invocation/v0"
@@ -68,13 +69,12 @@
           "properties": {
             "path_id": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 256
+              "pattern": "^[^\u0000-\u001f\u007f]{1,256}$"
             },
             "revision": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             "identity_digest": {
               "type": "string",
@@ -178,6 +178,7 @@
           "type": "integer",
           "minimum": 1024,
           "maximum": 67108864,
+          "default": 1048576,
           "description": "Cap on response body bytes, for success and error responses alike. End-of-body must arrive within the cap. Defaults to 1048576 when absent."
         }
       }

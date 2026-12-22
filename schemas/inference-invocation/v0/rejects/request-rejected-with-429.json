@@ -1,0 +1,11 @@
+{
+  "kind": "outcome",
+  "capabilities": ["contract: inference-invocation/v0"],
+  "status": "provider_failure",
+  "reason": "request_rejected",
+  "dispatch": "response_received",
+  "attempts": 1,
+  "provider": {
+    "http_status": 429
+  }
+}

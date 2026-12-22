@@ -13,16 +13,16 @@ checking or applying it.
 
 ## Allowed keywords
 
-| Keyword                | Constraint                                                                                                            |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `type`                 | Required on every subschema. A single string: `object`, `array`, `string`, `number`, `integer`, `boolean`, or `null`. |
-| `properties`           | Only on `type: object`. An object whose values are subschemas.                                                        |
-| `required`             | Only on `type: object`. An array listing every name in `properties`, each exactly once, in any order.                 |
-| `additionalProperties` | Required on every `type: object` subschema, with value `false`.                                                       |
-| `items`                | Required on every `type: array` subschema, and only there. A single subschema.                                        |
-| `enum`                 | 1 to 64 unique values, each a string, number, boolean, or null.                                                       |
-| `const`                | A string, number, boolean, or null.                                                                                   |
-| `description`, `title` | Strings. Annotations only.                                                                                            |
+| Keyword                | Constraint                                                                                                                                                                                   |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`                 | Required on every subschema. A single string: `object`, `array`, `string`, `number`, `integer`, `boolean`, or `null`.                                                                        |
+| `properties`           | Only on `type: object`. Optional when the object declares no properties (treated as `{}`). An object whose values are subschemas.                                                            |
+| `required`             | Only on `type: object`. Required whenever `properties` is non-empty; optional (treated as `[]`) when `properties` is absent or empty. An array listing every name in `properties`, once each. |
+| `additionalProperties` | Required on every `type: object` subschema, with value `false`.                                                                                                                              |
+| `items`                | Required on every `type: array` subschema, and only there. A single subschema.                                                                                                               |
+| `enum`                 | Only on scalar types (`string`, `number`, `integer`, `boolean`, `null`). 1 to 64 unique values (under the equality rules in Local validation), each satisfying the subschema's `type`.       |
+| `const`                | Only on scalar types (`string`, `number`, `integer`, `boolean`, `null`). A value satisfying the subschema's `type`.                                                                          |
+| `description`, `title` | Strings. Annotations only.                                                                                                                                                                   |
 
 ## Bounds
 
@@ -56,20 +56,29 @@ subschema it checks, in order:
    (`schema_shape:size`);
 2. every keyword is allowed, taking keywords in code-point order
    (`schema_keyword:<name>`);
-3. `type` is present and valid (`schema_shape:type`);
+3. `type` is present and valid (`schema_shape:type`), and at the root `type`
+   is `object` (`schema_shape:root_type`);
 4. `description`, `title` are strings (`schema_shape:description`,
    `schema_shape:title`);
-5. `enum`, then `const` (`schema_shape:enum`, `schema_shape:const`);
+5. `enum`, then `const`: when present, `type` is a scalar type (`string`,
+   `number`, `integer`, `boolean`, or `null`), `enum` is an array of 1 to 64
+   unique values (under the equality rules in Local validation) each
+   satisfying `type` (`schema_shape:enum`), and `const` satisfies `type`
+   (`schema_shape:const`);
 6. keywords placed on the wrong type (`schema_shape:<keyword>`, taking
    `properties`, `required`, `additionalProperties`, `items` in that order);
-7. for objects: `additionalProperties` (`schema_shape:additionalProperties`),
-   `properties`, including control characters in names
-   (`schema_shape:properties`), `required` (`schema_shape:required`); for
-   arrays: `items` (`schema_shape:items`);
+7. for objects: `additionalProperties` is present and `false`
+   (`schema_shape:additionalProperties`), `properties` (when present) is an
+   object whose member names contain no control characters
+   (`schema_shape:properties`), and `required` (when present or when
+   `properties` is non-empty) is an array of strings listing every name in
+   `properties` once (`schema_shape:required`); for arrays: `items` is
+   present (`schema_shape:items`). Non-object child values under `properties`
+   or `items` are reported when visiting that child in step 1
+   (`schema_shape:subschema`);
 8. string lengths in this subschema, then the path budget of each child in
    visiting order (`schema_shape:size`).
 
-The root check `schema_shape:root_type` applies after step 2 at the root.
 The first failure is reported as `unsupported` with the reason and
 `unsupported_requirement` shown.
 
@@ -81,9 +90,12 @@ instance location it checks, in order:
 1. `type`;
 2. `enum`;
 3. `const`;
-4. for objects: each name in `required`, in array order, is present; then each
-   instance member, in code-point order of its name, is declared in
-   `properties` and is validated recursively;
+4. for objects: each name in `required`, in array order, is present (a
+   missing member is reported at this object's pointer with keyword
+   `required`); then each instance member, in code-point order of its name,
+   is declared in `properties` (an undeclared member is reported at this
+   object's pointer with keyword `additionalProperties`) and is validated
+   recursively;
 5. for arrays: each item, in index order.
 
 The first failure is reported as `invalid_output`/`schema_violation` with a
@@ -94,5 +106,5 @@ Number semantics:
 - `integer` accepts a number whose mathematical value is an integer, so `1`,
   `1.0`, and `1e0` are integers.
 - `enum` and `const` compare numbers by exact mathematical value, never
-  through binary floating point.
+  through binary floating point, and without eager exponent zero-expansion.
 - Strings compare by code points after JSON unescaping.

@@ -1,0 +1,22 @@
+{
+  "kind": "invocation",
+  "capabilities": ["contract: inference-invocation/v0"],
+  "operation": "structured_output",
+  "path": {
+    "path_ref": {
+      "path_id": "example\npath",
+      "revision": 1,
+      "identity_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    },
+    "model": "example-model-2026-01"
+  },
+  "input": {
+    "messages": [{ "role": "user", "text": "Ping?" }]
+  },
+  "output": {
+    "guarantee": "provider_constrained",
+    "schema_name": "ping",
+    "schema": { "type": "object", "additionalProperties": false }
+  },
+  "limits": { "max_output_tokens": 64, "deadline_ms": 5000 }
+}

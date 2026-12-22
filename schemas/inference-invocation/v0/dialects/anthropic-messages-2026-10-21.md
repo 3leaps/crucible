@@ -69,7 +69,7 @@ dialect has no content-filter class.
 | --------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `text`                                        | output text; more than one is `unexpected_content`                                                    |
 | `thinking`, `redacted_thinking`               | ignored                                                                                               |
-| `tool_use`, `server_tool_use`, `mcp_tool_use` | tool-call item: decides `tool_request` (rule 15) unless the finish class is refusal or a length limit |
+| `tool_use`, `server_tool_use`, `mcp_tool_use` | tool-call item: decides `tool_request` (rule 15) unless the finish class is `refusal`, `length_limit`, or `context_limit` |
 | any other type                                | `unexpected_content` under a normal finish                                                            |
 
 No text block yields empty output text, which the content rules report as
@@ -81,7 +81,7 @@ No text block yields empty output text, which the content rules report as
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `http_status`                               | final status code                                                                                     |
 | `request_id`                                | `request-id` header                                                                                   |
-| `retry_after_ms`                            | `retry-after` header, delta-seconds form only (one or more digits, leading zeros allowed), times 1000 |
+| `retry_after_ms`                            | `retry-after` header, delta-seconds form only (one or more ASCII digits, leading zeros allowed, value at most 3600 before multiplying by 1000) |
 | `native_finish_reason`                      | envelope `stop_reason`                                                                                |
 | `reported_model`                            | envelope `model`                                                                                      |
 | `usage.input_tokens`, `usage.output_tokens` | envelope `usage` members                                                                              |
