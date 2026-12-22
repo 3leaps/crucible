@@ -68,6 +68,34 @@ verification time:
   observed tuple outside that intersection refuses with
   `assurance_insufficient`.
 
+### Signer-Profile Registry Pinning (`signer_profile`)
+
+Every signed decision, policy exception, and action grant pins its verification
+profile via `signer_profile: {id, digest}`:
+
+- **`signer_profile.id`:** selects an `active` profile entry within a
+  receiver-trusted signer-profile registry. Duplicate or ambiguous `profile_id`
+  entries in a registry are invalid and MUST be refused
+  (`unknown_signer_profile`). A verifier MUST NEVER load, trust, or repin a
+  registry from an incoming signed record.
+- **`signer_profile.digest`:** lowercase `sha256:<64 hex>` computed over the
+  **entire exact raw UTF-8 artifact bytes** of that receiver-trusted registry
+  file as received and vendored, including formatting whitespace and final
+  newline (for example
+  `sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b`
+  for `config/approval-decision/signer-profiles.json`, not a JCS
+  reserialization of the registry JSON). Consumers vendoring the registry MUST
+  preserve raw bytes unchanged; even a whitespace-only edit to the registry
+  artifact changes its digest and refuses records carrying the old pin with
+  `unknown_signer_profile`.
+- **Composite illustration fixture vs. default trusted registry:**
+  `schemas/approval-decision/v0/examples/signer-profile-registry-composite.json`
+  (`sha256:0e0264fc4ea40f8b1f4ae5191645541f0ecd1b2c650007c347484af06fb5f5ea`)
+  is a separate synthetic example fixture illustrating the proposed additive
+  composite profile. An `"active"` entry in an example fixture does not alter
+  the default trusted registry (`config/approval-decision/signer-profiles.json`)
+  or grant production authority.
+
 ## Canonical Encoding and Domain Separation
 
 Signed payloads use RFC 8785 (JCS) canonical JSON encoded as UTF-8, hashed with
@@ -107,6 +135,45 @@ non-canonical numeric representations before verifying or checking a digest. A
 verifier MUST NEVER normalize non-canonical signed payload bytes into
 acceptance (`non_canonical_payload`). Any existing `application-control/v0`
 request fingerprint is preserved independently.
+
+### Wire Byte Boundary and Illustrative Examples
+
+In the embedded JSON wire representation defined by `v0` (no detached-payload
+wire transport is defined by this specification):
+
+- **Strict outer parse and exact inner value span:** a verifier validates the
+  received UTF-8 document under strict JSON rules — rejecting invalid UTF-8,
+  unpaired surrogates, duplicate object member names anywhere in the outer
+  envelope or nested values, non-finite constants, negative zero (`-0`),
+  non-integer floats, and integers outside `[-(2^53 - 1), 2^53 - 1]` — and
+  extracts the **exact original UTF-8 byte span** of the signed member's JSON
+  object value (`intent` for `approval-decision`, `payload` for
+  `policy-exception` and `action-grant`), from its opening `{` through its
+  matching closing `}` inclusive, excluding surrounding outer whitespace.
+- **Original inner bytes must already equal JCS:** those extracted `intent` or
+  `payload` bytes MUST already be byte-for-byte identical to the RFC 8785 (JCS)
+  canonical UTF-8 encoding of that object before `<domain>\n` is prepended. Any
+  inner whitespace, pretty-printing, non-canonical key order, or non-canonical
+  token inside the `intent` or `payload` value span MUST be refused immediately
+  with `non_canonical_payload`.
+- **Outer envelope formatting vs. whole-record digests:** the surrounding outer
+  envelope need not be canonically formatted. Reformatting outer whitespace
+  preserves the signed member's domain-bound digest while changing any
+  whole-record byte digest (such as `companion.decision_ref.digest`,
+  `companion.countersignature_refs[].digest`, or
+  `grant.constraints.exception_ref.digest`). Verifiers MUST keep whole-record
+  artifact digests and domain-bound signed-payload digests distinct.
+- **Illustrative examples vs. wire vectors:** pretty-formatted files under
+  `schemas/approval-decision/v0/examples/*.json` and
+  `schemas/action-grant/v0/examples/*.json` are structural presentation
+  examples (`proof_model: "synthetic_offline_binding"`,
+  `runtime_qualification: "none"`); their indented `intent` and `payload`
+  subobjects are non-canonical on disk and MUST be refused
+  (`non_canonical_payload`) by a wire-byte verifier. Machine-readable canonical
+  wire fixtures and negative non-canonical wire controls live under
+  `schemas/approval-decision/v0/vectors/` and
+  `schemas/action-grant/v0/vectors/`. No example or vector grants runtime
+  authority.
 
 ## Records
 
