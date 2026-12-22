@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   qualification controls (`scripts/test-inference-invocation-controls.sh` and
   `scripts/test-inference-invocation-controls.py` wired into contract shard 1
   and `lint-config`).
+- Propose `ADR-0024` (`docs/decisions/ADR-0024-http-client-selection-and-qualification.md`,
+  `status: proposed`) for selecting Rust HTTP clients by promised guarantee
+  (bounded blocking call, prompt cancellation on the caller's runtime, or
+  connection-owned transport proof), explicit transport policy configuration,
+  and out-of-process loopback fixture qualification without a fleet migration.
 
 ## [0.2.24] - 2026-12-21
 
