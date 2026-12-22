@@ -130,6 +130,7 @@ This is a **reference-based model**—we don't sync standards into repositories.
 │   ├── foundation/v0/         # Lifecycle phases, release phases, types
 │   ├── identity-evidence/v0/  # Scoped identity observations, assessments and wire profiles (proposed)
 │   ├── identity-evidence-request/v0/ # Request envelope wrapping observation-only identity-evidence/v0 reports (proposed)
+│   ├── inference-invocation/v0/ # Bounded invocation, outcome, dispatch certainty (proposed)
 │   ├── inference-path-taxonomy/v0/ # Parties, model pins, and declared paths (proposed)
 │   ├── process-run/v0/        # Local process telemetry/control (proposed)
 │   ├── record-collection/v0/  # Ordered/set collections of durable-record/v1 pins (proposed)

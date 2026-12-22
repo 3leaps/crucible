@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Propose `contract: inference-invocation/v0` (`status: proposed`, `DDR-0007`)
+  for one bounded, tool-free structured-output invocation, its caller-visible
+  outcome, and machine-validated dialect profile manifests: entry union,
+  `invocation.schema.json`, `outcome.schema.json` (with `outcome.profile`
+  transport/dialect discriminator and schema-enforced status,
+  dispatch-certainty, attempt, and transport-binding combinations), and
+  `dialect-profile.schema.json`; a strict JSON parsing profile, input size
+  bounds, host hand-off obligations, and an ordered decision table
+  (`DEC-01`..`DEC-18`) with per-status reason codes
+  (`semantic-validation.md`); the `http-1.1` transport profile
+  (`transports/http-1.1.md`, `TR-HTTP-01`..`TR-HTTP-10`); a portable
+  result-schema subset (`output-schema-subset.md`); vendor-free synthetic HTTP
+  and non-HTTP examples and single-fault rejects; and schema plus profile-bound
+  qualification controls (`scripts/test-inference-invocation-controls.sh` and
+  `scripts/test-inference-invocation-controls.py` wired into contract shard 1
+  and `lint-config`).
+
 ## [0.2.24] - 2026-12-21
 
 ### Added

@@ -70,6 +70,7 @@ Examples:
 | [DDR-0004](DDR-0004-durable-index-row-and-plan-encoding.md)                   | Durable Index Row and Plan Encoding                                          | proposed | 2026-10-18 |
 | [DDR-0005](DDR-0005-identity-evidence-request-contract-boundary.md)           | Identity Evidence Request as a Separate Envelope Contract                    | proposed | 2026-11-30 |
 | [DDR-0006](DDR-0006-org-roster-identifiers-and-invariants.md)                 | Org Roster Identifiers, Structural Invariants, and Closed Vocabularies       | proposed | 2026-12-11 |
+| [DDR-0007](DDR-0007-inference-outcome-dimensions-and-evidence-boundary.md)    | Inference Outcome Dimensions and the Dispatch Evidence Boundary              | proposed | 2026-12-09 |
 | [SecDR-0001](SecDR-0001-application-controller-authority.md)                  | Application Controller Authority                                             | proposed | 2026-09-06 |
 | [SecDR-0002](SecDR-0002-secret-surface-non-disclosure-and-input-isolation.md) | Secret Surface Non-Disclosure and Input Isolation                            | proposed | 2026-11-13 |
 | [PDR-0001](PDR-0001-adopt-data-pipeline-principles.md)                        | Adopt the Data-Pipeline Engineering Principles                               | accepted | 2026-06-29 |

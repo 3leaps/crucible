@@ -1,0 +1,26 @@
+{
+  "kind": "invocation",
+  "capabilities": ["contract: inference-invocation/v0"],
+  "operation": "structured_output",
+  "path": { "model": "example-model-2026-01" },
+  "input": {
+    "system": "Answer only from the supplied timetable notice.",
+    "messages": [
+      { "role": "user", "text": "Notice: Friday departures from East Pier now leave at 09:00. Which terminal and time apply on Friday?" }
+    ]
+  },
+  "output": {
+    "guarantee": "provider_constrained",
+    "schema_name": "ferry_departure",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["terminal", "time"],
+      "properties": {
+        "terminal": { "type": "string" },
+        "time": { "type": "string" }
+      }
+    }
+  },
+  "limits": { "max_output_tokens": 256, "deadline_ms": 30000 }
+}

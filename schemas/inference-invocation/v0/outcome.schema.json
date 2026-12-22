@@ -1,0 +1,1298 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:inference-invocation/v0/outcome.schema.json",
+  "title": "Inference Invocation Outcome",
+  "description": "The caller-visible terminal outcome of one invocation. Terminal status, dispatch certainty, attempt count, selected profile binding, and transport-specific provider facts are related only as fixed below, in semantic-validation.md, and in the selected transport profile. Only status completed carries a result. An unobserved or rejected provider fact is absent, never null, zero, or a placeholder.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "capabilities",
+    "status",
+    "reason",
+    "dispatch",
+    "attempts"
+  ],
+  "properties": {
+    "kind": {
+      "const": "outcome"
+    },
+    "capabilities": {
+      "type": "array",
+      "description": "Host-less capability tokens. Must include the exact inference-invocation contract token.",
+      "items": {
+        "type": "string",
+        "pattern": "^[^\u0000-\u001f\u007f]{1,256}$"
+      },
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "contains": {
+        "const": "contract: inference-invocation/v0"
+      }
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "invalid_request",
+        "unsupported",
+        "cancelled",
+        "transport_failure_before_send",
+        "completion_unknown",
+        "provider_failure",
+        "refused",
+        "incomplete",
+        "invalid_output",
+        "unexpected_response"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "description": "Reason code from the per-status table in semantic-validation.md and the selected transport profile."
+    },
+    "dispatch": {
+      "enum": [
+        "not_sent",
+        "possibly_sent",
+        "response_received"
+      ],
+      "description": "not_sent: no attempt began. possibly_sent: an attempt began and no final response was received. response_received: positive evidence of a final response under the selected transport profile was received."
+    },
+    "attempts": {
+      "enum": [
+        0,
+        1
+      ],
+      "description": "Host hand-off attempts. An attempt begins at the selected transport profile's hand-off boundary (semantic-validation.md section 3). v0 permits at most one."
+    },
+    "profile": {
+      "$ref": "#/$defs/profile"
+    },
+    "result": {
+      "type": "object",
+      "description": "The locally validated structured result. Present if and only if status is completed. Sensitive: it can repeat prompt content and is never logged by the library."
+    },
+    "unsupported_requirement": {
+      "type": "string",
+      "pattern": "^(schema_keyword|schema_shape|guarantee):[A-Za-z0-9_$-]{1,64}$",
+      "description": "The declined requirement. Present only for status unsupported."
+    },
+    "violation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pointer",
+        "keyword"
+      ],
+      "description": "First local schema violation. Present only for invalid_output/schema_violation.",
+      "properties": {
+        "pointer": {
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^(/([^~/\u0000-\u001f\u007f]|~[01])*)*$",
+          "description": "RFC 6901 pointer built only from declared property names and array indices. No control characters; the output-schema subset's path budget keeps it within 4096 characters."
+        },
+        "keyword": {
+          "enum": [
+            "type",
+            "enum",
+            "const",
+            "required",
+            "additionalProperties"
+          ]
+        }
+      }
+    },
+    "provider": {
+      "$ref": "#/$defs/provider"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "attempts"
+            ],
+            "properties": {
+              "attempts": {
+                "const": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "const": "transport_failure_before_send"
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "required": [
+          "profile"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "completed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "completed"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "invalid_request"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "schema",
+              "input_too_large",
+              "final_message_not_user"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "unsupported"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "schema_keyword",
+              "schema_shape",
+              "guarantee"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "cancelled"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "caller",
+              "deadline"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "transport_failure_before_send"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "name_resolution",
+              "connect",
+              "tls",
+              "other"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "completion_unknown"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "connection_closed",
+              "read_error",
+              "head_too_large",
+              "no_response"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "provider_failure"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "redirect",
+              "rate_limited",
+              "authentication",
+              "request_rejected",
+              "overloaded",
+              "server_error"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "refused"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "refusal",
+              "content_filter"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "incomplete"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "max_output_tokens",
+              "context_window"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "invalid_output"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "empty",
+              "not_json",
+              "multiple_values",
+              "schema_violation"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "unexpected_response"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "response_too_large",
+              "body_read_error",
+              "unexpected_encoding",
+              "unexpected_media_type",
+              "malformed_envelope",
+              "tool_request",
+              "pause",
+              "unknown_finish_reason",
+              "unexpected_content",
+              "unexpected_status"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "invalid_request",
+              "unsupported",
+              "transport_failure_before_send"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "dispatch": {
+            "const": "not_sent"
+          },
+          "attempts": {
+            "const": 0
+          }
+        },
+        "not": {
+          "required": [
+            "provider"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "cancelled"
+          }
+        }
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {
+              "dispatch": {
+                "const": "not_sent"
+              },
+              "attempts": {
+                "const": 0
+              }
+            },
+            "not": {
+              "required": [
+                "provider"
+              ]
+            }
+          },
+          {
+            "properties": {
+              "dispatch": {
+                "const": "possibly_sent"
+              },
+              "attempts": {
+                "const": 1
+              }
+            },
+            "not": {
+              "required": [
+                "provider"
+              ]
+            }
+          },
+          {
+            "properties": {
+              "dispatch": {
+                "const": "response_received"
+              },
+              "attempts": {
+                "const": 1
+              },
+              "provider": {
+                "properties": {
+                  "http_status": {
+                    "allOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 200,
+                        "maximum": 599
+                      },
+                      {
+                        "not": {
+                          "enum": [
+                            204,
+                            304
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "completion_unknown"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "dispatch": {
+            "const": "possibly_sent"
+          },
+          "attempts": {
+            "const": 1
+          }
+        },
+        "not": {
+          "required": [
+            "provider"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "completed",
+              "provider_failure",
+              "refused",
+              "incomplete",
+              "invalid_output",
+              "unexpected_response"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "dispatch": {
+            "const": "response_received"
+          },
+          "attempts": {
+            "const": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "dispatch",
+          "profile"
+        ],
+        "properties": {
+          "dispatch": {
+            "const": "response_received"
+          },
+          "profile": {
+            "required": [
+              "transport"
+            ],
+            "properties": {
+              "transport": {
+                "const": "http-1.1"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "provider": {
+            "required": [
+              "http_status"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "profile"
+        ],
+        "properties": {
+          "status": {
+            "const": "completion_unknown"
+          },
+          "profile": {
+            "required": [
+              "transport"
+            ],
+            "properties": {
+              "transport": {
+                "const": "http-1.1"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "not": {
+              "const": "no_response"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "profile"
+        ],
+        "properties": {
+          "profile": {
+            "required": [
+              "transport"
+            ],
+            "properties": {
+              "transport": {
+                "not": {
+                  "const": "http-1.1"
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "not": {
+              "enum": [
+                "name_resolution",
+                "connect",
+                "tls",
+                "connection_closed",
+                "head_too_large",
+                "redirect",
+                "unexpected_encoding",
+                "unexpected_media_type",
+                "unexpected_status"
+              ]
+            }
+          },
+          "provider": {
+            "not": {
+              "required": [
+                "http_status"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "provider"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "completed",
+              "refused",
+              "incomplete",
+              "invalid_output"
+            ]
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "provider": {
+            "properties": {
+              "http_status": {
+                "type": "integer",
+                "minimum": 200,
+                "maximum": 299
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "provider": {
+            "required": [
+              "http_status"
+            ],
+            "properties": {
+              "http_status": {
+                "const": 204
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "unexpected_response"
+          },
+          "reason": {
+            "enum": [
+              "unexpected_encoding",
+              "unexpected_media_type",
+              "malformed_envelope"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
+        "properties": {
+          "status": {
+            "const": "unexpected_response"
+          },
+          "reason": {
+            "not": {
+              "const": "unexpected_status"
+            }
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "provider": {
+            "properties": {
+              "http_status": {
+                "type": "integer",
+                "minimum": 200,
+                "maximum": 299
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
+        "properties": {
+          "status": {
+            "const": "unexpected_response"
+          },
+          "reason": {
+            "const": "unexpected_status"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "provider": {
+            "properties": {
+              "http_status": {
+                "anyOf": [
+                  {
+                    "const": 101
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 600,
+                    "maximum": 999
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
+        "properties": {
+          "status": {
+            "const": "provider_failure"
+          },
+          "reason": {
+            "const": "redirect"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "provider": {
+            "properties": {
+              "http_status": {
+                "type": "integer",
+                "minimum": 300,
+                "maximum": 399
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
+        "properties": {
+          "status": {
+            "const": "provider_failure"
+          },
+          "reason": {
+            "const": "rate_limited"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "provider": {
+            "properties": {
+              "http_status": {
+                "const": 429
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
+        "properties": {
+          "status": {
+            "const": "provider_failure"
+          },
+          "reason": {
+            "const": "authentication"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "provider": {
+            "properties": {
+              "http_status": {
+                "enum": [
+                  401,
+                  403
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
+        "properties": {
+          "status": {
+            "const": "provider_failure"
+          },
+          "reason": {
+            "const": "request_rejected"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "provider": {
+            "properties": {
+              "http_status": {
+                "allOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 400,
+                    "maximum": 499
+                  },
+                  {
+                    "not": {
+                      "enum": [
+                        401,
+                        403,
+                        429
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
+        "properties": {
+          "status": {
+            "const": "provider_failure"
+          },
+          "reason": {
+            "const": "overloaded"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "provider": {
+            "properties": {
+              "http_status": {
+                "type": "integer",
+                "minimum": 500,
+                "maximum": 599
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
+        "properties": {
+          "status": {
+            "const": "provider_failure"
+          },
+          "reason": {
+            "const": "server_error"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "provider": {
+            "properties": {
+              "http_status": {
+                "allOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 500,
+                    "maximum": 599
+                  },
+                  {
+                    "not": {
+                      "const": 503
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "completed"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "result"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "result"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "unsupported"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "unsupported_requirement"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "unsupported_requirement"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "reason"
+        ],
+        "properties": {
+          "status": {
+            "const": "invalid_output"
+          },
+          "reason": {
+            "const": "schema_violation"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "violation"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "violation"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "reason",
+          "unsupported_requirement"
+        ],
+        "properties": {
+          "status": {
+            "const": "unsupported"
+          },
+          "reason": {
+            "const": "schema_keyword"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "unsupported_requirement": {
+            "pattern": "^schema_keyword:"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "reason",
+          "unsupported_requirement"
+        ],
+        "properties": {
+          "status": {
+            "const": "unsupported"
+          },
+          "reason": {
+            "const": "schema_shape"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "unsupported_requirement": {
+            "pattern": "^schema_shape:"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "reason",
+          "unsupported_requirement"
+        ],
+        "properties": {
+          "status": {
+            "const": "unsupported"
+          },
+          "reason": {
+            "const": "guarantee"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "unsupported_requirement": {
+            "pattern": "^guarantee:"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transport",
+        "dialect_id",
+        "revision"
+      ],
+      "description": "The transport and dialect profile selected before dispatch under which this outcome was decided. Required whenever attempts is 1 or status is transport_failure_before_send; optional on pre-selection local refusals.",
+      "properties": {
+        "transport": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$"
+        },
+        "dialect_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Independently versioned dialect profile revision, distinct from upstream provider API version dates, path.path_ref.revision, and the transport token."
+        }
+      }
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "Facts observed in the final response. Required with http_status on every response_received outcome under transport http-1.1; optional (and http_status forbidden) on response_received outcomes under non-HTTP transport profiles. Each fact other than http_status comes from one named source in the dialect profile and is absent unless that source supplied a conforming value.",
+      "properties": {
+        "http_status": {
+          "anyOf": [
+            {
+              "const": 101
+            },
+            {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 999
+            }
+          ]
+        },
+        "native_finish_reason": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+        },
+        "native_error_type": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+        },
+        "request_id": {
+          "type": "string",
+          "pattern": "^[!-~]{1,256}$"
+        },
+        "reported_model": {
+          "type": "string",
+          "pattern": "^[!-~]{1,256}$",
+          "description": "Model string the provider reported. Not evidence of execution host or model equivalence."
+        },
+        "retry_after_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600000
+        },
+        "usage": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "input_tokens": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "output_tokens": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        }
+      }
+    }
+  }
+}

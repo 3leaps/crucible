@@ -1,0 +1,19 @@
+{
+  "kind": "outcome",
+  "capabilities": [
+    "contract: inference-invocation/v0"
+  ],
+  "status": "cancelled",
+  "reason": "caller",
+  "dispatch": "response_received",
+  "attempts": 1,
+  "profile": {
+    "transport": "http-1.1",
+    "dialect_id": "synthetic.http/v0",
+    "revision": 1
+  },
+  "provider": {
+    "http_status": 200,
+    "request_id": "req_example_0002"
+  }
+}

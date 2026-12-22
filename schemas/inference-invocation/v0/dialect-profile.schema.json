@@ -1,0 +1,462 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:inference-invocation/v0/dialect-profile.schema.json",
+  "title": "Inference Dialect Profile",
+  "description": "Machine-validated index of one dialect profile's transport binding, contract pins, finish-class mappings, content-item classifications, and provider-fact sources. The dialect profile's normative specification and conformance vectors govern request construction and wire behavior; this manifest indexes response and fact mappings so implementations and qualification harnesses check profile identity and mapping rules consistently.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "capabilities",
+    "dialect_id",
+    "revision",
+    "transport",
+    "contract_pins",
+    "schema_name_transmitted",
+    "finish_mappings",
+    "content_mappings",
+    "provider_fact_sources"
+  ],
+  "properties": {
+    "kind": {
+      "const": "dialect_profile"
+    },
+    "capabilities": {
+      "type": "array",
+      "description": "Host-less capability tokens. Must include the exact inference-invocation contract token.",
+      "items": {
+        "type": "string",
+        "pattern": "^[^\u0000-\u001f\u007f]{1,256}$"
+      },
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "contains": {
+        "const": "contract: inference-invocation/v0"
+      }
+    },
+    "dialect_id": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$",
+      "description": "Stable dialect profile identifier (matching outcome.profile.dialect_id)."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Monotonic integer revision of this dialect profile package (matching outcome.profile.revision). Distinct from upstream provider API version dates, path.path_ref.revision, and the transport profile token."
+    },
+    "transport": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$",
+      "description": "Versioned transport profile token (for example http-1.1), matching outcome.profile.transport."
+    },
+    "contract_pins": {
+      "$ref": "#/$defs/contract_pins"
+    },
+    "schema_name_transmitted": {
+      "type": "boolean",
+      "description": "True when the dialect's wire request transmits invocation.output.schema_name; false when schema_name is validated locally and omitted on the wire."
+    },
+    "envelope_projection": {
+      "$ref": "#/$defs/envelope_projection"
+    },
+    "http_overload_statuses": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "description": "Optional HTTP 5xx status codes other than 503 that this http-1.1 dialect maps to provider_failure/overloaded instead of the generic server_error fallback. Allowed only when transport is http-1.1.",
+      "items": {
+        "allOf": [
+          {
+            "type": "integer",
+            "minimum": 500,
+            "maximum": 599
+          },
+          {
+            "not": {
+              "const": 503
+            }
+          }
+        ]
+      }
+    },
+    "finish_mappings": {
+      "$ref": "#/$defs/finish_mappings"
+    },
+    "content_mappings": {
+      "$ref": "#/$defs/content_mappings"
+    },
+    "provider_fact_sources": {
+      "$ref": "#/$defs/provider_fact_sources"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["transport"],
+        "properties": {
+          "transport": {
+            "not": {
+              "const": "http-1.1"
+            }
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": ["http_overload_statuses"]
+        },
+        "properties": {
+          "provider_fact_sources": {
+            "properties": {
+              "native_finish_reason": { "$ref": "#/$defs/non_header_fact_source" },
+              "native_error_type": { "$ref": "#/$defs/non_header_fact_source" },
+              "request_id": { "$ref": "#/$defs/non_header_fact_source" },
+              "reported_model": { "$ref": "#/$defs/non_header_fact_source" },
+              "retry_after_ms": { "$ref": "#/$defs/non_header_fact_source" },
+              "usage_input_tokens": { "$ref": "#/$defs/non_header_fact_source" },
+              "usage_output_tokens": { "$ref": "#/$defs/non_header_fact_source" }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "non_empty_pointer": {
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^(/([^~/\u0000-\u001f\u007f]|~[01])+)+$"
+    },
+    "fact_pointer": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/non_empty_pointer"
+        },
+        {
+          "not": {
+            "pattern": "(^|/)([mM][eE][sS][sS][aA][gG][eE][sS]?|[mM][sS][gG]|[dD][eE][tT][aA][iI][lL][sS]?|[dD][eE][sS][cC][rR][iI][pP][tT][iI][oO][nN]|[uU][rR][lL]|[uU][rR][iI]|[hH][rR][eE][fF]|[lL][oO][cC][aA][tT][iI][oO][nN]|[cC][oO][oO][kK][iI][eE]|[aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN]|[bB][eE][aA][rR][eE][rR]|[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL]|[pP][aA][sS][sS][wW][oO][rR][dD]|[sS][eE][cC][rR][eE][tT]|[aA][pP][iI]_?[kK][eE][yY])(/|$)"
+          }
+        }
+      ]
+    },
+    "envelope_projection": {
+      "description": "Projection from the strict-JSON raw provider response object to the logical envelope evaluated by finish_mappings, content_mappings, and response_envelope fact pointers. Defaults to identity when omitted.",
+      "default": {
+        "kind": "identity"
+      },
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "const": "identity"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "projection_id",
+            "spec_digest",
+            "vectors_digest",
+            "preserves"
+          ],
+          "properties": {
+            "kind": {
+              "const": "dialect_defined"
+            },
+            "projection_id": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$",
+              "description": "Versioned identifier of the dialect's normative raw-to-logical envelope projection."
+            },
+            "spec_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "description": "SHA-256 digest of the normative projection specification."
+            },
+            "vectors_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "description": "SHA-256 digest of the pinned raw-to-projected conformance vectors."
+            },
+            "preserves": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "refusal_signals",
+                "tool_calls",
+                "output_cardinality",
+                "unmapped_items"
+              ],
+              "description": "Non-erasure invariants required of every dialect_defined projection: a projection may normalize scalar or nested wire shapes into the logical envelope, and must never erase refusal signals, tool calls, extra outputs, or unmapped items.",
+              "properties": {
+                "refusal_signals": { "const": true },
+                "tool_calls": { "const": true },
+                "output_cardinality": { "const": true },
+                "unmapped_items": { "const": true }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "contract_pins": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "core_semantics_digest",
+        "outcome_schema_digest",
+        "transport_profile_digest"
+      ],
+      "properties": {
+        "source_revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "Optional 40-hex Git commit SHA of the contract repository when pinned from an external dialect repository. Omitted on in-tree synthetic profiles to avoid self-referential commit cycles."
+        },
+        "core_semantics_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 digest of schemas/inference-invocation/v0/semantic-validation.md."
+        },
+        "outcome_schema_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 digest of schemas/inference-invocation/v0/outcome.schema.json."
+        },
+        "transport_profile_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 digest of the pinned transport profile specification (for http-1.1, schemas/inference-invocation/v0/transports/http-1.1.md)."
+        }
+      }
+    },
+    "finish_mappings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_field",
+        "unmapped_finish_class",
+        "content_refusal_overrides_finish",
+        "values"
+      ],
+      "properties": {
+        "source_field": {
+          "$ref": "#/$defs/non_empty_pointer",
+          "description": "RFC 6901 JSON Pointer within the response envelope to the native finish token."
+        },
+        "refusal_field": {
+          "$ref": "#/$defs/non_empty_pointer",
+          "description": "Optional RFC 6901 JSON Pointer within the response envelope to a non-empty refusal string field that overrides finish class to refusal."
+        },
+        "unmapped_finish_class": {
+          "const": "unknown",
+          "description": "Deterministic fallback class for any native finish value not present in values."
+        },
+        "content_refusal_overrides_finish": {
+          "const": true,
+          "description": "A content-carried refusal signal overrides the native finish token and yields finish class refusal."
+        },
+        "values": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 64,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+          },
+          "additionalProperties": {
+            "enum": [
+              "normal",
+              "refusal",
+              "content_filter",
+              "length_limit",
+              "context_limit",
+              "tool_request",
+              "pause",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    "content_mappings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "container_field",
+        "discriminator_field",
+        "output_text_field",
+        "max_output_text_items",
+        "unmapped_item_class",
+        "tool_call_precedence",
+        "item_types"
+      ],
+      "properties": {
+        "container_field": {
+          "$ref": "#/$defs/non_empty_pointer",
+          "description": "RFC 6901 JSON Pointer within the response envelope to the array of content items."
+        },
+        "discriminator_field": {
+          "$ref": "#/$defs/non_empty_pointer",
+          "description": "Relative RFC 6901 JSON Pointer within each content item to its native type token."
+        },
+        "output_text_field": {
+          "$ref": "#/$defs/non_empty_pointer",
+          "description": "Relative RFC 6901 JSON Pointer within an output_text content item to its text string."
+        },
+        "max_output_text_items": {
+          "const": 1,
+          "description": "At most one output_text item is permitted under a normal finish (0 yields invalid_output/empty; more than 1 yields unexpected_response/unexpected_content)."
+        },
+        "unmapped_item_class": {
+          "const": "unexpected",
+          "description": "Any content item type absent from item_types is treated as unexpected under a normal finish."
+        },
+        "tool_call_precedence": {
+          "const": "after_refusal_and_incomplete",
+          "description": "A tool_call item overrides normal, pause, and unknown finish classes to unexpected_response/tool_request (decision rule 15), after refusal/content_filter (rule 13) and length_limit/context_limit (rule 14)."
+        },
+        "item_types": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 64,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+          },
+          "additionalProperties": {
+            "enum": [
+              "output_text",
+              "ignored",
+              "tool_call",
+              "refusal",
+              "unexpected"
+            ]
+          }
+        }
+      }
+    },
+    "header_fact_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "header"],
+      "properties": {
+        "source": {
+          "const": "response_header"
+        },
+        "header": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9!#$%&'*+.^_`|~-]+$",
+          "not": {
+            "pattern": "(^|-)(location|uri|refresh|cookie|set-cookie2?|auth[a-z]*|authenticate|bearer|key|apikey|token|secret|cred[a-z]*|session|pass(wd|word)?|sig(nature)?)(-|$)"
+          }
+        },
+        "encoding": {
+          "const": "verbatim"
+        }
+      }
+    },
+    "retry_after_header_fact_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "header", "encoding"],
+      "properties": {
+        "source": {
+          "const": "response_header"
+        },
+        "header": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9!#$%&'*+.^_`|~-]+$",
+          "not": {
+            "pattern": "(^|-)(location|uri|refresh|cookie|set-cookie2?|auth[a-z]*|authenticate|bearer|key|apikey|token|secret|cred[a-z]*|session|pass(wd|word)?|sig(nature)?)(-|$)"
+          }
+        },
+        "encoding": {
+          "enum": ["verbatim", "delta_seconds_ms"]
+        }
+      }
+    },
+    "response_envelope_fact_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "pointer"],
+      "properties": {
+        "source": {
+          "const": "response_envelope"
+        },
+        "pointer": {
+          "$ref": "#/$defs/fact_pointer"
+        }
+      }
+    },
+    "error_envelope_fact_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "pointer"],
+      "properties": {
+        "source": {
+          "const": "error_envelope"
+        },
+        "pointer": {
+          "$ref": "#/$defs/fact_pointer"
+        }
+      }
+    },
+    "non_header_fact_source": {
+      "not": {
+        "required": ["source"],
+        "properties": {
+          "source": {
+            "const": "response_header"
+          }
+        }
+      }
+    },
+    "provider_fact_sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Named single-source bindings for dialect-extracted fields of outcome.provider. On http-1.1, provider.http_status comes from the HTTP final status line rather than this map.",
+      "properties": {
+        "native_finish_reason": {
+          "$ref": "#/$defs/response_envelope_fact_source"
+        },
+        "native_error_type": {
+          "$ref": "#/$defs/error_envelope_fact_source"
+        },
+        "request_id": {
+          "oneOf": [
+            { "$ref": "#/$defs/header_fact_source" },
+            { "$ref": "#/$defs/response_envelope_fact_source" },
+            { "$ref": "#/$defs/error_envelope_fact_source" }
+          ]
+        },
+        "reported_model": {
+          "$ref": "#/$defs/response_envelope_fact_source"
+        },
+        "retry_after_ms": {
+          "oneOf": [
+            { "$ref": "#/$defs/retry_after_header_fact_source" },
+            { "$ref": "#/$defs/error_envelope_fact_source" }
+          ]
+        },
+        "usage_input_tokens": {
+          "$ref": "#/$defs/response_envelope_fact_source"
+        },
+        "usage_output_tokens": {
+          "$ref": "#/$defs/response_envelope_fact_source"
+        }
+      }
+    }
+  }
+}

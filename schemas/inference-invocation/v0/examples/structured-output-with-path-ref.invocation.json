@@ -1,0 +1,36 @@
+{
+  "kind": "invocation",
+  "capabilities": ["contract: inference-invocation/v0"],
+  "operation": "structured_output",
+  "path": {
+    "path_ref": {
+      "path_id": "example-direct-messages",
+      "revision": 1,
+      "identity_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    },
+    "model": "example-model-2026-01"
+  },
+  "input": {
+    "messages": [
+      { "role": "user", "text": "Notice: Friday departures from East Pier now leave at 09:00. Which terminal and time apply on Friday?" }
+    ]
+  },
+  "output": {
+    "guarantee": "provider_constrained",
+    "schema_name": "ferry_departure",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["terminal", "time"],
+      "properties": {
+        "terminal": { "type": "string" },
+        "time": { "type": "string" }
+      }
+    }
+  },
+  "limits": {
+    "max_output_tokens": 256,
+    "deadline_ms": 30000,
+    "max_response_bytes": 1048576
+  }
+}

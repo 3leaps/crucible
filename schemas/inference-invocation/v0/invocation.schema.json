@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:inference-invocation/v0/invocation.schema.json",
+  "title": "Inference Invocation",
+  "description": "One bounded, tool-free request for a schema-constrained structured result from a caller-selected inference path. It carries no credentials, endpoints, account identities, or retry policy. Endpoint and credential selection belong to the host's configuration.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "capabilities",
+    "operation",
+    "path",
+    "input",
+    "output",
+    "limits"
+  ],
+  "properties": {
+    "kind": {
+      "const": "invocation"
+    },
+    "capabilities": {
+      "type": "array",
+      "description": "Host-less capability tokens. Must include the exact inference-invocation contract token.",
+      "items": {
+        "type": "string",
+        "pattern": "^[^\u0000-\u001f\u007f]{1,256}$"
+      },
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "contains": {
+        "const": "contract: inference-invocation/v0"
+      }
+    },
+    "operation": {
+      "const": "structured_output",
+      "description": "v0 defines one operation: text input to a single structured JSON result."
+    },
+    "path": {
+      "$ref": "#/$defs/path"
+    },
+    "input": {
+      "$ref": "#/$defs/input"
+    },
+    "output": {
+      "$ref": "#/$defs/output"
+    },
+    "limits": {
+      "$ref": "#/$defs/limits"
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model"
+      ],
+      "properties": {
+        "path_ref": {
+          "description": "Optional reference to a declared inference-path-taxonomy/v0 path_identity. A declared path is identity only; it is never evidence of where inference ran.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path_id",
+            "revision",
+            "identity_digest"
+          ],
+          "properties": {
+            "path_id": {
+              "type": "string",
+              "pattern": "^[^\u0000-\u001f\u007f]{1,256}$"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "identity_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^[^\u0000-\u001f\u007f]{1,256}$",
+          "description": "Requested source-native model identifier, passed only in the dialect's structured model field in the request payload and never interpolated into a URL, header, or command string. No control characters. Opaque: consumers do not parse it to infer author, family, route, or equivalence."
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "messages"
+      ],
+      "properties": {
+        "system": {
+          "type": "string",
+          "description": "Optional system instruction, sent through the provider's native system channel. Size is bounded by semantic-validation.md invocation rule 3."
+        },
+        "messages": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "description": "Ordered conversation turns. Order is semantic. The final turn has role user.",
+          "items": {
+            "$ref": "#/$defs/message"
+          }
+        }
+      }
+    },
+    "message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "text"
+      ],
+      "properties": {
+        "role": {
+          "enum": [
+            "user",
+            "assistant"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Turn text. Size is bounded by semantic-validation.md invocation rule 3."
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "guarantee",
+        "schema_name",
+        "schema"
+      ],
+      "properties": {
+        "guarantee": {
+          "const": "provider_constrained",
+          "description": "The provider must be asked to constrain generation to the schema. An adapter that cannot express the schema natively declines before dispatch. The library validates the whole result locally in every case."
+        },
+        "schema_name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "Caller-supplied identifier for output.schema. Transmitted verbatim when the dialect profile sets schema_name_transmitted to true and omitted on the wire otherwise."
+        },
+        "schema": {
+          "type": "object",
+          "description": "Result schema. Its subset and bounds are checked by output-schema-subset.md; a schema outside the subset is unsupported, not invalid."
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_output_tokens",
+        "deadline_ms"
+      ],
+      "properties": {
+        "max_output_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "deadline_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600000,
+          "description": "One monotonic budget from the start of the invocation until the response payload is complete."
+        },
+        "max_response_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 67108864,
+          "default": 1048576,
+          "description": "Cap on response payload bytes, for success and error responses alike. End-of-payload must arrive within the cap. Defaults to 1048576 when absent."
+        }
+      }
+    }
+  }
+}
