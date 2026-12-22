@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "contract:inference-invocation/v0/outcome.schema.json",
   "title": "Inference Invocation Outcome",
-  "description": "The caller-visible terminal outcome of one invocation. Terminal status, dispatch certainty, attempt count, and HTTP status are related only as fixed below and in semantic-validation.md. Only status completed carries a result. An unobserved or rejected provider fact is absent, never null, zero, or a placeholder.",
+  "description": "The caller-visible terminal outcome of one invocation. Terminal status, dispatch certainty, attempt count, selected profile binding, and transport-specific provider facts are related only as fixed below, in semantic-validation.md, and in the selected transport profile. Only status completed carries a result. An unobserved or rejected provider fact is absent, never null, zero, or a placeholder.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -48,7 +48,7 @@
     },
     "reason": {
       "type": "string",
-      "description": "Reason code from the per-status table in semantic-validation.md."
+      "description": "Reason code from the per-status table in semantic-validation.md and the selected transport profile."
     },
     "dispatch": {
       "enum": [
@@ -56,14 +56,17 @@
         "possibly_sent",
         "response_received"
       ],
-      "description": "not_sent: no attempt began. possibly_sent: an attempt began and no final response head was received. response_received: a final response head was received."
+      "description": "not_sent: no attempt began. possibly_sent: an attempt began and no final response was received. response_received: positive evidence of a final response under the selected transport profile was received."
     },
     "attempts": {
       "enum": [
         0,
         1
       ],
-      "description": "Attempts. An attempt begins when the request is handed to a connection (semantic-validation.md transport rule 1). v0 permits at most one."
+      "description": "Host hand-off attempts. An attempt begins at the selected transport profile's hand-off boundary (semantic-validation.md section 3). v0 permits at most one."
+    },
+    "profile": {
+      "$ref": "#/$defs/profile"
     },
     "result": {
       "type": "object",
@@ -107,6 +110,40 @@
   "allOf": [
     {
       "if": {
+        "anyOf": [
+          {
+            "required": [
+              "attempts"
+            ],
+            "properties": {
+              "attempts": {
+                "const": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "const": "transport_failure_before_send"
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "required": [
+          "profile"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "completed"
@@ -125,6 +162,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "invalid_request"
@@ -145,6 +185,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "unsupported"
@@ -165,6 +208,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "cancelled"
@@ -184,6 +230,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "transport_failure_before_send"
@@ -205,6 +254,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "completion_unknown"
@@ -217,7 +269,8 @@
             "enum": [
               "connection_closed",
               "read_error",
-              "head_too_large"
+              "head_too_large",
+              "no_response"
             ]
           }
         }
@@ -225,6 +278,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "provider_failure"
@@ -248,6 +304,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "refused"
@@ -267,6 +326,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "incomplete"
@@ -286,6 +348,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "invalid_output"
@@ -307,6 +372,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "unexpected_response"
@@ -334,6 +402,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "enum": [
@@ -362,6 +433,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "cancelled"
@@ -429,16 +503,16 @@
                   }
                 }
               }
-            },
-            "required": [
-              "provider"
-            ]
+            }
           }
         ]
       }
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "completion_unknown"
@@ -463,6 +537,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "enum": [
@@ -484,14 +561,129 @@
           "attempts": {
             "const": 1
           }
-        },
-        "required": [
-          "provider"
-        ]
+        }
       }
     },
     {
       "if": {
+        "required": [
+          "dispatch",
+          "profile"
+        ],
+        "properties": {
+          "dispatch": {
+            "const": "response_received"
+          },
+          "profile": {
+            "required": [
+              "transport"
+            ],
+            "properties": {
+              "transport": {
+                "const": "http-1.1"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "provider": {
+            "required": [
+              "http_status"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "profile"
+        ],
+        "properties": {
+          "status": {
+            "const": "completion_unknown"
+          },
+          "profile": {
+            "required": [
+              "transport"
+            ],
+            "properties": {
+              "transport": {
+                "const": "http-1.1"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "not": {
+              "const": "no_response"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "profile"
+        ],
+        "properties": {
+          "profile": {
+            "required": [
+              "transport"
+            ],
+            "properties": {
+              "transport": {
+                "not": {
+                  "const": "http-1.1"
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "not": {
+              "enum": [
+                "name_resolution",
+                "connect",
+                "tls",
+                "connection_closed",
+                "head_too_large",
+                "redirect",
+                "unexpected_encoding",
+                "unexpected_media_type",
+                "unexpected_status"
+              ]
+            }
+          },
+          "provider": {
+            "not": {
+              "required": [
+                "http_status"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "status",
+          "provider"
+        ],
         "properties": {
           "status": {
             "enum": [
@@ -499,6 +691,11 @@
               "refused",
               "incomplete",
               "invalid_output"
+            ]
+          },
+          "provider": {
+            "required": [
+              "http_status"
             ]
           }
         }
@@ -552,6 +749,11 @@
     },
     {
       "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
         "properties": {
           "status": {
             "const": "unexpected_response"
@@ -560,6 +762,11 @@
             "not": {
               "const": "unexpected_status"
             }
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
           }
         }
       },
@@ -579,12 +786,22 @@
     },
     {
       "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
         "properties": {
           "status": {
             "const": "unexpected_response"
           },
           "reason": {
             "const": "unexpected_status"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
           }
         }
       },
@@ -611,12 +828,22 @@
     },
     {
       "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
         "properties": {
           "status": {
             "const": "provider_failure"
           },
           "reason": {
             "const": "redirect"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
           }
         }
       },
@@ -636,12 +863,22 @@
     },
     {
       "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
         "properties": {
           "status": {
             "const": "provider_failure"
           },
           "reason": {
             "const": "rate_limited"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
           }
         }
       },
@@ -659,12 +896,22 @@
     },
     {
       "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
         "properties": {
           "status": {
             "const": "provider_failure"
           },
           "reason": {
             "const": "authentication"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
           }
         }
       },
@@ -685,12 +932,22 @@
     },
     {
       "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
         "properties": {
           "status": {
             "const": "provider_failure"
           },
           "reason": {
             "const": "request_rejected"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
           }
         }
       },
@@ -723,12 +980,22 @@
     },
     {
       "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
         "properties": {
           "status": {
             "const": "provider_failure"
           },
           "reason": {
             "const": "overloaded"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
           }
         }
       },
@@ -737,10 +1004,9 @@
           "provider": {
             "properties": {
               "http_status": {
-                "enum": [
-                  503,
-                  529
-                ]
+                "type": "integer",
+                "minimum": 500,
+                "maximum": 599
               }
             }
           }
@@ -749,12 +1015,22 @@
     },
     {
       "if": {
+        "required": [
+          "status",
+          "reason",
+          "provider"
+        ],
         "properties": {
           "status": {
             "const": "provider_failure"
           },
           "reason": {
             "const": "server_error"
+          },
+          "provider": {
+            "required": [
+              "http_status"
+            ]
           }
         }
       },
@@ -771,10 +1047,7 @@
                   },
                   {
                     "not": {
-                      "enum": [
-                        503,
-                        529
-                      ]
+                      "const": 503
                     }
                   }
                 ]
@@ -786,6 +1059,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "completed"
@@ -807,6 +1083,9 @@
     },
     {
       "if": {
+        "required": [
+          "status"
+        ],
         "properties": {
           "status": {
             "const": "unsupported"
@@ -828,6 +1107,10 @@
     },
     {
       "if": {
+        "required": [
+          "status",
+          "reason"
+        ],
         "properties": {
           "status": {
             "const": "invalid_output"
@@ -853,6 +1136,7 @@
     {
       "if": {
         "required": [
+          "status",
           "reason",
           "unsupported_requirement"
         ],
@@ -876,6 +1160,7 @@
     {
       "if": {
         "required": [
+          "status",
           "reason",
           "unsupported_requirement"
         ],
@@ -899,6 +1184,7 @@
     {
       "if": {
         "required": [
+          "status",
           "reason",
           "unsupported_requirement"
         ],
@@ -921,13 +1207,39 @@
     }
   ],
   "$defs": {
-    "provider": {
+    "profile": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "http_status"
+        "transport",
+        "dialect_id",
+        "revision"
       ],
-      "description": "Facts observed in the final response. Each fact other than http_status comes from one named source and is absent unless the source supplied a conforming value.",
+      "description": "The transport and dialect profile selected before dispatch under which this outcome was decided. Required whenever attempts is 1 or status is transport_failure_before_send; optional on pre-selection local refusals.",
+      "properties": {
+        "transport": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$"
+        },
+        "dialect_id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Independently versioned dialect profile revision, distinct from upstream provider API version dates, path.path_ref.revision, and the transport token."
+        }
+      }
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "Facts observed in the final response. Required with http_status on every response_received outcome under transport http-1.1; optional (and http_status forbidden) on response_received outcomes under non-HTTP transport profiles. Each fact other than http_status comes from one named source in the dialect profile and is absent unless that source supplied a conforming value.",
       "properties": {
         "http_status": {
           "anyOf": [

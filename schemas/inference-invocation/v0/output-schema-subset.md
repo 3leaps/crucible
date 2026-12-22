@@ -24,6 +24,11 @@ checking or applying it.
 | `const`                | Only on scalar types (`string`, `number`, `integer`, `boolean`, `null`). A value satisfying the subschema's `type`.                                                                          |
 | `description`, `title` | Strings. Annotations only.                                                                                                                                                                   |
 
+When a provider's wire format requires explicit `properties` and `required`
+members on empty object schemas, a dialect encoder normalizes an omitted
+`properties` to `{}` and an omitted `required` to `[]` on the wire without
+changing local validation.
+
 ## Bounds
 
 - The root subschema has `type: object`.

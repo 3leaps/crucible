@@ -1,0 +1,75 @@
+{
+  "kind": "dialect_profile",
+  "capabilities": [
+    "contract: inference-invocation/v0"
+  ],
+  "dialect_id": "synthetic.http/v0",
+  "revision": 1,
+  "transport": "http-1.1",
+  "contract_pins": {
+    "core_semantics_digest": "sha256:16704da70d6e5fd06b2671d2006157b7e63caff877b6b796e78ecf64983d7a1c",
+    "outcome_schema_digest": "sha256:c8473c80d755c5ceb3ea99b69a9f20c01258f16098b1967a79803dbbd50afb20",
+    "transport_profile_digest": "sha256:78209ac305964be5642ad4eec5d5a8aacaf781c5a64331eaa6e2c7d57af55fca"
+  },
+  "schema_name_transmitted": true,
+  "finish_mappings": {
+    "source_field": "/stop_reason",
+    "refusal_field": "/refusal",
+    "unmapped_finish_class": "unknown",
+    "content_refusal_overrides_finish": true,
+    "values": {
+      "end_turn": "normal",
+      "refusal": "refusal",
+      "content_filter": "content_filter",
+      "max_tokens": "length_limit",
+      "context_limit": "context_limit",
+      "tool_use": "tool_request",
+      "pause_turn": "pause"
+    }
+  },
+  "content_mappings": {
+    "container_field": "/content",
+    "discriminator_field": "/type",
+    "output_text_field": "/text",
+    "max_output_text_items": 1,
+    "unmapped_item_class": "unexpected",
+    "tool_call_precedence": "after_refusal_and_incomplete",
+    "item_types": {
+      "text": "output_text",
+      "reasoning": "ignored",
+      "tool_call": "tool_call",
+      "refusal": "refusal"
+    }
+  },
+  "provider_fact_sources": {
+    "request_id": {
+      "source": "error_envelope",
+      "pointer": "/error/Message"
+    },
+    "retry_after_ms": {
+      "source": "response_header",
+      "header": "retry-after",
+      "encoding": "delta_seconds_ms"
+    },
+    "native_finish_reason": {
+      "source": "response_envelope",
+      "pointer": "/stop_reason"
+    },
+    "reported_model": {
+      "source": "response_envelope",
+      "pointer": "/model"
+    },
+    "usage_input_tokens": {
+      "source": "response_envelope",
+      "pointer": "/usage/input_tokens"
+    },
+    "usage_output_tokens": {
+      "source": "response_envelope",
+      "pointer": "/usage/output_tokens"
+    },
+    "native_error_type": {
+      "source": "error_envelope",
+      "pointer": "/error/code"
+    }
+  }
+}

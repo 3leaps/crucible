@@ -1,0 +1,58 @@
+{
+  "kind": "dialect_profile",
+  "capabilities": [
+    "contract: inference-invocation/v0"
+  ],
+  "dialect_id": "synthetic.local/v0",
+  "revision": 1,
+  "transport": "synthetic-local/v0",
+  "contract_pins": {
+    "core_semantics_digest": "sha256:16704da70d6e5fd06b2671d2006157b7e63caff877b6b796e78ecf64983d7a1c",
+    "outcome_schema_digest": "sha256:c8473c80d755c5ceb3ea99b69a9f20c01258f16098b1967a79803dbbd50afb20",
+    "transport_profile_digest": "sha256:b4784bb2d57f18979411ac4a33c201144a63c024753d30070f31a56f877c5184"
+  },
+  "schema_name_transmitted": false,
+  "finish_mappings": {
+    "source_field": "/finish",
+    "unmapped_finish_class": "unknown",
+    "content_refusal_overrides_finish": true,
+    "values": {
+      "done": "normal",
+      "refused": "refusal",
+      "truncated": "length_limit",
+      "tool_needed": "tool_request"
+    }
+  },
+  "content_mappings": {
+    "container_field": "/blocks",
+    "discriminator_field": "/kind",
+    "output_text_field": "/text",
+    "max_output_text_items": 1,
+    "unmapped_item_class": "unexpected",
+    "tool_call_precedence": "after_refusal_and_incomplete",
+    "item_types": {
+      "json_text": "output_text",
+      "scratchpad": "ignored",
+      "tool_use": "tool_call",
+      "refusal_block": "refusal"
+    }
+  },
+  "provider_fact_sources": {
+    "native_finish_reason": {
+      "source": "response_envelope",
+      "pointer": "/finish"
+    },
+    "reported_model": {
+      "source": "response_envelope",
+      "pointer": "/reported_model"
+    },
+    "native_error_type": {
+      "source": "error_envelope",
+      "pointer": "/error/kind"
+    },
+    "request_id": {
+      "source": "response_header",
+      "header": "x-request-id"
+    }
+  }
+}

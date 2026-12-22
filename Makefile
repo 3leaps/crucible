@@ -551,7 +551,8 @@ lint-inference-path-taxonomy: ## Run inference-path-taxonomy controls
 lint-inference-invocation: ## Run inference-invocation controls
 	@if command -v goneat >/dev/null 2>&1; then \
 		echo "    Inference-invocation controls (examples pass, rejects fail)..."; \
-		sh scripts/test-inference-invocation-controls.sh; \
+		sh scripts/test-inference-invocation-controls.sh || exit 1; \
+		python3 scripts/test-inference-invocation-controls.py || exit 1; \
 	else \
 		echo "[--] goneat not found, skipping inference-invocation controls"; \
 	fi

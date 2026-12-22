@@ -1,0 +1,88 @@
+{
+  "kind": "dialect_profile",
+  "capabilities": [
+    "contract: inference-invocation/v0"
+  ],
+  "dialect_id": "synthetic.http-alt/v0",
+  "revision": 1,
+  "transport": "http-1.1",
+  "contract_pins": {
+    "core_semantics_digest": "sha256:16704da70d6e5fd06b2671d2006157b7e63caff877b6b796e78ecf64983d7a1c",
+    "outcome_schema_digest": "sha256:c8473c80d755c5ceb3ea99b69a9f20c01258f16098b1967a79803dbbd50afb20",
+    "transport_profile_digest": "sha256:78209ac305964be5642ad4eec5d5a8aacaf781c5a64331eaa6e2c7d57af55fca"
+  },
+  "schema_name_transmitted": false,
+  "envelope_projection": {
+    "kind": "dialect_defined",
+    "projection_id": "synthetic.scalar-answer/v1",
+    "spec_digest": "sha256:3984cf0550b30ee526abd17ca179d40578520cb9e10b09c515e12523873ab475",
+    "vectors_digest": "sha256:220dfb9f662dbd319c7628de3a0d57fbd2c4e3f38312739e7cee509580dc7e2f",
+    "preserves": {
+      "refusal_signals": true,
+      "tool_calls": false,
+      "output_cardinality": true,
+      "unmapped_items": true
+    }
+  },
+  "http_overload_statuses": [
+    529
+  ],
+  "finish_mappings": {
+    "source_field": "/finish_status",
+    "unmapped_finish_class": "unknown",
+    "content_refusal_overrides_finish": true,
+    "values": {
+      "completed": "normal",
+      "declined": "refusal",
+      "token_cap": "length_limit",
+      "window_exceeded": "context_limit",
+      "call_tool": "tool_request",
+      "paused": "pause"
+    }
+  },
+  "content_mappings": {
+    "container_field": "/items",
+    "discriminator_field": "/kind",
+    "output_text_field": "/body",
+    "max_output_text_items": 1,
+    "unmapped_item_class": "unexpected",
+    "tool_call_precedence": "after_refusal_and_incomplete",
+    "item_types": {
+      "output_text": "output_text",
+      "trace": "ignored",
+      "function_call": "tool_call",
+      "safety_refusal": "refusal"
+    }
+  },
+  "provider_fact_sources": {
+    "request_id": {
+      "source": "response_header",
+      "header": "request-id"
+    },
+    "retry_after_ms": {
+      "source": "response_header",
+      "header": "retry-after",
+      "encoding": "delta_seconds_ms"
+    },
+    "native_finish_reason": {
+      "source": "response_envelope",
+      "pointer": "/finish_status"
+    },
+    "reported_model": {
+      "source": "response_envelope",
+      "pointer": "/model_id"
+    },
+    "usage_input_tokens": {
+      "source": "response_envelope",
+      "pointer": "/tokens/in"
+    },
+    "usage_output_tokens": {
+      "source": "response_envelope",
+      "pointer": "/tokens/out"
+    },
+    "native_error_type": {
+      "source": "error_envelope",
+      "pointer": "/error/type"
+    }
+  }
+}

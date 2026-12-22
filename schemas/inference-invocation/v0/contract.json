@@ -2,6 +2,7 @@
   "capability": "contract: inference-invocation/v0",
   "entry_schema": "inference-invocation.schema.json",
   "object_schemas": {
+    "dialect_profile": "dialect-profile.schema.json",
     "invocation": "invocation.schema.json",
     "outcome": "outcome.schema.json"
   },

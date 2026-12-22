@@ -1,8 +1,16 @@
 {
   "kind": "outcome",
-  "capabilities": ["contract: inference-invocation/v0", "bad\u007ftoken"],
+  "capabilities": [
+    "contract: inference-invocation/v0",
+    "bad\u007ftoken"
+  ],
   "status": "completion_unknown",
   "reason": "connection_closed",
   "dispatch": "possibly_sent",
-  "attempts": 1
+  "attempts": 1,
+  "profile": {
+    "transport": "http-1.1",
+    "dialect_id": "synthetic.http/v0",
+    "revision": 1
+  }
 }

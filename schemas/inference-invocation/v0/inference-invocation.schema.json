@@ -21,6 +21,7 @@
   },
   "oneOf": [
     { "$ref": "contract:inference-invocation/v0/invocation.schema.json" },
-    { "$ref": "contract:inference-invocation/v0/outcome.schema.json" }
+    { "$ref": "contract:inference-invocation/v0/outcome.schema.json" },
+    { "$ref": "contract:inference-invocation/v0/dialect-profile.schema.json" }
   ]
 }

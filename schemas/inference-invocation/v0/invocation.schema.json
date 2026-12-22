@@ -85,7 +85,7 @@
         "model": {
           "type": "string",
           "pattern": "^[^\u0000-\u001f\u007f]{1,256}$",
-          "description": "Requested source-native model identifier, sent only as a JSON string in the request body. No control characters. Opaque: consumers do not parse it to infer author, family, route, or equivalence."
+          "description": "Requested source-native model identifier, passed only in the dialect's structured model field in the request payload and never interpolated into a URL, header, or command string. No control characters. Opaque: consumers do not parse it to infer author, family, route, or equivalence."
         }
       }
     },
@@ -147,7 +147,8 @@
         },
         "schema_name": {
           "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "Caller-supplied identifier for output.schema. Transmitted verbatim when the dialect profile sets schema_name_transmitted to true and omitted on the wire otherwise."
         },
         "schema": {
           "type": "object",
@@ -172,14 +173,14 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 3600000,
-          "description": "One monotonic budget from the start of the invocation until the response body is complete."
+          "description": "One monotonic budget from the start of the invocation until the response payload is complete."
         },
         "max_response_bytes": {
           "type": "integer",
           "minimum": 1024,
           "maximum": 67108864,
           "default": 1048576,
-          "description": "Cap on response body bytes, for success and error responses alike. End-of-body must arrive within the cap. Defaults to 1048576 when absent."
+          "description": "Cap on response payload bytes, for success and error responses alike. End-of-payload must arrive within the cap. Defaults to 1048576 when absent."
         }
       }
     }
