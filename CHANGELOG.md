@@ -30,6 +30,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (bounded blocking call, prompt cancellation on the caller's runtime, or
   connection-owned transport proof), explicit transport policy configuration,
   and out-of-process loopback fixture qualification without a fleet migration.
+- Specify `3leaps.action-grant-execution.v0` execution-subject projection and
+  profile selection for `confirm_each` grants, raw file-byte pinning for
+  `signer_profile.digest` (distinguishing the default trusted registry from the
+  composite example fixture), and embedded JSON wire byte-span extraction for
+  signed `intent` and `payload` subobjects across `approval-decision/v0` and
+  `action-grant/v0`, with frozen canonical wire and execution-subject vectors
+  (`docs/standards/approval-decision-contract.md`,
+  `docs/standards/action-grant-contract.md`,
+  `schemas/approval-decision/v0/vectors/*`,
+  `schemas/action-grant/v0/vectors/*`, and
+  `scripts/test-action-grant-controls.py`).
 
 ## [0.2.24] - 2026-12-21
 

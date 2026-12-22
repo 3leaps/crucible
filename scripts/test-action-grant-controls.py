@@ -341,10 +341,66 @@ def shape_file(schema_path: pathlib.Path, data_path: pathlib.Path) -> bool:
     return res.returncode == 0
 
 
-def load_signer_registry():
-    raw = SIGNER_REGISTRY_PATH.read_bytes()
+_JSON_WS_RE = re.compile(r"[ \t\r\n]*")
+
+
+def extract_signed_member_wire_span(
+    raw_wire: bytes, member_key: str
+) -> tuple[dict, bytes]:
+    """Parse a wire envelope strictly and extract the exact original UTF-8 byte span
+    ({ through } inclusive, excluding outer whitespace) of top-level member_key."""
+    parsed = strict_load(raw_wire)
+    require(
+        isinstance(parsed, dict)
+        and member_key in parsed
+        and isinstance(parsed[member_key], dict),
+        "non_canonical_payload",
+    )
+    text = raw_wire.decode("utf-8")
+    decoder = json.JSONDecoder()
+    pos = _JSON_WS_RE.match(text, 0).end()
+    require(pos < len(text) and text[pos] == "{", "non_canonical_payload")
+    pos += 1
+    while True:
+        pos = _JSON_WS_RE.match(text, pos).end()
+        require(pos < len(text) and text[pos] != "}", "non_canonical_payload")
+        key, key_end = decoder.raw_decode(text, pos)
+        require(isinstance(key, str), "non_canonical_payload")
+        pos = _JSON_WS_RE.match(text, key_end).end()
+        require(pos < len(text) and text[pos] == ":", "non_canonical_payload")
+        val_start = _JSON_WS_RE.match(text, pos + 1).end()
+        _, val_end = decoder.raw_decode(text, val_start)
+        if key == member_key:
+            require(
+                text[val_start] == "{" and text[val_end - 1] == "}",
+                "non_canonical_payload",
+            )
+            byte_start = len(text[:val_start].encode("utf-8"))
+            byte_end = len(text[:val_end].encode("utf-8"))
+            return parsed, bytes(raw_wire[byte_start:byte_end])
+        pos = _JSON_WS_RE.match(text, val_end).end()
+        require(pos < len(text) and text[pos] == ",", "non_canonical_payload")
+        pos += 1
+
+
+def load_signer_registry_bytes(raw: bytes):
     reg = strict_load(raw)
-    return reg, sha256_ref(raw), {p["profile_id"]: p for p in reg["profiles"]}
+    profiles = {}
+    seen_ids = set()
+    for p in reg.get("profiles", []):
+        pid = p["profile_id"]
+        require(pid not in seen_ids, "unknown_signer_profile")
+        seen_ids.add(pid)
+        profiles[pid] = p
+    for p in reg.get("reserved_profiles", []):
+        pid = p["profile_id"]
+        require(pid not in seen_ids, "unknown_signer_profile")
+        seen_ids.add(pid)
+    return reg, sha256_ref(raw), profiles
+
+
+def load_signer_registry():
+    return load_signer_registry_bytes(SIGNER_REGISTRY_PATH.read_bytes())
 
 
 def verify_proof(
@@ -1176,6 +1232,11 @@ def admit_and_run(
     c = gp["constraints"]
     gid = gp["grant_id"]
     require(grant["grant_id"] == gid, "wrong_principal")
+    if op["effect_class"] == "issues-credential":
+        require(
+            batches == 1 and batch_objects == 1 and batch_bytes == 0,
+            "limit_exceeded",
+        )
 
     require(caller_grantee == gp["grantee"], "wrong_principal")
     recomputed_fp = compute_request_fingerprint(request)
@@ -3638,6 +3699,681 @@ def main():
         )
         == "accepted",
         "composite_valid_context",
+    )
+
+    # 4c. Frozen wire-byte boundary, registry raw-byte pin, and execution-subject vectors
+    ad_vec_dir = AD_BASE / "vectors"
+    ag_vec_dir = AG_BASE / "vectors"
+    ad_vec_manifest = strict_load(
+        (ad_vec_dir / "wire-and-registry-vectors.json").read_bytes()
+    )
+    ag_vec_manifest = strict_load(
+        (ag_vec_dir / "wire-and-execution-vectors.json").read_bytes()
+    )
+
+    # Registry raw-file pin vs JCS-reserialized digest, whitespace drift, and duplicate ID refusal
+    default_reg_bytes = SIGNER_REGISTRY_PATH.read_bytes()
+    _, default_file_digest, default_profiles = load_signer_registry_bytes(
+        default_reg_bytes
+    )
+    require(
+        default_file_digest == reg_digest
+        and default_file_digest
+        == ad_vec_manifest["registries"]["default_trusted"]["exact_file_digest"]
+        and sha256_ref(jcs_canonical(strict_load(default_reg_bytes)))
+        == ad_vec_manifest["registries"]["default_trusted"]["jcs_reserialized_digest"]
+        and default_file_digest
+        != ad_vec_manifest["registries"]["default_trusted"]["jcs_reserialized_digest"]
+        and "machine-mldsa65-ed25519-sha512/v0" not in default_profiles,
+        "default_registry_pin_basis_mismatch",
+    )
+    require(
+        comp_reg_digest
+        == ad_vec_manifest["registries"]["composite_example_fixture_only"][
+            "exact_file_digest"
+        ]
+        and sha256_ref(jcs_canonical(comp_reg))
+        == ad_vec_manifest["registries"]["composite_example_fixture_only"][
+            "jcs_reserialized_digest"
+        ]
+        and comp_reg_digest
+        != ad_vec_manifest["registries"]["composite_example_fixture_only"][
+            "jcs_reserialized_digest"
+        ],
+        "composite_fixture_registry_pin_basis_mismatch",
+    )
+    # Duplicate profile_id in a registry must refuse as unknown_signer_profile
+    dup_reg_obj = copy.deepcopy(strict_load(default_reg_bytes))
+    dup_reg_obj["profiles"].append(copy.deepcopy(dup_reg_obj["profiles"][0]))
+    expect_refusal(
+        lambda: load_signer_registry_bytes(jcs_canonical(dup_reg_obj)),
+        "unknown_signer_profile",
+        exercised,
+    )
+
+    # All 9 pretty-formatted examples/*.json are non-canonical on disk and must refuse
+    # non_canonical_payload when their raw wire subobject slice is fed to verify_proof
+    for base_dir, illus_map in (
+        (AD_BASE, ad_vec_manifest["illustrative_examples"]),
+        (AG_BASE, ag_vec_manifest["illustrative_examples"]),
+    ):
+        for ex_name, meta in sorted(illus_map.items()):
+            ex_raw = (base_dir / "examples" / ex_name).read_bytes()
+            ex_doc, ex_slice = extract_signed_member_wire_span(
+                ex_raw, meta["signed_member"]
+            )
+            is_canonical_on_disk = ex_slice == jcs_canonical(
+                ex_doc[meta["signed_member"]]
+            )
+            require(
+                is_canonical_on_disk is False
+                and meta["canonical_subobject_on_disk"] is False,
+                f"illustrative_example_unexpectedly_canonical:{ex_name}",
+            )
+            require(
+                domain_digest(ex_doc["domain"], ex_doc[meta["signed_member"]])
+                == meta["domain_bound_digest"],
+                f"illustrative_example_digest_mismatch:{ex_name}",
+            )
+            use_comp = ex_name == "approval-decision-machine-composite.json"
+            expect_refusal(
+                lambda d=ex_doc, s=ex_slice, sk=meta["signed_member"], uc=use_comp: (
+                    verify_proof(
+                        d["domain"],
+                        d[sk],
+                        s,
+                        d["signer_profile"],
+                        d["proof"],
+                        comp_reg_digest if uc else reg_digest,
+                        comp_profiles if uc else profiles,
+                        comp_enrolled if uc else enrolled,
+                        renderer_keys,
+                    )
+                ),
+                meta["wire_verifier_refusal_on_raw_example"],
+                exercised,
+            )
+
+    # Positive canonical wire .ndjson vectors (verified from raw extracted wire bytes only)
+    wire_schema_map = {
+        "3leaps.approval-decision.v0": AD_BASE / "approval-decision.schema.json",
+        "3leaps.policy-exception.v0": AD_BASE / "policy-exception.schema.json",
+        "3leaps.action-grant.v0": AG_BASE / "action-grant.schema.json",
+    }
+    by_signed_digest: dict[str, set[str]] = {}
+    with tempfile.TemporaryDirectory() as wire_tmp:
+        wire_tmp_json = pathlib.Path(wire_tmp) / "wire-envelope.json"
+        for vec_dir, manifest in (
+            (ad_vec_dir, ad_vec_manifest),
+            (ag_vec_dir, ag_vec_manifest),
+        ):
+            for entry in manifest["positive_wire_vectors"]:
+                vec_path = vec_dir / entry["file"]
+                raw_wire = vec_path.read_bytes()
+                require(
+                    raw_wire.count(b"\n") == 1 and raw_wire.endswith(b"\n"),
+                    f"ndjson_line_framing:{entry['file']}",
+                )
+                wire_tmp_json.write_bytes(raw_wire)
+                require(
+                    shape_file(wire_schema_map[entry["domain"]], wire_tmp_json),
+                    f"wire_vector_schema_shape:{entry['file']}",
+                )
+                require(
+                    sha256_ref(raw_wire) == entry["record_digest"],
+                    f"wire_record_digest_mismatch:{entry['file']}",
+                )
+                w_doc, w_slice = extract_signed_member_wire_span(
+                    raw_wire, entry["signed_member"]
+                )
+                require(
+                    sha256_ref(w_slice) == entry["signed_bytes_digest"],
+                    f"wire_signed_bytes_digest_mismatch:{entry['file']}",
+                )
+                _, _, verified_digest = verify_proof(
+                    w_doc["domain"],
+                    w_doc[entry["signed_member"]],
+                    w_slice,
+                    w_doc["signer_profile"],
+                    w_doc["proof"],
+                    reg_digest,
+                    profiles,
+                    enrolled,
+                    renderer_keys,
+                )
+                require(
+                    verified_digest == entry["domain_bound_digest"],
+                    f"wire_domain_bound_digest_mismatch:{entry['file']}",
+                )
+                by_signed_digest.setdefault(verified_digest, set()).add(
+                    entry["record_digest"]
+                )
+
+                # Registry whitespace drift and JCS-reserialized registry pin both refuse unknown_signer_profile
+                _, drifted_ws_digest, _ = load_signer_registry_bytes(
+                    default_reg_bytes + b"\n"
+                )
+                jcs_reg_digest = ad_vec_manifest["registries"]["default_trusted"][
+                    "jcs_reserialized_digest"
+                ]
+                for wrong_reg_digest in (drifted_ws_digest, jcs_reg_digest):
+                    expect_refusal(
+                        lambda wd=w_doc, ws=w_slice, sk=entry["signed_member"], wrd=wrong_reg_digest: (
+                            verify_proof(
+                                wd["domain"],
+                                wd[sk],
+                                ws,
+                                wd["signer_profile"],
+                                wd["proof"],
+                                wrd,
+                                profiles,
+                                enrolled,
+                                renderer_keys,
+                            )
+                        ),
+                        "unknown_signer_profile",
+                        exercised,
+                    )
+
+    # Outer reformatting changes whole-record SHA-256 while preserving domain-bound signed digest
+    require(
+        any(len(rec_digests) >= 2 for rec_digests in by_signed_digest.values()),
+        "outer_reformatting_distinct_record_digest_not_exercised",
+    )
+
+    # Isolated negative wire .ndjson controls (inner whitespace, misordered keys, duplicate keys)
+    for vec_dir, manifest in (
+        (ad_vec_dir, ad_vec_manifest),
+        (ag_vec_dir, ag_vec_manifest),
+    ):
+        for neg in manifest["negative_wire_vectors"]:
+            raw_neg = (vec_dir / neg["file"]).read_bytes()
+
+            def _run_neg_wire(rn=raw_neg, sk=neg["signed_member"]):
+                ndoc, nslice = extract_signed_member_wire_span(rn, sk)
+                verify_proof(
+                    ndoc["domain"],
+                    ndoc[sk],
+                    nslice,
+                    ndoc["signer_profile"],
+                    ndoc["proof"],
+                    reg_digest,
+                    profiles,
+                    enrolled,
+                    renderer_keys,
+                )
+
+            expect_refusal(_run_neg_wire, neg["expected_refusal"], exercised)
+
+    # Frozen 3leaps.action-grant-execution.v0 execution-subject vectors (distinguishing
+    # projection_only rows on pre_authorized grants from confirm_each admission rows)
+    for exec_vec in ag_vec_manifest["execution_subject_vectors"]:
+        g_doc = strict_load((ROOT / exec_vec["grant_example"]).read_bytes())
+        gp = g_doc["payload"]
+        require(
+            gp["constraints"]["confirmation_posture"]
+            == exec_vec["grant_confirmation_posture"],
+            f"exec_vec_posture_mismatch:{exec_vec['id']}",
+        )
+        if gp["constraints"]["confirmation_posture"] == "pre_authorized":
+            require(
+                exec_vec["vector_scope"] == "projection_only",
+                f"pre_authorized_must_be_projection_only:{exec_vec['id']}",
+            )
+        require(
+            domain_digest("3leaps.action-grant.v0", gp) == exec_vec["grant_digest"],
+            f"exec_vec_grant_digest:{exec_vec['id']}",
+        )
+        op = gp["operation"]
+        selected_prof = (
+            op["issued_credential_profile"]
+            if op["effect_class"] == "issues-credential"
+            else op["operation_profile"]
+        )
+        require(
+            selected_prof == exec_vec["expected_subject_profile"],
+            f"exec_vec_profile_selection:{exec_vec['id']}",
+        )
+        q = exec_vec["quantities"]
+        if "expected_run_objects" in exec_vec:
+            require(
+                q["batches"] * q["batch_objects"] == exec_vec["expected_run_objects"],
+                f"exec_vec_run_objects:{exec_vec['id']}",
+            )
+        if "expected_run_bytes" in exec_vec:
+            require(
+                q["batches"] * q["batch_bytes"] == exec_vec["expected_run_bytes"],
+                f"exec_vec_run_bytes:{exec_vec['id']}",
+            )
+        plan_in = exec_vec["plan"]
+        got_subj = compute_execution_subject_digest(
+            gp,
+            exec_vec["params"],
+            plan_digest=plan_in.get("plan_digest"),
+            candidate_set_digest=plan_in.get("candidate_set_digest"),
+            batches=q["batches"],
+            batch_objects=q["batch_objects"],
+            batch_bytes=q["batch_bytes"],
+        )
+        require(
+            got_subj == exec_vec["expected_subject_digest"],
+            f"exec_vec_subject_digest:{exec_vec['id']}",
+        )
+        if "matches_approval_request_example" in exec_vec:
+            req_example = strict_load(
+                (ROOT / exec_vec["matches_approval_request_example"]).read_bytes()
+            )
+            require(
+                req_example["subject"]["subject_digest"] == got_subj
+                and req_example["subject"]["profile_id"] == selected_prof["id"]
+                and req_example["subject"]["profile_digest"] == selected_prof["digest"],
+                f"exec_vec_request_example_mismatch:{exec_vec['id']}",
+            )
+        got_changed = compute_execution_subject_digest(
+            gp,
+            exec_vec["params"],
+            plan_digest=plan_in.get("plan_digest"),
+            candidate_set_digest=plan_in.get("candidate_set_digest"),
+            batches=q["batches"],
+            batch_objects=2,
+            batch_bytes=q["batch_bytes"],
+        )
+        require(
+            got_changed == exec_vec["changed_batch_objects_2_digest"]
+            and got_changed != got_subj,
+            f"exec_vec_changed_count_digest:{exec_vec['id']}",
+        )
+        if "changed_plan_digest" in exec_vec:
+            got_plan_changed = compute_execution_subject_digest(
+                gp,
+                exec_vec["params"],
+                plan_digest=exec_vec["changed_plan_digest"],
+                candidate_set_digest=plan_in.get("candidate_set_digest"),
+                batches=q["batches"],
+                batch_objects=q["batch_objects"],
+                batch_bytes=q["batch_bytes"],
+            )
+            require(
+                got_plan_changed == exec_vec["changed_plan_subject_digest"]
+                and got_plan_changed != got_subj,
+                f"exec_vec_changed_plan_digest:{exec_vec['id']}",
+            )
+
+    # 1) Credential issuance is strictly one mint (1x1, 0 resource bytes):
+    #    - multi-mint or non-zero batch_bytes refuses limit_exceeded BEFORE consumption
+    #      (even when grant limits are widened), leaving grant_uses and consumed_decisions
+    #      untouched so a subsequent valid 1x1x0 admission with the same decision succeeds.
+    #    - changed plan_digest at 1x1x0 refuses stale_plan.
+    ag_issue_wide = copy.deepcopy(ag_issue)
+    ag_issue_wide["payload"]["constraints"]["limits"]["batch_size_max"] = 4
+    ag_issue_wide["payload"]["constraints"]["limits"]["max_objects_per_run"] = 4
+    ag_issue_wide["payload"]["constraints"]["limits"]["max_run_bytes"] = "1024"
+    ag_issue_wide_raw = jcs_canonical(ag_issue_wide["payload"])
+    ag_issue_wide["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+        domain_digest("3leaps.action-grant.v0", ag_issue_wide["payload"]),
+        "3leaps-action-grant",
+        "sk-key-alice-01",
+        SK_SSH_FLAG_UP | SK_SSH_FLAG_UV,
+    )
+    issue_subj_1 = compute_execution_subject_digest(
+        ag_issue_wide["payload"],
+        ag_issue_wide["payload"]["operation"]["inputs"],
+        plan_digest=issue_obs["plan_digest"],
+        batches=1,
+        batch_objects=1,
+        batch_bytes=0,
+    )
+    req_issue_1 = copy.deepcopy(req)
+    req_issue_1["idempotency_key"] = "idem-issue-one-mint-01"
+    req_issue_1["subject"]["subject_digest"] = issue_subj_1
+    req_issue_1["request_fingerprint"] = compute_request_fingerprint(req_issue_1)
+    dec_issue_1 = strict_load(
+        (AD_BASE / "examples/approval-decision-sk-ssh.json").read_bytes()
+    )
+    dec_issue_1["intent"] = {
+        "audience": req_issue_1["audience"],
+        "challenge": req_issue_1["challenge"],
+        "decision_id": "dec-issue-one-mint-01",
+        "decision_kind": "action_grant_confirmation",
+        "decision_version": 0,
+        "expires_at": req_issue_1["expires_at"],
+        "intended_approver": req_issue_1["intended_approver"],
+        "issued_at": req_issue_1["issued_at"],
+        "outcome": "allow",
+        "policy_ref": req_issue_1["policy_ref"],
+        "request_fingerprint": req_issue_1["request_fingerprint"],
+        "request_id": req_issue_1["request_id"],
+        "subject": copy.deepcopy(req_issue_1["subject"]),
+    }
+    dec_issue_1["decision_id"] = "dec-issue-one-mint-01"
+    dec_issue_1["signer_profile"] = {"id": "sk-ssh/v0", "digest": reg_digest}
+    dec_issue_1["proof"] = {
+        "kind": "sk_ssh",
+        "key_id": "sk-key-alice-01",
+        "namespace": "3leaps-approval",
+        "signature_b64": synthetic_sign_sk_ssh(
+            domain_digest("3leaps.approval-decision.v0", dec_issue_1["intent"]),
+            "3leaps-approval",
+            "sk-key-alice-01",
+            SK_SSH_FLAG_UP | SK_SSH_FLAG_UV,
+        ),
+    }
+    st_mint = fresh_state("resource-broker-prod")
+    for idx, bad_q in enumerate(((2, 1, 0), (1, 2, 0), (1, 1, 512))):
+        expect_refusal(
+            lambda bq=bad_q, i=idx: admit_and_run(
+                [ag_issue_wide],
+                ag_issue_wide_raw,
+                dict(req_issue_1, idempotency_key=f"idem-issue-multimint-{i}"),
+                st_mint,
+                make_trusted_policy(),
+                reg_digest,
+                profiles,
+                enrolled,
+                renderer_keys,
+                "2026-12-02T10:02:05Z",
+                seat_grantee,
+                decision=dec_issue_1,
+                raw_decision_intent_bytes=jcs_canonical(dec_issue_1["intent"]),
+                observations=issue_obs,
+                batches=bq[0],
+                batch_objects=bq[1],
+                batch_bytes=bq[2],
+            ),
+            "limit_exceeded",
+            exercised,
+        )
+    require(
+        st_mint["grant_uses"] == {}
+        and st_mint["consumed_decisions"] == set()
+        and st_mint["idempotency"] == {},
+        "multi_mint_refusal_mutated_consumption_state",
+    )
+    # Changed plan_digest at valid 1x1x0 mint quantities fails stale_plan
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_issue_wide],
+            ag_issue_wide_raw,
+            dict(req_issue_1, idempotency_key="idem-issue-plan-mismatch"),
+            fresh_state("resource-broker-prod"),
+            make_trusted_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-02T10:02:05Z",
+            seat_grantee,
+            decision=dec_issue_1,
+            raw_decision_intent_bytes=jcs_canonical(dec_issue_1["intent"]),
+            observations=dict(issue_obs, plan_digest="sha256:" + ("72" * 32)),
+            batches=1,
+            batch_objects=1,
+            batch_bytes=0,
+        ),
+        "stale_plan",
+        exercised,
+    )
+    # Valid 1x1x0 admission on st_mint still succeeds with dec_issue_1 (proving zero prior consumption)
+    r_issue_ok = admit_and_run(
+        [ag_issue_wide],
+        ag_issue_wide_raw,
+        req_issue_1,
+        st_mint,
+        make_trusted_policy(),
+        reg_digest,
+        profiles,
+        enrolled,
+        renderer_keys,
+        "2026-12-02T10:02:05Z",
+        seat_grantee,
+        decision=dec_issue_1,
+        raw_decision_intent_bytes=jcs_canonical(dec_issue_1["intent"]),
+        observations=issue_obs,
+        batches=1,
+        batch_objects=1,
+        batch_bytes=0,
+    )
+    require(
+        r_issue_ok["outcome"] == "applied" and r_issue_ok["applied_count"] == 1,
+        "one_mint_after_refusal_not_applied",
+    )
+
+    # 2) Non-issuance confirm_each operation (cleanup.prune, deletes-rebuildable):
+    #    - changed-count stale_plan (1x1 -> 1x2) isolated from both budget limits and the
+    #      credential-issuance one-mint rule;
+    #    - multi-batch confirm_each success (2 x 3 x 512 -> applied_count == 6);
+    #    - equal-total repartitioning (1 x 6 x 1024 vs 2 x 3 x 512 -> stale_plan);
+    #    - per-batch budget multiplication (2 x 3 x 513 = 1026 > 1024 -> limit_exceeded).
+    def make_prune_confirm_policy():
+        tp = make_trusted_policy()
+        tp["approval_delegations"] = set(tp["approval_delegations"]) | {
+            (principal_key(alice), "cleanup-daemon-01", "action_grant_confirmation")
+        }
+        return tp
+
+    ag_prune_ce = copy.deepcopy(ag_exact)
+    ag_prune_ce["payload"]["constraints"]["lifetime"] = "expires"
+    del ag_prune_ce["payload"]["constraints"]["exact_plan"]
+    ag_prune_ce["payload"]["constraints"]["confirmation_posture"] = "confirm_each"
+    ag_prune_ce["payload"]["constraints"]["limits"]["batch_size_max"] = 6
+    ag_prune_ce["payload"]["constraints"]["limits"]["max_objects_per_run"] = 6
+    ag_prune_ce["payload"]["constraints"]["limits"]["max_run_bytes"] = "1024"
+    ag_prune_ce["payload"]["constraints"]["limits"]["runs_per_window"] = 8
+    ag_prune_ce_raw = jcs_canonical(ag_prune_ce["payload"])
+    ag_prune_ce["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+        domain_digest("3leaps.action-grant.v0", ag_prune_ce["payload"]),
+        "3leaps-action-grant",
+        "sk-key-alice-01",
+        SK_SSH_FLAG_UP,
+    )
+    with tempfile.TemporaryDirectory() as tmp_ce_dir:
+        tmp_ce_path = pathlib.Path(tmp_ce_dir) / "ag-prune-ce.json"
+        tmp_ce_path.write_text(json.dumps(ag_prune_ce), encoding="utf-8")
+        require(
+            shape_file(AG_BASE / "action-grant.schema.json", tmp_ce_path),
+            "ag_prune_ce_schema_invalid",
+        )
+
+    def make_prune_req_and_dec(
+        req_id: str, idem_key: str, b: int, bo: int, bb: int
+    ) -> tuple[dict, dict]:
+        subj_d = compute_execution_subject_digest(
+            ag_prune_ce["payload"],
+            {"min_age_days": 14},
+            plan_digest=cleanup_obs["plan_digest"],
+            candidate_set_digest=cleanup_obs["candidate_set_digest"],
+            batches=b,
+            batch_objects=bo,
+            batch_bytes=bb,
+        )
+        op_prof = ag_prune_ce["payload"]["operation"]["operation_profile"]
+        r_obj = {
+            "capabilities": ["contract: approval-decision/v0"],
+            "v": 0,
+            "request_id": req_id,
+            "idempotency_key": idem_key,
+            "audience": "cleanup-daemon-01",
+            "purpose": "action_grant_confirmation",
+            "challenge": f"chg-{req_id}-abcdef01",
+            "issued_at": "2026-12-02T09:04:00Z",
+            "expires_at": "2026-12-02T09:15:00Z",
+            "intended_approver": alice,
+            "policy_ref": policy_ref,
+            "subject": {
+                "profile_id": op_prof["id"],
+                "profile_digest": op_prof["digest"],
+                "subject_digest": subj_d,
+                "summary": f"Confirm cleanup.prune {b}x{bo} ({bb}B/batch)",
+            },
+        }
+        r_obj["request_fingerprint"] = compute_request_fingerprint(r_obj)
+        d_obj = strict_load(
+            (AD_BASE / "examples/approval-decision-sk-ssh.json").read_bytes()
+        )
+        dec_id = f"dec-{req_id}"
+        d_obj["decision_id"] = dec_id
+        d_obj["intent"] = {
+            "audience": r_obj["audience"],
+            "challenge": r_obj["challenge"],
+            "decision_id": dec_id,
+            "decision_kind": "action_grant_confirmation",
+            "decision_version": 0,
+            "expires_at": r_obj["expires_at"],
+            "intended_approver": alice,
+            "issued_at": "2026-12-02T09:04:30Z",
+            "outcome": "allow",
+            "policy_ref": policy_ref,
+            "request_fingerprint": r_obj["request_fingerprint"],
+            "request_id": req_id,
+            "subject": copy.deepcopy(r_obj["subject"]),
+        }
+        d_obj["signer_profile"] = {"id": "sk-ssh/v0", "digest": reg_digest}
+        d_obj["proof"] = {
+            "kind": "sk_ssh",
+            "key_id": "sk-key-alice-01",
+            "namespace": "3leaps-approval",
+            "signature_b64": synthetic_sign_sk_ssh(
+                domain_digest("3leaps.approval-decision.v0", d_obj["intent"]),
+                "3leaps-approval",
+                "sk-key-alice-01",
+                SK_SSH_FLAG_UP,
+            ),
+        }
+        return r_obj, d_obj
+
+    # Non-issuance changed-count stale_plan control (1x1 -> 1x2 fails stale_plan, not limit_exceeded or one-mint)
+    req_p1, dec_p1 = make_prune_req_and_dec(
+        "req-prune-1x1", "idem-prune-1x1-ok", 1, 1, 0
+    )
+    r_p1_ok = admit_and_run(
+        [ag_prune_ce],
+        ag_prune_ce_raw,
+        req_p1,
+        fresh_state("cleanup-daemon-01"),
+        make_prune_confirm_policy(),
+        reg_digest,
+        profiles,
+        enrolled,
+        renderer_keys,
+        "2026-12-02T09:05:00Z",
+        cleanup_grantee,
+        decision=dec_p1,
+        raw_decision_intent_bytes=jcs_canonical(dec_p1["intent"]),
+        observations=cleanup_obs,
+        argv_params={"min_age_days": 14},
+        batches=1,
+        batch_objects=1,
+        batch_bytes=0,
+    )
+    require(
+        r_p1_ok["outcome"] == "applied" and r_p1_ok["applied_count"] == 1,
+        "prune_1x1_not_applied",
+    )
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_prune_ce],
+            ag_prune_ce_raw,
+            dict(req_p1, idempotency_key="idem-prune-1x2-stale"),
+            fresh_state("cleanup-daemon-01"),
+            make_prune_confirm_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-02T09:05:00Z",
+            cleanup_grantee,
+            decision=dec_p1,
+            raw_decision_intent_bytes=jcs_canonical(dec_p1["intent"]),
+            observations=cleanup_obs,
+            argv_params={"min_age_days": 14},
+            batches=1,
+            batch_objects=2,
+            batch_bytes=0,
+        ),
+        "stale_plan",
+        exercised,
+    )
+
+    # Non-issuance multi-batch confirm_each success (2 x 3 x 512 -> applied_count == 6)
+    req_mb, dec_mb = make_prune_req_and_dec(
+        "req-prune-2x3", "idem-prune-2x3-ok", 2, 3, 512
+    )
+    r_mb = admit_and_run(
+        [ag_prune_ce],
+        ag_prune_ce_raw,
+        req_mb,
+        fresh_state("cleanup-daemon-01"),
+        make_prune_confirm_policy(),
+        reg_digest,
+        profiles,
+        enrolled,
+        renderer_keys,
+        "2026-12-02T09:05:00Z",
+        cleanup_grantee,
+        decision=dec_mb,
+        raw_decision_intent_bytes=jcs_canonical(dec_mb["intent"]),
+        observations=cleanup_obs,
+        argv_params={"min_age_days": 14},
+        batches=2,
+        batch_objects=3,
+        batch_bytes=512,
+    )
+    require(
+        r_mb["outcome"] == "applied" and r_mb["applied_count"] == 6,
+        "multibatch_applied_count_mismatch",
+    )
+    # Equal-total repartitioning (1 x 6 x 1024 vs 2 x 3 x 512) refuses stale_plan
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_prune_ce],
+            ag_prune_ce_raw,
+            dict(req_mb, idempotency_key="idem-prune-repartition-1x6"),
+            fresh_state("cleanup-daemon-01"),
+            make_prune_confirm_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-02T09:05:00Z",
+            cleanup_grantee,
+            decision=dec_mb,
+            raw_decision_intent_bytes=jcs_canonical(dec_mb["intent"]),
+            observations=cleanup_obs,
+            argv_params={"min_age_days": 14},
+            batches=1,
+            batch_objects=6,
+            batch_bytes=1024,
+        ),
+        "stale_plan",
+        exercised,
+    )
+    # Per-batch byte multiplication (2 * 513 = 1026 > 1024) with matching confirmation refuses limit_exceeded
+    req_mb_over, dec_mb_over = make_prune_req_and_dec(
+        "req-prune-2x3-over", "idem-prune-2x3-byte-cap", 2, 3, 513
+    )
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_prune_ce],
+            ag_prune_ce_raw,
+            req_mb_over,
+            fresh_state("cleanup-daemon-01"),
+            make_prune_confirm_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-02T09:05:00Z",
+            cleanup_grantee,
+            decision=dec_mb_over,
+            raw_decision_intent_bytes=jcs_canonical(dec_mb_over["intent"]),
+            observations=cleanup_obs,
+            argv_params={"min_age_days": 14},
+            batches=2,
+            batch_objects=3,
+            batch_bytes=513,
+        ),
+        "limit_exceeded",
+        exercised,
     )
 
     # 5. Assert documented refusal reasons parity across both standards

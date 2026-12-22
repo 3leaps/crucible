@@ -1,0 +1,122 @@
+{
+  "contract": "approval-decision/v0",
+  "proof_model": "synthetic_offline_binding",
+  "runtime_qualification": "none",
+  "registries": {
+    "default_trusted": {
+      "path": "config/approval-decision/signer-profiles.json",
+      "exact_file_digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b",
+      "jcs_reserialized_digest": "sha256:94647b690e78f199717064c10732cfc5549c6591e5c7c2199cc2fe15f5855292"
+    },
+    "composite_example_fixture_only": {
+      "path": "schemas/approval-decision/v0/examples/signer-profile-registry-composite.json",
+      "exact_file_digest": "sha256:0e0264fc4ea40f8b1f4ae5191645541f0ecd1b2c650007c347484af06fb5f5ea",
+      "jcs_reserialized_digest": "sha256:2294087c71ca0f7fc1492988c157aec4e36ad32264746e72d49763543a7f9505"
+    }
+  },
+  "illustrative_examples": {
+    "approval-decision-sk-ssh.json": {
+      "signed_member": "intent",
+      "canonical_subobject_on_disk": false,
+      "domain": "3leaps.approval-decision.v0",
+      "domain_bound_digest": "sha256:62fe576ce81fe7aefd3a3be2a89abb0c32a02ae6f3a5055d36120be4d428ea8a",
+      "wire_verifier_refusal_on_raw_example": "non_canonical_payload"
+    },
+    "approval-decision-machine.json": {
+      "signed_member": "intent",
+      "canonical_subobject_on_disk": false,
+      "domain": "3leaps.approval-decision.v0",
+      "domain_bound_digest": "sha256:90067c567569dfc0509e687e718354b9e07d958bf8270681fb86dab54a0b7071",
+      "wire_verifier_refusal_on_raw_example": "non_canonical_payload"
+    },
+    "approval-decision-machine-composite.json": {
+      "signed_member": "intent",
+      "canonical_subobject_on_disk": false,
+      "domain": "3leaps.approval-decision.v0",
+      "domain_bound_digest": "sha256:7c7785cda769d409689a8b51bba4b0ab28c14016a22606981ea7c917ceefcaa3",
+      "wire_verifier_refusal_on_raw_example": "non_canonical_payload"
+    },
+    "approval-decision-countersig.json": {
+      "signed_member": "intent",
+      "canonical_subobject_on_disk": false,
+      "domain": "3leaps.approval-decision.v0",
+      "domain_bound_digest": "sha256:bd3a82e554053958eee3df833dadd7128df37d276efe2e25a594f4831d474098",
+      "wire_verifier_refusal_on_raw_example": "non_canonical_payload"
+    },
+    "approval-decision-webauthn.json": {
+      "signed_member": "intent",
+      "canonical_subobject_on_disk": false,
+      "domain": "3leaps.approval-decision.v0",
+      "domain_bound_digest": "sha256:e8e4b0888f8f8800f4b165616f8efd96cb630beb9e8cdbb3cacdf5ec2f2deff2",
+      "wire_verifier_refusal_on_raw_example": "non_canonical_payload"
+    },
+    "policy-exception.json": {
+      "signed_member": "payload",
+      "canonical_subobject_on_disk": false,
+      "domain": "3leaps.policy-exception.v0",
+      "domain_bound_digest": "sha256:7f61eac365d653677c9f3251cb2f1847f2e5589dbf52121b98b910f26dbebaf6",
+      "wire_verifier_refusal_on_raw_example": "non_canonical_payload"
+    }
+  },
+  "positive_wire_vectors": [
+    {
+      "file": "approval-decision-machine.canonical.ndjson",
+      "signed_member": "intent",
+      "domain": "3leaps.approval-decision.v0",
+      "record_digest": "sha256:a8140ddcd63312f6c5c5caa9bd749c6b5c0aa906e9aed242c3a07cd901135d29",
+      "signed_bytes_digest": "sha256:235178d7e92bce884787cc1c9ca3d2952343d501eab42422d70bfd0e00ac94ad",
+      "domain_bound_digest": "sha256:90067c567569dfc0509e687e718354b9e07d958bf8270681fb86dab54a0b7071",
+      "signer_profile_digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+    },
+    {
+      "file": "approval-decision-machine.outer-spaced.ndjson",
+      "signed_member": "intent",
+      "domain": "3leaps.approval-decision.v0",
+      "record_digest": "sha256:542b187360ed89e08eeb62ec8ddc873e17e2ef5b41c20fd6186a3352d97f44a7",
+      "signed_bytes_digest": "sha256:235178d7e92bce884787cc1c9ca3d2952343d501eab42422d70bfd0e00ac94ad",
+      "domain_bound_digest": "sha256:90067c567569dfc0509e687e718354b9e07d958bf8270681fb86dab54a0b7071",
+      "signer_profile_digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+    },
+    {
+      "file": "policy-exception.canonical.ndjson",
+      "signed_member": "payload",
+      "domain": "3leaps.policy-exception.v0",
+      "record_digest": "sha256:2607d9b1d1002f6333bee15f736c855e7f8ed9593ffc5048337a49ea3ea9c1ba",
+      "signed_bytes_digest": "sha256:863d9fa8a12b774541770aff257e9cc858612a409c4658080b3743949f5a984e",
+      "domain_bound_digest": "sha256:7f61eac365d653677c9f3251cb2f1847f2e5589dbf52121b98b910f26dbebaf6",
+      "signer_profile_digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+    }
+  ],
+  "negative_wire_vectors": [
+    {
+      "file": "reject-decision-inner-whitespace.ndjson",
+      "signed_member": "intent",
+      "expected_refusal": "non_canonical_payload"
+    },
+    {
+      "file": "reject-decision-inner-key-order.ndjson",
+      "signed_member": "intent",
+      "expected_refusal": "non_canonical_payload"
+    },
+    {
+      "file": "reject-decision-duplicate-key.ndjson",
+      "signed_member": "intent",
+      "expected_refusal": "non_canonical_payload"
+    },
+    {
+      "file": "reject-exception-inner-whitespace.ndjson",
+      "signed_member": "payload",
+      "expected_refusal": "non_canonical_payload"
+    },
+    {
+      "file": "reject-decision-outer-duplicate-key.ndjson",
+      "signed_member": "intent",
+      "expected_refusal": "non_canonical_payload"
+    },
+    {
+      "file": "reject-decision-trailing-garbage.ndjson",
+      "signed_member": "intent",
+      "expected_refusal": "non_canonical_payload"
+    }
+  ]
+}

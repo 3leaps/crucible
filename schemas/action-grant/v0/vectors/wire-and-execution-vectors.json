@@ -1,0 +1,175 @@
+{
+  "contract": "action-grant/v0",
+  "proof_model": "synthetic_offline_binding",
+  "runtime_qualification": "none",
+  "illustrative_examples": {
+    "action-grant-exact-plan.json": {
+      "signed_member": "payload",
+      "canonical_subobject_on_disk": false,
+      "domain": "3leaps.action-grant.v0",
+      "domain_bound_digest": "sha256:72584e7e410069e46d3d8fa148cc0e7cda05694849aff9d137a2b0aa175abbb6",
+      "wire_verifier_refusal_on_raw_example": "non_canonical_payload"
+    },
+    "action-grant-standing-trim.json": {
+      "signed_member": "payload",
+      "canonical_subobject_on_disk": false,
+      "domain": "3leaps.action-grant.v0",
+      "domain_bound_digest": "sha256:fd9711264949ddc0c2aed8939b62e3dbeff72c783ecd8e9ef3373084ce63ddbd",
+      "wire_verifier_refusal_on_raw_example": "non_canonical_payload"
+    },
+    "action-grant-credential-issuance.json": {
+      "signed_member": "payload",
+      "canonical_subobject_on_disk": false,
+      "domain": "3leaps.action-grant.v0",
+      "domain_bound_digest": "sha256:8e2029f7c7e2a49adee3cb3202fe869377b1e0484e112713176a9e1531285bd0",
+      "wire_verifier_refusal_on_raw_example": "non_canonical_payload"
+    }
+  },
+  "positive_wire_vectors": [
+    {
+      "file": "action-grant-exact-plan.canonical.ndjson",
+      "signed_member": "payload",
+      "domain": "3leaps.action-grant.v0",
+      "record_digest": "sha256:96d72273d757abc74809e54ddd2bf629e1fec5f609c3543e5c17242862d8856a",
+      "signed_bytes_digest": "sha256:a6b5f826e0e8b815982a4649ca3ab6955836bb543c97bd6a52ee41dd837eba60",
+      "domain_bound_digest": "sha256:72584e7e410069e46d3d8fa148cc0e7cda05694849aff9d137a2b0aa175abbb6",
+      "signer_profile_digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+    },
+    {
+      "file": "action-grant-exact-plan.outer-spaced.ndjson",
+      "signed_member": "payload",
+      "domain": "3leaps.action-grant.v0",
+      "record_digest": "sha256:a6998c1641a7023bbe0bdae05894705a5066c524b21bae91e47c2779b0ad204f",
+      "signed_bytes_digest": "sha256:a6b5f826e0e8b815982a4649ca3ab6955836bb543c97bd6a52ee41dd837eba60",
+      "domain_bound_digest": "sha256:72584e7e410069e46d3d8fa148cc0e7cda05694849aff9d137a2b0aa175abbb6",
+      "signer_profile_digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+    },
+    {
+      "file": "action-grant-credential-issuance.canonical.ndjson",
+      "signed_member": "payload",
+      "domain": "3leaps.action-grant.v0",
+      "record_digest": "sha256:67be464cf046281b8ad7f5f0e595d99b356afb7303febcbec5e86dc69f03da44",
+      "signed_bytes_digest": "sha256:6e676d84b9da9b56c2a22d4ff0b471dfd62a5bfb8b8ab7a6587a95a77d2fa34c",
+      "domain_bound_digest": "sha256:8e2029f7c7e2a49adee3cb3202fe869377b1e0484e112713176a9e1531285bd0",
+      "signer_profile_digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+    },
+    {
+      "file": "action-grant-exact-plan.decoy-string.ndjson",
+      "signed_member": "payload",
+      "domain": "3leaps.action-grant.v0",
+      "record_digest": "sha256:92b793527a3af387aea91811fd3105498fa42ae01863d85cf59badf8fd748623",
+      "signed_bytes_digest": "sha256:a6b5f826e0e8b815982a4649ca3ab6955836bb543c97bd6a52ee41dd837eba60",
+      "domain_bound_digest": "sha256:72584e7e410069e46d3d8fa148cc0e7cda05694849aff9d137a2b0aa175abbb6",
+      "signer_profile_digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+    }
+  ],
+  "negative_wire_vectors": [
+    {
+      "file": "reject-grant-inner-whitespace.ndjson",
+      "signed_member": "payload",
+      "expected_refusal": "non_canonical_payload"
+    },
+    {
+      "file": "reject-grant-inner-key-order.ndjson",
+      "signed_member": "payload",
+      "expected_refusal": "non_canonical_payload"
+    },
+    {
+      "file": "reject-grant-inner-duplicate-key.ndjson",
+      "signed_member": "payload",
+      "expected_refusal": "non_canonical_payload"
+    }
+  ],
+  "execution_subject_vectors": [
+    {
+      "id": "exact-plan-default",
+      "grant_example": "schemas/action-grant/v0/examples/action-grant-exact-plan.json",
+      "domain": "3leaps.action-grant-execution.v0",
+      "grant_digest": "sha256:72584e7e410069e46d3d8fa148cc0e7cda05694849aff9d137a2b0aa175abbb6",
+      "params": {
+        "min_age_days": 14
+      },
+      "plan": {
+        "plan_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "candidate_set_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "quantities": {
+        "batches": 1,
+        "batch_objects": 1,
+        "batch_bytes": 0
+      },
+      "expected_subject_profile": {
+        "id": "cleanup-prune/v1",
+        "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "expected_subject_digest": "sha256:29b97441cba772acead71b9d66105f42f13d1c1c837f7ce8343d4254ffd73054",
+      "changed_batch_objects_2_digest": "sha256:9eb1920d84821cf9dd631826712c19b96969124194afef3fbe095a24b24a095b",
+      "vector_scope": "projection_only",
+      "grant_confirmation_posture": "pre_authorized"
+    },
+    {
+      "id": "credential-issuance-resolved-plan",
+      "grant_example": "schemas/action-grant/v0/examples/action-grant-credential-issuance.json",
+      "matches_approval_request_example": "schemas/approval-decision/v0/examples/approval-request.json",
+      "domain": "3leaps.action-grant-execution.v0",
+      "grant_digest": "sha256:8e2029f7c7e2a49adee3cb3202fe869377b1e0484e112713176a9e1531285bd0",
+      "params": {
+        "max_ttl_seconds": 3600,
+        "prefix": "results/"
+      },
+      "plan": {
+        "plan_digest": "sha256:7171717171717171717171717171717171717171717171717171717171717171"
+      },
+      "quantities": {
+        "batches": 1,
+        "batch_objects": 1,
+        "batch_bytes": 0
+      },
+      "expected_subject_profile": {
+        "id": "write-ticket-profile/v1",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "expected_subject_digest": "sha256:26c4b97fabc46687b98a39be913a87e069fb3abadc7f930627c609b6b15cbc4e",
+      "changed_batch_objects_2_digest": "sha256:0cba3eadc865384770e972b19cfe26a470e009b492499d8b1273bfc83708b698",
+      "vector_scope": "confirm_each_admission",
+      "grant_confirmation_posture": "confirm_each",
+      "required_quantities": {
+        "batches": 1,
+        "batch_objects": 1,
+        "batch_bytes": 0
+      },
+      "multi_mint_refusal": "limit_exceeded",
+      "changed_plan_digest": "sha256:7272727272727272727272727272727272727272727272727272727272727272",
+      "changed_plan_subject_digest": "sha256:8aa9cc04aa2ca3ab9cf2ff17ba81349be43d9626bfda870bf0f43ba17bf80902",
+      "plan_mismatch_refusal": "stale_plan"
+    },
+    {
+      "id": "exact-plan-multi-batch",
+      "grant_example": "schemas/action-grant/v0/examples/action-grant-exact-plan.json",
+      "domain": "3leaps.action-grant-execution.v0",
+      "grant_digest": "sha256:72584e7e410069e46d3d8fa148cc0e7cda05694849aff9d137a2b0aa175abbb6",
+      "params": {
+        "min_age_days": 14
+      },
+      "plan": {
+        "plan_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "candidate_set_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "quantities": {
+        "batches": 2,
+        "batch_objects": 3,
+        "batch_bytes": 512
+      },
+      "expected_run_objects": 6,
+      "expected_run_bytes": 1024,
+      "expected_subject_profile": {
+        "id": "cleanup-prune/v1",
+        "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "expected_subject_digest": "sha256:743aa4fff70f875b8124ec15cd6db9a288b9e6291b1825dbb8066cf8cf4331c9",
+      "changed_batch_objects_2_digest": "sha256:cfb318d5eb3bd30b7d05b1616c7c42628457fa1f3e6dab7cfe974ae4787e4add",
+      "vector_scope": "projection_only",
+      "grant_confirmation_posture": "pre_authorized"
+    }
+  ]
+}
