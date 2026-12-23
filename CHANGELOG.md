@@ -7,36 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.25] - 2026-12-22
+
 ### Added
 
 - Propose `contract: inference-invocation/v0` (`status: proposed`, `DDR-0007`)
   for one bounded, tool-free structured-output invocation, its caller-visible
   outcome, and machine-validated dialect profile manifests: entry union,
   `invocation.schema.json`, `outcome.schema.json` (with `outcome.profile`
-  transport/dialect discriminator and schema-enforced status,
-  dispatch-certainty, attempt, and transport-binding combinations), and
-  `dialect-profile.schema.json`; a strict JSON parsing profile, input size
-  bounds, host hand-off obligations, and an ordered decision table
-  (`DEC-01`..`DEC-18`) with per-status reason codes
-  (`semantic-validation.md`); the `http-1.1` transport profile
-  (`transports/http-1.1.md`, `TR-HTTP-01`..`TR-HTTP-10`); a portable
-  result-schema subset (`output-schema-subset.md`); vendor-free synthetic HTTP
-  and non-HTTP examples and negative rejects; and schema plus profile-bound
+  transport/dialect discriminator, `^http` prefix reserved to `"http-1.1"` in
+  `v0`, and schema-enforced status, dispatch-certainty, attempt, and
+  transport-binding combinations), and `dialect-profile.schema.json` (requiring
+  five `contract_pins` artifact digests and invalidating any dialect package
+  whose manifest and normative specification or conformance vectors disagree);
+  a strict JSON parsing profile (inclusive of outcomes), input size bounds,
+  host hand-off obligations, and an ordered decision table (`DEC-01`..`DEC-18`)
+  with per-status reason codes (`semantic-validation.md`); the `http-1.1`
+  transport profile (`transports/http-1.1.md`, `TR-HTTP-01`..`TR-HTTP-10`); a
+  portable result-schema subset (`output-schema-subset.md`); vendor-free
+  synthetic HTTP and non-HTTP examples (`21` examples) and negative rejects
+  (`81` rejects, `4` self-controls); and schema plus profile-bound
   qualification controls (`scripts/test-inference-invocation-controls.sh` and
   `scripts/test-inference-invocation-controls.py` wired into contract shard 1
   and `lint-config`).
 - Propose `ADR-0024` (`docs/decisions/ADR-0024-http-client-selection-and-qualification.md`,
   `status: proposed`) for selecting Rust HTTP clients by promised guarantee
   (bounded blocking call, prompt cancellation on the caller's runtime, or
-  connection-owned transport proof), explicit transport policy configuration,
-  and out-of-process loopback fixture qualification without a fleet migration.
+  connection-owned transport proof), explicit fail-secure transport policy
+  configuration (verified `https`, ambient proxy discovery disabled by default,
+  identity encoding or incremental decoded-plus-wire `cap + 1` bounds, and
+  unconditional redirect/retry suppression with stale-pool non-recovery for
+  single-attempt clients), and guarantee-conditioned out-of-process loopback
+  fixture qualification without a fleet migration.
 - Specify `3leaps.action-grant-execution.v0` execution-subject projection and
-  profile selection for `confirm_each` grants, raw file-byte pinning for
-  `signer_profile.digest` (distinguishing the default trusted registry from the
-  composite example fixture), and embedded JSON wire byte-span extraction for
-  signed `intent` and `payload` subobjects across `approval-decision/v0` and
-  `action-grant/v0`, with frozen canonical wire and execution-subject vectors
-  (`docs/standards/approval-decision-contract.md`,
+  profile selection for `confirm_each` grants (explicit per-batch
+  `batch_objects` and `batch_bytes` multiplied by `batches` against run
+  budgets, one-mint `1x1x0` enforcement before consumption on
+  `issues-credential`, and `stale_plan` mismatch refusal), raw file-byte
+  pinning for `signer_profile.digest` (distinguishing the default trusted
+  registry from the composite example fixture), and embedded JSON wire
+  byte-span extraction for signed `intent` and `payload` subobjects across
+  `approval-decision/v0` and `action-grant/v0`, with frozen canonical wire and
+  execution-subject vectors (`docs/standards/approval-decision-contract.md`,
   `docs/standards/action-grant-contract.md`,
   `schemas/approval-decision/v0/vectors/*`,
   `schemas/action-grant/v0/vectors/*`, and
@@ -2359,7 +2371,8 @@ PDR, EPR}` — as a shared standard, with a thin mandate (type set + naming)
 - Getting started guide for multiple user personas (new repo, existing repo, adopting org)
 - Migration guidance for 3leaps and adopting ecosystems
 
-[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.24...HEAD
+[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.25...HEAD
+[0.2.25]: https://github.com/3leaps/crucible/compare/v0.2.24...v0.2.25
 [0.2.24]: https://github.com/3leaps/crucible/compare/v0.2.23...v0.2.24
 [0.2.23]: https://github.com/3leaps/crucible/compare/v0.2.22...v0.2.23
 [0.2.22]: https://github.com/3leaps/crucible/compare/v0.2.21...v0.2.22

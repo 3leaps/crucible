@@ -10,6 +10,62 @@ For detailed release content, see [docs/releases/](docs/releases/).
 
 ---
 
+## v0.2.25 (2026-12-22)
+
+**Proposes `contract: inference-invocation/v0` (`DDR-0007`) for bounded structured-output inference invocations, dispatch-certainty outcomes, and external dialect-profile manifests; proposes `ADR-0024` for guarantee-driven HTTP client selection and loopback qualification; and specifies `3leaps.action-grant-execution.v0` execution-subject projections, raw registry file-byte pins, and wire byte-span extraction across `approval-decision/v0` and `action-grant/v0`.**
+
+- Proposes `contract: inference-invocation/v0` (`status: proposed`,
+  `schemas/inference-invocation/v0/`, `DDR-0007`): closed entry union over
+  `invocation.schema.json`, `outcome.schema.json` (with `outcome.profile`
+  transport/dialect discriminator, `^http` prefix reserved to `"http-1.1"` in
+  `v0`, and schema-enforced status, dispatch-certainty, attempt, and
+  transport-binding combinations), and `dialect-profile.schema.json` (five
+  required `contract_pins` artifact digests and manifest/specification
+  disagreement invalidation); strict JSON parsing profile (inclusive of
+  outcomes), input bounds, host hand-off obligations, and ordered decision
+  table (`DEC-01`..`DEC-18`, `semantic-validation.md`); `http-1.1` transport
+  profile (`transports/http-1.1.md`, `TR-HTTP-01`..`TR-HTTP-10`); portable
+  result-schema subset (`output-schema-subset.md`); vendor-free synthetic HTTP
+  and non-HTTP witnesses (`21` examples, `81` rejects, `4` self-controls); and
+  profile-bound qualification controls
+  (`scripts/test-inference-invocation-controls.sh`,
+  `scripts/test-inference-invocation-controls.py`).
+- Proposes `ADR-0024`
+  (`docs/decisions/ADR-0024-http-client-selection-and-qualification.md`,
+  `status: proposed`): selects HTTP clients by advertised guarantee (bounded
+  blocking call, prompt cancellation on the caller's runtime, or
+  connection-owned transport proof), requires explicit fail-secure policy
+  configuration (verified `https` default, ambient proxy discovery disabled by
+  default, identity encoding or incremental decoded-plus-wire `cap + 1` bounds,
+  and unconditional redirect/retry suppression with stale-pool non-recovery for
+  single-attempt clients), and conditions out-of-process loopback qualification
+  fixtures on advertised guarantees without a fleet migration.
+- Specifies byte-level interoperability rules and frozen conformance vectors
+  across `approval-decision/v0` and `action-grant/v0`
+  (`docs/standards/approval-decision-contract.md`,
+  `docs/standards/action-grant-contract.md`,
+  `schemas/approval-decision/v0/vectors/*`,
+  `schemas/action-grant/v0/vectors/*`,
+  `scripts/test-action-grant-controls.py`): promotes the
+  `3leaps.action-grant-execution.v0` execution-subject projection for
+  `confirm_each` admissions (per-batch `batch_objects` and `batch_bytes`
+  multiplied by `batches` against run budgets, one-mint `1x1x0` enforcement
+  before consumption on `issues-credential`, and `stale_plan` mismatch
+  refusal), defines `signer_profile.digest` as the SHA-256 of the exact raw
+  UTF-8 trusted registry file bytes, and defines embedded JSON wire byte-span
+  extraction (`{`..`}` of `intent` or `payload`, refusing non-canonical inner
+  bytes without normalization while keeping outer whitespace distinct from
+  whole-record digests).
+
+`inference-invocation/v0`, `ADR-0024`, `approval-decision/v0`, and
+`action-grant/v0` remain `proposed`: `v0` shapes may change before promotion.
+Downstream implementers and external dialect authors should pin the signed
+`v0.2.25` release tag commit and published artifact digests.
+
+See [docs/releases/v0.2.25.md](docs/releases/v0.2.25.md).
+
+---
+
 ## v0.2.24 (2026-12-21)
 
 **Extends `contract: filesystem-access/v0` with non-blocking open-only regular-file handles (`open_regular`), root-relative no-follow leaf observations (`lookup`), opt-in `read_dir` entry metadata and `expected_directory_identity`, `131,072` `read_dir` `max_entries` ceiling parity with `walk`, required `kind`/`mtime`/`byte_length` on `stat`, unified `identity_mismatch`, and stepwise pre-open mutation controls.**
@@ -88,42 +144,3 @@ experimental: `v0` shapes may change before downstream engines pin them.
 Downstream implementers should pin the signed `v0.2.23` release tag commit.
 
 See [docs/releases/v0.2.23.md](docs/releases/v0.2.23.md).
-
----
-
-## v0.2.22 (2026-12-14)
-
-**Proposes `contract: org-roster/v0` for organisational rosters, proposes the RFC 10073 composite ML-DSA-65 + Ed25519 proof-suite profile with closed additive schema support for `approval-decision/v0` and `action-grant/v0`, clarifies `filesystem-access/v0` `walk` start-prefix spelling refusal, and updates CI/toolchain pins.**
-
-- Proposes `contract: org-roster/v0` (`status: proposed`,
-  `schemas/org-roster/v0/`, `docs/standards/org-roster-contract.md`,
-  `ADR-0022`, `DDR-0006`): eight JSON Schemas (`common`, `party`, `unit`,
-  `membership`, `reporting-line`, `availability`, `roster-record`, and
-  `roster-snapshot`), single declared organisation root and `agent_approval`
-  inheritance rules, worked 26-record snapshot example, 25 structural rejects,
-  and harness controls (`scripts/test-org-roster-controls.py`).
-- Proposes the RFC 10073 composite ML-DSA-65 + Ed25519 proof-suite and raw
-  key-representation profile
-  (`docs/standards/composite-mldsa65-ed25519-profile.md`, `status: proposed`)
-  and adds the closed `proof_machine_mldsa65_ed25519_sha512` arm (exact
-  4,500-char padded standard Base64) across `approval-decision/v0` and
-  `action-grant/v0` plus `machine_mldsa65_ed25519_sha512` in
-  `signer-profile-registry.schema.json`, opt-in composite fixtures, and
-  extended controls in `scripts/test-action-grant-controls.py`.
-- Clarifies `filesystem-access/v0` (`docs/standards/filesystem-access.md`) so
-  an implementation may refuse `walk` with `unsupported_capability` before
-  enumeration (omitting `observed_path`) when it cannot verify a start-prefix
-  component's stored spelling (for example, under a search-only ancestor), and
-  must not substitute an unverified request spelling into `observed_path`.
-- Pins Goneat `v0.6.12`, `sfetch` `v0.4.17` (with updated engine commit and
-  SHA-256), and the `fulmen-toolbox` `v0.5.20` glibc runner by immutable index
-  digest across `Makefile`, `.github/workflows/check.yml`, and
-  `.github/workflows/release.yml`, and adds `unzip` to Windows CI Chocolatey
-  prerequisites.
-
-`org-roster/v0`, the composite ML-DSA-65 + Ed25519 proof-suite profile, and
-`filesystem-access/v0` remain `proposed` / experimental: `v0` shapes may change
-before an engine release pins them. Downstream implementers should pin the
-signed `v0.2.22` release tag commit.
-
-See [docs/releases/v0.2.22.md](docs/releases/v0.2.22.md).
