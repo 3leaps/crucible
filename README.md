@@ -1,6 +1,6 @@
 # 3leaps Crucible
 
-![Version: 0.2.24](https://img.shields.io/badge/version-0.2.24-blue)
+![Version: 0.2.25](https://img.shields.io/badge/version-0.2.25-blue)
 ![Lifecycle: Beta](https://img.shields.io/badge/lifecycle-beta-blue)
 ![License: MIT + CC0](https://img.shields.io/badge/license-MIT%20%2B%20CC0-blue)
 ![Check](https://github.com/3leaps/crucible/actions/workflows/check.yml/badge.svg)
@@ -75,8 +75,9 @@ This is a **reference-based model**—we don't sync standards into repositories.
 ├── config/                    # Configuration data (YAML/JSON, schema-validated)
 │   ├── agentic/
 │   │   └── roles/             # AI agent role prompts (25 definitions)
+│   ├── approval-decision/     # Shared signer-profile registry (proposed)
 │   ├── classifiers/
-│   │   └── dimensions/        # Classifier dimension definitions (15 dimensions)
+│   │   └── dimensions/        # Classifier dimension definitions (18 dimensions)
 │   └── release/               # Tagger identity, release definition, and decernor archive digest
 ├── docs/                      # Standards documentation
 │   ├── catalog/               # Reusable templates and indexes
@@ -107,7 +108,9 @@ This is a **reference-based model**—we don't sync standards into repositories.
 │   │   └── stream-output.md   # stdout/stderr discipline for CLI tools
 │   └── standards/             # Classification + portable contracts
 ├── schemas/                   # JSON schemas for validation
+│   ├── action-grant/v0/       # Signed delegated action grants, admission, and effect receipts (proposed)
 │   ├── application-control/v0/  # Portable application control and observation (proposed)
+│   ├── approval-decision/v0/  # Portable signed approval/denial decisions and floor exceptions (proposed)
 │   ├── agentic/v0/            # Role prompt schema
 │   ├── ailink/v0/             # AILink prompt/response schemas
 │   ├── auth/v0/               # Session artifact schema
@@ -132,6 +135,7 @@ This is a **reference-based model**—we don't sync standards into repositories.
 │   ├── identity-evidence-request/v0/ # Request envelope wrapping observation-only identity-evidence/v0 reports (proposed)
 │   ├── inference-invocation/v0/ # Bounded invocation, outcome, dispatch certainty (proposed)
 │   ├── inference-path-taxonomy/v0/ # Parties, model pins, and declared paths (proposed)
+│   ├── process-catalog/v0/    # Platform process signals, exit-code profiles, and mappings (proposed)
 │   ├── process-run/v0/        # Local process telemetry/control (proposed)
 │   ├── record-collection/v0/  # Ordered/set collections of durable-record/v1 pins (proposed)
 │   ├── recurrence/v0/         # RFC 5545 recurrence rule subset and corpus (proposed)
@@ -402,6 +406,60 @@ Its [schema bundle, reject pairs and vectors](schemas/durable-runner/v0/README.m
 provide logical controls; runtime, cloud and sealed qualification remain the
 responsibility of adopters. See
 [ADR-0021](docs/decisions/ADR-0021-durable-runner-contract.md).
+
+### Proposed inference path taxonomy and bounded invocation
+
+Teams calling inference providers need stable names for declared routes without
+confusing them with runtime telemetry, and need failed calls to distinguish
+safe-to-retry pre-send refusals from ambiguous mid-flight disconnects or
+completed provider answers. The
+[inference path taxonomy](schemas/inference-path-taxonomy/v0/README.md)
+(`contract: inference-path-taxonomy/v0`) defines vendor-neutral records for
+parties, model families, exact source-native model pins, and declared path
+identities (never evidence of where execution actually ran). Companion
+[`contract: inference-invocation/v0`](schemas/inference-invocation/v0/README.md)
+([DDR-0007](docs/decisions/DDR-0007-inference-outcome-dimensions-and-evidence-boundary.md))
+models one bounded, tool-free structured-output request, separates terminal
+`status`, positive-evidence `dispatch` certainty (`not_sent`, `possibly_sent`,
+`response_received`), and host hand-off `attempts` (`0` or `1`), and indexes
+external vendor dialect packages through release-pinned `dialect_profile`
+manifests so provider churn stays out of foundation schemas. Companion
+[ADR-0024](docs/decisions/ADR-0024-http-client-selection-and-qualification.md)
+pairs those wire rules with guarantee-driven Rust HTTP client selection and
+out-of-process loopback qualification in prims and tools (`ureq`, `reqwest`,
+and connection-owned transports such as `hyper`). See the non-normative reader
+tour
+[Using Bounded Inference Invocations and Qualified Transports](docs/guides/using-inference-invocation.md).
+In-tree synthetic profiles provide vendor-free offline schema and
+profile-binding controls; live provider adapters and HTTP client stacks require
+independent qualification.
+
+### Proposed portable approval decisions and action grants
+
+High-consequence automation needs portable signed evidence of who approved or denied
+an exact immutable subject without trusting UI notification relays, stacking
+partial permissions, or silently normalizing untrusted JSON on the wire. The
+[Portable Approval Decision Contract](docs/standards/approval-decision-contract.md)
+(`approval-decision/v0`) defines receiver-sealed requests, signed `allow` /
+`deny` decisions, review-disposition companions, finite revocable
+ceremony-floor exceptions, and the shared
+[signer-profile registry](config/approval-decision/signer-profiles.json)
+(pinned by exact raw file-byte SHA-256, alongside the additive draft
+[composite ML-DSA-65 + Ed25519 profile](docs/standards/composite-mldsa65-ed25519-profile.md)).
+The companion [Action Grant Contract](docs/standards/action-grant-contract.md)
+(`action-grant/v0`) evaluates one signed delegated grant per run—covering
+digest-pinned executable adapters, typed in-process operations, and single-mint
+credential issuance—with serialized budget consumption, deterministic
+`3leaps.action-grant-execution.v0` confirmation subjects under `confirm_each`,
+and explicit applied/withheld/unknown effect receipts (see the non-normative
+reader tour
+[Using Portable Approval Decisions and Action Grants](docs/guides/using-approval-decisions-and-action-grants.md)).
+The [approval-decision](schemas/approval-decision/v0/README.md) and
+[action-grant](schemas/action-grant/v0/README.md) schema bundles and frozen
+`.ndjson` wire vectors check strict byte-span and projection rules offline
+using synthetic proof placeholders; real cryptographic signature vectors per
+active signer profile and runtime serialization qualification remain adoption
+and promotion responsibilities.
 
 ### Published schema assets
 

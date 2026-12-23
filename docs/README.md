@@ -48,7 +48,10 @@ Run-books and adoption guides — the mechanics companion to the standards.
 - [agentic-interface-adoption.md](guides/agentic-interface-adoption.md) - Adopting the role catalog and attribution baseline
 - [multi-org-github-cli-auth.md](guides/multi-org-github-cli-auth.md) - GitHub CLI auth across orgs
 - [per-tree-capability-boundary.md](guides/per-tree-capability-boundary.md) - Observable per-tree capability boundaries for Profile B libraries
+- [durable-record-timestamp-source-precision.md](guides/durable-record-timestamp-source-precision.md) - Recording upstream timestamp source precision alongside `durable-record/v1` envelopes
 - [using-identity-evidence-reports.md](guides/using-identity-evidence-reports.md) - Reader tour of `identity-evidence/v0`: Identity Evidence Reports, scoped identifiers vs. bare UUIDs, host/process change behavior, and declarations
+- [using-inference-invocation.md](guides/using-inference-invocation.md) - Reader tour of `inference-invocation/v0`, `inference-path-taxonomy/v0`, `DDR-0007`, and `ADR-0024`: dispatch certainty for retry policy, external dialect manifests, and guarantee-qualified Rust HTTP clients
+- [using-approval-decisions-and-action-grants.md](guides/using-approval-decisions-and-action-grants.md) - Reader tour of `approval-decision/v0` and `action-grant/v0`: verifiable approval evidence, bounded single-grant execution, ceremony floors, and byte-exact wire verification
 
 ### [SOP](sop/)
 
@@ -81,6 +84,8 @@ Cross-cutting classification standards for data and artifacts, plus contract sta
 - [historical-manifest-list.md](standards/historical-manifest-list.md) - Normative byte format, exclusion reasons, and golden fixture for `HISTORICAL-MANIFESTS.v1.ndjson` (PDR-0008 §2.13)
 - [identity-evidence-contract.md](standards/identity-evidence-contract.md) - Portable observations, provenance, and scoped assurance assessments for hosts, workloads, and keys (draft)
 - [identity-evidence-request-contract.md](standards/identity-evidence-request-contract.md) - Portable request envelope wrapping an unmodified observation-only `identity-evidence/v0` report with issuer freshness, audience, and optional possession proof (draft)
+- [approval-decision-contract.md](standards/approval-decision-contract.md) - Proposed portable signed approval/denial decisions, receiver-sealed requests, shared signer profiles, and scoped floor exceptions
+- [action-grant-contract.md](standards/action-grant-contract.md) - Proposed signed delegated action grants, `confirm_each` execution-subject projections, serialized consumption, and effect receipts
 - [composite-mldsa65-ed25519-profile.md](standards/composite-mldsa65-ed25519-profile.md) - Proposed RFC 10073 composite ML-DSA-65 + Ed25519 proof-suite and raw key-representation profile
 - [inference-invocation/v0](../schemas/inference-invocation/v0/) - Bounded structured-output invocation, terminal outcome, and dispatch certainty (proposed)
 - [inference-path-taxonomy/v0](../schemas/inference-path-taxonomy/v0/) - Parties, model pins, and declared inference paths (proposed)
@@ -116,7 +121,9 @@ Decision and governance records (ADR / PDR / …) — see the [decisions index](
 - [ADR-0008](decisions/ADR-0008-project-work-contract.md) - Portable project-work companion contract (proposed)
 - [ADR-0009](decisions/ADR-0009-forge-infrastructure-contract.md) - Neutral forge capabilities and curated provider profiles (proposed)
 - [ADR-0010](decisions/ADR-0010-application-control-contract.md) - Portable application control and observation contract (proposed)
+- [ADR-0024](decisions/ADR-0024-http-client-selection-and-qualification.md) - HTTP client selection by required guarantee, with qualification obligations (proposed)
 - [DDR-0001](decisions/DDR-0001-application-control-data-contract.md) - Application control data contract (proposed)
+- [DDR-0007](decisions/DDR-0007-inference-outcome-dimensions-and-evidence-boundary.md) - Inference outcome dimensions and the dispatch evidence boundary (proposed)
 - [SecDR-0001](decisions/SecDR-0001-application-controller-authority.md) - Application controller authority (proposed)
 - [SecDR-0002](decisions/SecDR-0002-secret-surface-non-disclosure-and-input-isolation.md) - Secret surface non-disclosure and input isolation (proposed)
 - [PDR-0001](decisions/PDR-0001-adopt-data-pipeline-principles.md) - Adopt the data-pipeline engineering principles
@@ -130,13 +137,11 @@ Reusable templates and reference materials.
 
 ### [Releases](releases/)
 
-Current release documentation.
+Current release documentation — see [RELEASE_NOTES.md](../RELEASE_NOTES.md) for the rolling summary and [CHANGELOG.md](../CHANGELOG.md) for full history.
 
-- [v0.1.34.md](releases/v0.1.34.md) - Draft agent interface classifiers and profiles, and faster offline contract checks
-- [v0.1.33.md](releases/v0.1.33.md) - Experimental durable queue and durable record, verified release keys, and faster contract checks
-- [v0.1.32.md](releases/v0.1.32.md) - Experimental segmented snapshots, attribution checks, and native contract validation
-- [v0.1.31.md](releases/v0.1.31.md) - Inference paths, application control, and verified toolchain
-- [v0.1.30.md](releases/v0.1.30.md) - Portable forge-infrastructure contract
+- [v0.2.25.md](releases/v0.2.25.md) - Bounded inference invocations (`DDR-0007`), guarantee-qualified Rust HTTP client selection (`ADR-0024`), and byte-exact approval/grant conformance vectors
+- [v0.2.24.md](releases/v0.2.24.md) - `filesystem-access/v0` open-only regular-file handles, no-follow `lookup`, metadata `read_dir`, and stepwise mutation controls
+- [v0.2.23.md](releases/v0.2.23.md) - `authority-delegation/v0`, content-free `structure-profile/v0` (`ADR-0023`), and agentic role catalog consolidation (`PDR-0014`)
 
 ## Design Principles
 
