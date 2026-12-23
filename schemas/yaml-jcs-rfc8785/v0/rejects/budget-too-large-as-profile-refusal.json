@@ -1,0 +1,40 @@
+{
+  "capabilities": [
+    "contract: yaml-jcs-rfc8785/v0"
+  ],
+  "scheme": "jcs-rfc8785-v0",
+  "parameters": {
+    "document_cardinality": "single",
+    "merge_keys": "reject",
+    "max_depth": 64
+  },
+  "phases": [
+    "input",
+    "syntax",
+    "limit",
+    "structure",
+    "resolution"
+  ],
+  "cases": [
+    {
+      "id": "utf8-bom-accepted",
+      "input": "inputs/utf8-bom-accepted.yaml",
+      "input_bytes": 8,
+      "input_sha256": "a2251b91194014d42d50b16b68de4f25014caa6d9f3c6c3c5a0f3c240080cf6a",
+      "points": [
+        "YP-01"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 \u00a75.2",
+        "RFC 8785 \u00a73.2",
+        "yaml-jcs-rfc8785 \u00a73.1.1"
+      ],
+      "rationale": "An initial UTF-8 byte order mark (EF BB BF) is accepted and stripped before parsing.",
+      "expect": {
+        "outcome": "refuse",
+        "phase": "limit",
+        "refusal": "too_large"
+      }
+    }
+  ]
+}

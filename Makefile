@@ -459,6 +459,8 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 		python3 scripts/test-process-catalog-controls.py || exit 1; \
 		echo "    Approval-decision and action-grant controls..."; \
 		python3 scripts/test-action-grant-controls.py || exit 1; \
+		echo "    YAML to RFC 8785 JCS projection controls..."; \
+		python3 scripts/test-yaml-jcs-rfc8785-controls.py || exit 1; \
 		sh scripts/test-contract-manifest-controls.sh || exit 1; \
 		echo "    Validating contract manifests..."; \
 		sh scripts/validate-contract-manifests.sh \
@@ -490,7 +492,8 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 			schemas/filesystem-access/v0/contract.json \
 			schemas/process-catalog/v0/contract.json \
 			schemas/approval-decision/v0/contract.json \
-			schemas/action-grant/v0/contract.json || exit 1; \
+			schemas/action-grant/v0/contract.json \
+			schemas/yaml-jcs-rfc8785/v0/contract.json || exit 1; \
 	else \
 		echo "[!!] goneat not found, skipping contract validation"; \
 	fi
