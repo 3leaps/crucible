@@ -15,12 +15,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   RFC 7493 (I-JSON) and RFC 8785 (JCS) canonical UTF-8 bytes and SHA-256
   digests: fixed `max_depth = 64` along the expanded container path, merge-key
   rejection (reserving `jcs-rfc8785-v0-merge-apply`, `jcs-rfc8785-v0-ndjson`,
-  and `jcs-rfc8785-v0-array` outside `v0` conformance), ordered five-phase
-  twelve-kind refusal precedence (`input -> syntax -> limit -> structure -> resolution`,
-  keeping operational `too_large` budget stops outside profile refusals),
-  explicit projected-value digest semantics, and 51 byte-exact derived cases
-  with 5 schema rejects and stdlib/ECMAScript JCS oracle controls
-  (`schemas/yaml-jcs-rfc8785/v0/*`, `scripts/test-yaml-jcs-rfc8785-controls.py`).
+  and `jcs-rfc8785-v0-array` outside `v0` conformance), two-stage five-phase
+  twelve-kind refusal precedence (`stream` -> `document`, keeping operational
+  `too_large` budget stops outside profile refusals), explicit projected-value
+  digest semantics, and 59 byte-exact derived cases with 6 schema rejects and
+  stdlib/ECMAScript JCS oracle controls (`schemas/yaml-jcs-rfc8785/v0/*`,
+  `scripts/test-yaml-jcs-rfc8785-controls.py`).
+- Propose `contract: capability-registry/v0` (`status: proposed`, `EPR-0006`)
+  for atomic capability discovery, contract-to-capability requirements, and
+  explicit repository reuse/exception declarations: `EPR-0006`
+  (`docs/decisions/EPR-0006-capability-reuse-and-explicit-exceptions.md`),
+  public foundation capability registry (`config/capabilities/registry.yaml`)
+  and companion catalog (`docs/catalog/capabilities.md`), JSON Schemas
+  (`schemas/capability-registry/v0/registry.schema.json` supporting `foundation`
+  and additive `overlay` registries and
+  `schemas/capability-registry/v0/repo-capabilities.schema.json` validating the
+  `.fulmen/repo.yaml` `capabilities` block standalone), examples and negative
+  rejects, and the stdlib checker and control suite
+  (`scripts/capability-check.py` and
+  `scripts/test-capability-registry-controls.py` wired into `lint-config-data`
+  and `lint-contracts-1`).
+
+### Changed
+
+- Amend `docs/standards/repository-classes.md` (`v0.1.4`) to add the
+  `.fulmen/repo.yaml` `capabilities` block (§2), cross-class capability reuse
+  and structured exception rules (§4.4), phased rollout semantics (§9), and
+  capability mapping in the new-repository specification template (§10), plus
+  non-normative `3leaps/canonprims` provider notes in RFC 8785-citing contract
+  standards.
 
 ## [0.2.25] - 2026-12-23
 

@@ -106,7 +106,9 @@ this ceiling is an explicit `durable-record` interoperability tightening per
 [RFC 8785 Appendix B](https://www.rfc-editor.org/rfc/rfc8785#appendix-B), not a
 claim that RFC 8785 forbids larger binary64 values in general. Arbitrary
 application `record.payload` numbers are not restricted to integers or to this
-ceiling. Implementations with `int64` or `uint64` internals MUST enforce the
+ceiling (non-normative ecosystem RFC 8785 provider:
+[`3leaps/canonprims`](https://github.com/3leaps/canonprims); see
+[`docs/catalog/capabilities.md`](../catalog/capabilities.md)). Implementations with `int64` or `uint64` internals MUST enforce the
 wire ceiling at API, import and journal boundaries before emitting, hashing or
 incrementing; counter or atomic-group exhaustion (`seq`, `revision`,
 `incarnation`, `group + group_size - 1`) refuses without wraparound.

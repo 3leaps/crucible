@@ -144,7 +144,9 @@ arm and opt-in signer profile:
   `"machine_mldsa65_ed25519_sha512"`
 
 Each admitting contract fixes its own message `M` (its existing `<domain>\n`
-plus RFC 8785 canonical JSON signing input) and application context `ctx`:
+plus RFC 8785 canonical JSON signing input; non-normative ecosystem provider:
+[`3leaps/canonprims`](https://github.com/3leaps/canonprims), see
+[`docs/catalog/capabilities.md`](../catalog/capabilities.md)) and application context `ctx`:
 
 | Contract record            | Message `M`                                        | Application context `ctx` (UTF-8 ASCII)  | Defining standard                                                |
 | -------------------------- | -------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------- |

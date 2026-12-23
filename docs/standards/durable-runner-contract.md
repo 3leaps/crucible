@@ -76,7 +76,9 @@ derived state. Secrets are references only. Instances never resolve a schema
 over the network.
 
 - `task_spec_digest` is `sha256:` over the RFC 8785 canonical bytes of the
-  definition.
+  definition (non-normative ecosystem provider:
+  [`3leaps/canonprims`](https://github.com/3leaps/canonprims); see
+  [`docs/catalog/capabilities.md`](../catalog/capabilities.md)).
 - `task_id` is `sha256(JCS({"authority": A, "invocation_key": K, "v": 0}))`
   where `A` is a caller-supplied authority namespace and `K` a stable
   invocation key. The first acceptance permanently binds the pair to one

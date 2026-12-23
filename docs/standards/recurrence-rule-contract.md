@@ -239,7 +239,10 @@ profile.
 ### Canonical bytes and text
 
 Serialize the normalized model as UTF-8 using
-[JSON Canonicalization Scheme, RFC 8785](https://www.rfc-editor.org/rfc/rfc8785.html). The digest is
+[JSON Canonicalization Scheme, RFC 8785](https://www.rfc-editor.org/rfc/rfc8785.html)
+(non-normative ecosystem provider:
+[`3leaps/canonprims`](https://github.com/3leaps/canonprims); see
+[`docs/catalog/capabilities.md`](../catalog/capabilities.md)). The digest is
 `sha256:` followed by the lowercase hexadecimal SHA-256 of those bytes, with no BOM or appended line
 terminator. This is a digest of the normalized model, not of the original JSON text or RFC text. A
 conforming decoder MUST reject duplicate JSON member names before object construction can discard

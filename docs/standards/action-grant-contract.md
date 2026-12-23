@@ -23,7 +23,9 @@ the exact original UTF-8 byte span of `payload` (`{` through `}` inclusive,
 already RFC 8785 JCS canonical on the wire, refusing non-canonical inner bytes
 with `non_canonical_payload`) against a receiver-trusted signer-profile
 registry whose exact raw file bytes match `signer_profile.digest` (see
-[`approval-decision-contract.md`](approval-decision-contract.md)). It binds:
+[`approval-decision-contract.md`](approval-decision-contract.md); non-normative
+ecosystem provider: [`3leaps/canonprims`](https://github.com/3leaps/canonprims),
+listed in [`docs/catalog/capabilities.md`](../catalog/capabilities.md)). It binds:
 
 (When signed under the proposed composite profile
 `machine-mldsa65-ed25519-sha512/v0` in

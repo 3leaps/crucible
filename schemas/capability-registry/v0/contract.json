@@ -1,0 +1,8 @@
+{
+  "capability": "contract: capability-registry/v0",
+  "entry_schema": "registry.schema.json",
+  "object_schemas": {
+    "repo_capabilities": "repo-capabilities.schema.json"
+  },
+  "status": "proposed"
+}

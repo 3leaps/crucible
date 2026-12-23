@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:capability-registry/v0/registry.schema.json",
+  "title": "Capability Registry",
+  "description": "Schema for contract: capability-registry/v0 (PROPOSED, see EPR-0006 and docs/standards/repository-classes.md). Validates the public foundation capability registry and additive private overlays, including spec-level capability identifiers, per-language implementations, replaced third-party packages, advisory source signals, and contract-to-capability requirements.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "capabilities",
+    "registry_kind",
+    "entries",
+    "contract_requirements"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "description": "Exact host-less contract token.",
+      "items": {
+        "const": "contract: capability-registry/v0"
+      },
+      "contains": {
+        "const": "contract: capability-registry/v0"
+      },
+      "minItems": 1,
+      "maxItems": 1
+    },
+    "registry_kind": {
+      "enum": [
+        "foundation",
+        "overlay"
+      ],
+      "description": "foundation for the public base registry; overlay for additive private or org-local registries."
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/capability_entry"
+      }
+    },
+    "contract_requirements": {
+      "type": "object",
+      "description": "Maps Crucible contract identifiers (<family>/v<N>) to the spec-level capability ids required of repositories implementing that contract.",
+      "propertyNames": {
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/v[0-9]+$"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+          "$ref": "#/$defs/capability_id"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "capability_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9][a-z0-9._-]*$",
+      "maxLength": 96
+    },
+    "repo_slug": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+      "maxLength": 96
+    },
+    "implementation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "package",
+        "availability"
+      ],
+      "properties": {
+        "language": {
+          "enum": [
+            "go",
+            "rust",
+            "python",
+            "typescript",
+            "cli"
+          ]
+        },
+        "package": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "availability": {
+          "enum": [
+            "shipped",
+            "planned",
+            "cli-only"
+          ]
+        },
+        "cgo": {
+          "type": "boolean"
+        },
+        "min_version": {
+          "type": "string",
+          "pattern": "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$",
+          "maxLength": 48
+        }
+      }
+    },
+    "replaced_package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ecosystem",
+        "name"
+      ],
+      "properties": {
+        "ecosystem": {
+          "enum": [
+            "cargo",
+            "go",
+            "npm",
+            "pypi"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        }
+      }
+    },
+    "signal_set": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "references",
+        "identifiers"
+      ],
+      "properties": {
+        "references": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 96
+          }
+        },
+        "identifiers": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 64
+          }
+        }
+      }
+    },
+    "capability_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "summary",
+        "aliases",
+        "standards",
+        "do_not_reinvent",
+        "provider",
+        "implementations",
+        "replaces",
+        "signals"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/capability_id"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 280
+        },
+        "aliases": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._/-]*$",
+            "maxLength": 64
+          }
+        },
+        "standards": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          }
+        },
+        "do_not_reinvent": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 280
+        },
+        "provider": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repo",
+            "class"
+          ],
+          "properties": {
+            "repo": {
+              "$ref": "#/$defs/repo_slug"
+            },
+            "class": {
+              "enum": [
+                "prims",
+                "bolt",
+                "wit",
+                "voy",
+                "toolkit"
+              ]
+            }
+          }
+        },
+        "implementations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/implementation"
+          }
+        },
+        "replaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/replaced_package"
+          }
+        },
+        "signals": {
+          "$ref": "#/$defs/signal_set"
+        }
+      }
+    }
+  }
+}

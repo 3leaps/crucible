@@ -343,6 +343,16 @@ lint-config-data: ## Validate configuration and example data
 			echo "    Validating $$f..."; \
 			goneat validate data --schema-file schemas/classifiers/v0/dimension-definition.schema.json --data "$$f" || exit 1; \
 		done; \
+		for f in config/capabilities/registry.yaml schemas/capability-registry/v0/examples/overlay-registry.example.json; do \
+			[ -f "$$f" ] || continue; \
+			echo "    Validating $$f..."; \
+			goneat validate data --schema-file schemas/capability-registry/v0/registry.schema.json --data "$$f" || exit 1; \
+		done; \
+		for f in schemas/capability-registry/v0/examples/repo-capabilities.example.json; do \
+			[ -f "$$f" ] || continue; \
+			echo "    Validating $$f..."; \
+			goneat validate data --schema-file schemas/capability-registry/v0/repo-capabilities.schema.json --data "$$f" || exit 1; \
+		done; \
 		for f in schemas/auth/v0/session-artifact.example.json; do \
 			[ -f "$$f" ] || continue; \
 			echo "    Validating $$f..."; \
@@ -461,6 +471,8 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 		python3 scripts/test-action-grant-controls.py || exit 1; \
 		echo "    YAML to RFC 8785 JCS projection controls..."; \
 		python3 scripts/test-yaml-jcs-rfc8785-controls.py || exit 1; \
+		echo "    Capability-registry controls..."; \
+		python3 scripts/test-capability-registry-controls.py || exit 1; \
 		sh scripts/test-contract-manifest-controls.sh || exit 1; \
 		echo "    Validating contract manifests..."; \
 		sh scripts/validate-contract-manifests.sh \
@@ -493,7 +505,8 @@ lint-contracts-1: ## Contract controls for shard 1 and contract manifest validat
 			schemas/process-catalog/v0/contract.json \
 			schemas/approval-decision/v0/contract.json \
 			schemas/action-grant/v0/contract.json \
-			schemas/yaml-jcs-rfc8785/v0/contract.json || exit 1; \
+			schemas/yaml-jcs-rfc8785/v0/contract.json \
+			schemas/capability-registry/v0/contract.json || exit 1; \
 	else \
 		echo "[!!] goneat not found, skipping contract validation"; \
 	fi

@@ -126,7 +126,9 @@ identity reference, never a credential). Optional: `causation_id`,
 - **Registration set.** Required: `principal_ref`, `logical_deadline`,
   `authn_mode` (`required` | `optional` | `disabled`), `aggregate_limits`
   (`max_events`, `max_bytes`), and `registration_digest` (RFC 8785 SHA-256
-  of the `registrations` array). Each registration requires `required`,
+  of the `registrations` array; non-normative ecosystem provider:
+  [`3leaps/canonprims`](https://github.com/3leaps/canonprims), see
+  [`docs/catalog/capabilities.md`](../catalog/capabilities.md)). Each registration requires `required`,
   `source_instance_ref`, `predicate_ref`, `capability_ref`,
   `lease_expires_at`, and per-registration `bounds`, plus the start-position
   XOR. `authn_mode=required` needs a `verification_receipt_ref` on the wait

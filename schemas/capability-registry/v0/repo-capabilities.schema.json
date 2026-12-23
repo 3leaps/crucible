@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:capability-registry/v0/repo-capabilities.schema.json",
+  "title": "Repository Capability Choices Block",
+  "description": "Schema for the capabilities block of .fulmen/repo.yaml (PROPOSED, see EPR-0006 and docs/standards/repository-classes.md §2). Each choice is keyed by capability id, consuming language tree, and role (runtime, tool, test) and carries exactly one of a provider pin or a reviewed exception.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "choices"
+  ],
+  "properties": {
+    "choices": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/capability_choice"
+      }
+    },
+    "contract_pins": {
+      "type": "array",
+      "description": "Optional role overrides for pinned Crucible contracts. By default every pinned contract marks the repository as an implementer; a repository that only vendors fixtures declares role: fixtures_only with a reviewed reason.",
+      "items": {
+        "$ref": "#/$defs/contract_pin_role"
+      }
+    }
+  },
+  "$defs": {
+    "capability_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9][a-z0-9._-]*$",
+      "maxLength": 96
+    },
+    "provider_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repo",
+        "version"
+      ],
+      "properties": {
+        "repo": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "maxLength": 96
+        },
+        "package": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?|[0-9a-f]{40})$",
+          "maxLength": 64
+        }
+      }
+    },
+    "exception_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "record",
+        "reason"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "missing_language",
+            "cgo_boundary",
+            "provider_unreleased",
+            "deliberate_independence"
+          ]
+        },
+        "record": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\\.md$",
+          "maxLength": 160
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 320
+        }
+      }
+    },
+    "capability_choice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "tree",
+        "role"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/capability_id"
+        },
+        "tree": {
+          "enum": [
+            "go",
+            "rust",
+            "python",
+            "typescript",
+            "cli"
+          ]
+        },
+        "role": {
+          "enum": [
+            "runtime",
+            "tool",
+            "test"
+          ]
+        },
+        "provider": {
+          "$ref": "#/$defs/provider_binding"
+        },
+        "exception": {
+          "$ref": "#/$defs/exception_binding"
+        }
+      },
+      "oneOf": [
+        {
+          "required": ["provider"],
+          "not": { "required": ["exception"] }
+        },
+        {
+          "required": ["exception"],
+          "not": { "required": ["provider"] }
+        }
+      ]
+    },
+    "contract_pin_role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "role",
+        "reason"
+      ],
+      "properties": {
+        "contract": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/v[0-9]+$",
+          "maxLength": 96
+        },
+        "role": {
+          "enum": [
+            "implementer",
+            "fixtures_only"
+          ]
+        },
+        "record": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\\.md$",
+          "maxLength": 160
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 320
+        }
+      }
+    }
+  }
+}
