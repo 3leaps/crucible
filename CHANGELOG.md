@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.2.25] - 2026-12-22
+## [0.2.25] - 2026-12-23
 
 ### Added
 
@@ -18,11 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   transport/dialect discriminator, `^http` prefix reserved to `"http-1.1"` in
   `v0`, and schema-enforced status, dispatch-certainty, attempt, and
   transport-binding combinations), and `dialect-profile.schema.json` (requiring
-  five `contract_pins` artifact digests and invalidating any dialect package
-  whose manifest and normative specification or conformance vectors disagree);
-  a strict JSON parsing profile (inclusive of outcomes), input size bounds,
-  host hand-off obligations, and an ordered decision table (`DEC-01`..`DEC-18`)
-  with per-status reason codes (`semantic-validation.md`); the `http-1.1`
+  five `contract_pins` artifact digests and name-pattern fact-source
+  denylists); a strict JSON parsing profile (inclusive of outcomes), input size
+  bounds, host hand-off obligations, an ordered decision table
+  (`DEC-01`..`DEC-18`) with per-status reason codes, and the normative rule
+  invalidating any dialect package whose manifest and specification or
+  conformance vectors disagree (`semantic-validation.md`); the `http-1.1`
   transport profile (`transports/http-1.1.md`, `TR-HTTP-01`..`TR-HTTP-10`); a
   portable result-schema subset (`output-schema-subset.md`); vendor-free
   synthetic HTTP and non-HTTP examples (`21` examples) and negative rejects

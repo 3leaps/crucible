@@ -10,59 +10,27 @@ For detailed release content, see [docs/releases/](docs/releases/).
 
 ---
 
-## v0.2.25 (2026-12-22)
+## v0.2.25 (2026-12-23)
 
-**Proposes `contract: inference-invocation/v0` (`DDR-0007`) for bounded structured-output inference invocations, dispatch-certainty outcomes, and external dialect-profile manifests; proposes `ADR-0024` for guarantee-driven HTTP client selection and loopback qualification; and specifies `3leaps.action-grant-execution.v0` execution-subject projections, raw registry file-byte pins, and wire byte-span extraction across `approval-decision/v0` and `action-grant/v0`.**
+**Proposes `contract: inference-invocation/v0` (`DDR-0007`) to define a provider-neutral retry and audit boundary and external dialect-profile manifests; proposes `ADR-0024` to specify guarantee-driven Rust HTTP client selection and loopback qualification in place of implicit library defaults; and specifies wire byte-span verification, raw signer-registry file pins, and `confirm_each` execution-subject projections across `approval-decision/v0` and `action-grant/v0`.**
 
-- Proposes `contract: inference-invocation/v0` (`status: proposed`,
-  `schemas/inference-invocation/v0/`, `DDR-0007`): closed entry union over
-  `invocation.schema.json`, `outcome.schema.json` (with `outcome.profile`
-  transport/dialect discriminator, `^http` prefix reserved to `"http-1.1"` in
-  `v0`, and schema-enforced status, dispatch-certainty, attempt, and
-  transport-binding combinations), and `dialect-profile.schema.json` (five
-  required `contract_pins` artifact digests and manifest/specification
-  disagreement invalidation); strict JSON parsing profile (inclusive of
-  outcomes), input bounds, host hand-off obligations, and ordered decision
-  table (`DEC-01`..`DEC-18`, `semantic-validation.md`); `http-1.1` transport
-  profile (`transports/http-1.1.md`, `TR-HTTP-01`..`TR-HTTP-10`); portable
-  result-schema subset (`output-schema-subset.md`); vendor-free synthetic HTTP
-  and non-HTTP witnesses (`21` examples, `81` rejects, `4` self-controls); and
-  profile-bound qualification controls
-  (`scripts/test-inference-invocation-controls.sh`,
-  `scripts/test-inference-invocation-controls.py`).
-- Proposes `ADR-0024`
-  (`docs/decisions/ADR-0024-http-client-selection-and-qualification.md`,
-  `status: proposed`): selects HTTP clients by advertised guarantee (bounded
-  blocking call, prompt cancellation on the caller's runtime, or
-  connection-owned transport proof), requires explicit fail-secure policy
-  configuration (verified `https` default, ambient proxy discovery disabled by
-  default, identity encoding or incremental decoded-plus-wire `cap + 1` bounds,
-  and unconditional redirect/retry suppression with stale-pool non-recovery for
-  single-attempt clients), and conditions out-of-process loopback qualification
-  fixtures on advertised guarantees without a fleet migration.
-- Specifies byte-level interoperability rules and frozen conformance vectors
-  across `approval-decision/v0` and `action-grant/v0`
-  (`docs/standards/approval-decision-contract.md`,
-  `docs/standards/action-grant-contract.md`,
-  `schemas/approval-decision/v0/vectors/*`,
-  `schemas/action-grant/v0/vectors/*`,
-  `scripts/test-action-grant-controls.py`): promotes the
-  `3leaps.action-grant-execution.v0` execution-subject projection for
-  `confirm_each` admissions (per-batch `batch_objects` and `batch_bytes`
-  multiplied by `batches` against run budgets, one-mint `1x1x0` enforcement
-  before consumption on `issues-credential`, and `stale_plan` mismatch
-  refusal), defines `signer_profile.digest` as the SHA-256 of the exact raw
-  UTF-8 trusted registry file bytes, and defines embedded JSON wire byte-span
-  extraction (`{`..`}` of `intent` or `payload`, refusing non-canonical inner
-  bytes without normalization while keeping outer whitespace distinct from
-  whole-record digests).
+- **Honest inference dispatch certainty and modular external dialects (`contract: inference-invocation/v0`, `status: proposed`, `schemas/inference-invocation/v0/`, `DDR-0007`)**:
+  defines separate terminal `status`, positive-evidence `dispatch` certainty (`not_sent`, `possibly_sent`, `response_received`), and host hand-off `attempts` (`0` or `1`) so callers can distinguish safe-to-retry pre-send failures from ambiguous mid-flight disconnects or answered calls, while keeping vendor wire formats in external packages indexed by `dialect_profile` manifests. Ships a closed entry union over `invocation.schema.json`, `outcome.schema.json` (with `outcome.profile` transport/dialect discriminator, `^http` prefix reserved to `"http-1.1"` in `v0`, and schema-enforced status, dispatch, attempt, and transport-binding combinations), and `dialect-profile.schema.json` (five required `contract_pins` artifact digests and name-pattern fact-source denylists); whole-document strict JSON parsing (inclusive of outcomes), input bounds (`INV-01`..`INV-07`), host hand-off obligations, ordered decision table (`DEC-01`..`DEC-18`), and the prose rule invalidating any dialect package whose manifest and specification or conformance vectors disagree (`semantic-validation.md`); the `http-1.1` transport profile (`transports/http-1.1.md`, `TR-HTTP-01`..`TR-HTTP-10`); portable result-schema subset (`output-schema-subset.md`); vendor-free synthetic HTTP and non-HTTP witnesses (`21` examples, `81` rejects, `4` self-controls); and profile-bound qualification controls (`scripts/test-inference-invocation-controls.sh`, `scripts/test-inference-invocation-controls.py`).
+- **Guarantee-driven Rust HTTP client selection and loopback qualification (`ADR-0024`, `docs/decisions/ADR-0024-http-client-selection-and-qualification.md`, `status: proposed`)**:
+  specifies explicit HTTP transport policies and loopback qualification obligations for Rust primitives and tools so that adopting clients do not inherit automatic retries, redirects, transparent decompression, or stale-pool recovery, without imposing async-runtime overhead on blocking callers or a forced fleet migration. Maps promised guarantees to Rust client shapes (`ureq` for bounded blocking calls, optional feature-gated `reqwest` on the caller's Tokio runtime for prompt silent-peer cancellation, and connection-owned transports such as direct `hyper` for connection-level proof), paired with explicit fail-secure policy configuration (verified `https` default, ambient proxy discovery disabled by default, identity encoding or incremental decoded-plus-wire `cap + 1` bounds, monotonic whole-exchange deadlines, and unconditional redirect/retry/stale-pool suppression on single-attempt clients).
+- **Byte-exact wire verification, raw registry pinning, and `confirm_each` execution-subject conformance (`approval-decision/v0`, `action-grant/v0`)**:
+  specifies byte-level rules and frozen offline vectors for JSON wire spans, vendored signer-registry pins, and `confirm_each` batch and single-mint execution subjects across `docs/standards/approval-decision-contract.md`, `docs/standards/action-grant-contract.md`, `schemas/approval-decision/v0/vectors/*`, `schemas/action-grant/v0/vectors/*`, and `scripts/test-action-grant-controls.py`. Promotes the `3leaps.action-grant-execution.v0` execution-subject projection for `confirm_each` admissions (per-batch `batch_objects` and `batch_bytes` multiplied by `batches` against run budgets, strict one-mint `1x1x0` enforcement before consumption on `issues-credential`, and `stale_plan` mismatch refusal), defines `signer_profile.digest` as the SHA-256 of the exact raw UTF-8 receiver-trusted registry file bytes, and defines embedded JSON wire byte-span extraction (`{`..`}` of `intent` or `payload`, refusing non-canonical inner bytes without normalization while keeping outer whitespace distinct from whole-record digests).
 
 `inference-invocation/v0`, `ADR-0024`, `approval-decision/v0`, and
 `action-grant/v0` remain `proposed`: `v0` shapes may change before promotion.
 Downstream implementers and external dialect authors should pin the signed
 `v0.2.25` release tag commit and published artifact digests.
 
-See [docs/releases/v0.2.25.md](docs/releases/v0.2.25.md).
+See [docs/releases/v0.2.25.md](docs/releases/v0.2.25.md) and the non-normative
+reader tours
+[Using Bounded Inference Invocations and Qualified Transports](docs/guides/using-inference-invocation.md)
+and
+[Using Portable Approval Decisions and Action Grants](docs/guides/using-approval-decisions-and-action-grants.md).
 
 ---
 
