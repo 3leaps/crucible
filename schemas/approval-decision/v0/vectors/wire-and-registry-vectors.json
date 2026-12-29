@@ -56,6 +56,20 @@
       "domain": "3leaps.policy-exception.v0",
       "domain_bound_digest": "sha256:7f61eac365d653677c9f3251cb2f1847f2e5589dbf52121b98b910f26dbebaf6",
       "wire_verifier_refusal_on_raw_example": "non_canonical_payload"
+    },
+    "approval-decision-evidence-human.json": {
+      "signed_member": "intent",
+      "canonical_subobject_on_disk": false,
+      "domain": "3leaps.approval-decision.v0",
+      "domain_bound_digest": "sha256:3bcb8b6cf1a2f0a6e431e5ec5915b8ff887385d664b7482dcfdc08dabd31bf20",
+      "wire_verifier_refusal_on_raw_example": "non_canonical_payload"
+    },
+    "approval-decision-evidence-service.json": {
+      "signed_member": "intent",
+      "canonical_subobject_on_disk": false,
+      "domain": "3leaps.approval-decision.v0",
+      "domain_bound_digest": "sha256:05f88199bb8bc9fec70419f8eb47b29c0aba7313edadd447ab17be3777af9505",
+      "wire_verifier_refusal_on_raw_example": "non_canonical_payload"
     }
   },
   "positive_wire_vectors": [
@@ -84,6 +98,33 @@
       "record_digest": "sha256:2607d9b1d1002f6333bee15f736c855e7f8ed9593ffc5048337a49ea3ea9c1ba",
       "signed_bytes_digest": "sha256:863d9fa8a12b774541770aff257e9cc858612a409c4658080b3743949f5a984e",
       "domain_bound_digest": "sha256:7f61eac365d653677c9f3251cb2f1847f2e5589dbf52121b98b910f26dbebaf6",
+      "signer_profile_digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+    },
+    {
+      "file": "approval-decision-evidence-human-allow.canonical.ndjson",
+      "signed_member": "intent",
+      "domain": "3leaps.approval-decision.v0",
+      "record_digest": "sha256:f490b73327bfdbddfd16a302d2579877b959c66c85d8cdf3aaa54841d4e23e83",
+      "signed_bytes_digest": "sha256:0bf1ad41ba3d3397796a45ed4bfdbdc8e7ec408a6af8476ca1d75c3032d42968",
+      "domain_bound_digest": "sha256:3bcb8b6cf1a2f0a6e431e5ec5915b8ff887385d664b7482dcfdc08dabd31bf20",
+      "signer_profile_digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+    },
+    {
+      "file": "approval-decision-evidence-service-allow-keyed.canonical.ndjson",
+      "signed_member": "intent",
+      "domain": "3leaps.approval-decision.v0",
+      "record_digest": "sha256:6a7a4f482a6a6a6840434bcfa5dde618da720d0c4e9e2a0c7d6e665bb8fb6a1c",
+      "signed_bytes_digest": "sha256:2bbb0609b4b2fec703498a710f3ec8db0faab60443584eaef18873fd8855cff0",
+      "domain_bound_digest": "sha256:7cc99512c5d0b8f5dbb516c2a807fce2becb88c24178fae7d0a7c821f7621ec7",
+      "signer_profile_digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+    },
+    {
+      "file": "approval-decision-evidence-service-deny.canonical.ndjson",
+      "signed_member": "intent",
+      "domain": "3leaps.approval-decision.v0",
+      "record_digest": "sha256:00fae08236542d95c03b199225e247938a21459b4d0a7ac8256c0734e6a94ce8",
+      "signed_bytes_digest": "sha256:109f46805d596360cba6bf886db8bda72ee3c849446fef217c872d9c0edc5611",
+      "domain_bound_digest": "sha256:05f88199bb8bc9fec70419f8eb47b29c0aba7313edadd447ab17be3777af9505",
       "signer_profile_digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
     }
   ],
@@ -117,6 +158,219 @@
       "file": "reject-decision-trailing-garbage.ndjson",
       "signed_member": "intent",
       "expected_refusal": "non_canonical_payload"
+    }
+  ],
+  "companion_profiles": {
+    "evidence-decision-companion/v0": {
+      "path": "schemas/approval-decision/v0/evidence-decision-companion.schema.json",
+      "exact_file_digest": "sha256:834f4c119be069165eddc4fcb1f577e8d520a0123a19290e212c7973b1c57f5a"
+    }
+  },
+  "evidence_disposition_semantic_vectors": [
+    {
+      "id": "explicit-allow-over-no-decision",
+      "decision_wire_file": "approval-decision-evidence-no-decision-allow.canonical.ndjson",
+      "request": {
+        "capabilities": [
+          "contract: approval-decision/v0"
+        ],
+        "v": 0,
+        "request_id": "req-ev-20261202-0004",
+        "dedupe_key": "dedupe-req-ev-20261202-0001",
+        "idempotency_key": "idem-ev-20261202-0004-abcdef",
+        "audience": "evidence-gate-prod",
+        "purpose": "evidence_disposition",
+        "subject": {
+          "profile_id": "evidence-decision-companion/v0",
+          "profile_digest": "sha256:834f4c119be069165eddc4fcb1f577e8d520a0123a19290e212c7973b1c57f5a",
+          "subject_digest": "sha256:a70cd67867662f34b4110e0ba12615d80d0310c0f65bdfd6920aa16bf8759bd7",
+          "summary": "Approve promotion of inspected release bundle"
+        },
+        "intended_approver": {
+          "id": "operator-alice",
+          "kind": "human",
+          "scope": "example-org"
+        },
+        "policy_ref": {
+          "id": "policy-evidence-release-v1",
+          "digest": "sha256:1212121212121212121212121212121212121212121212121212121212121212"
+        },
+        "challenge": "chg-ev-20261202-0001-abcdef123456",
+        "issued_at": "2026-12-02T14:02:00Z",
+        "expires_at": "2026-12-02T14:17:00Z",
+        "request_fingerprint": "sha256:64694fdace23b8ca4bf725603ce19a2fe6926ab43b3c81c0951774611a64f1fb"
+      },
+      "companion": {
+        "capabilities": [
+          "contract: approval-decision/v0"
+        ],
+        "v": 0,
+        "companion_id": "ecmp-20261202-004",
+        "evidence_digest": "sha256:7181f6e799d63c0b515865f142e49c514b126d5740145f868c8264461e0c6cfa",
+        "evidence_profile": {
+          "id": "content-inspection-report/v1",
+          "digest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        },
+        "result_class": "no_decision",
+        "endpoint_establishment": {
+          "id": "evaluator-endpoint-establishment/v1",
+          "digest": "sha256:310711f79121280f70b918015ca2c9f9b3cb12ae1b2a48c0b303b7bd923b4909"
+        },
+        "action": "artifact.promote",
+        "declared_intent": {
+          "id": "pre-evaluation-intent/v1",
+          "digest": "sha256:c720fb4344368989bc817bd81a6bf0e17ae250ffaf5fbea518fae837c169429f"
+        },
+        "content_commitment": {
+          "kind": "digest",
+          "digest": "sha256:c74cb71ec9fbba86d7aedc1b9781515301d4d20fe12f253c252950a2575bb0b1"
+        },
+        "decision_ref": {
+          "id": "dec-ev-nodec-allow-20261202-001",
+          "digest": "sha256:449b472e0dd402670b3c907d15b5d97856890e844024388789f2915ba682a657"
+        }
+      },
+      "raw_evidence_utf8": "{\"content_commitment\":{\"digest\":\"sha256:c74cb71ec9fbba86d7aedc1b9781515301d4d20fe12f253c252950a2575bb0b1\",\"kind\":\"digest\"},\"evaluated_at\":\"2026-12-02T14:01:00Z\",\"profile_id\":\"content-inspection-report/v1\",\"result_class\":\"no_decision\"}",
+      "expected_refusal": "evidence_unsatisfied"
+    },
+    {
+      "id": "signed-false-affirmative-over-unchanged-no-decision-evidence",
+      "decision_wire_file": "approval-decision-evidence-false-affirmative.canonical.ndjson",
+      "request": {
+        "capabilities": [
+          "contract: approval-decision/v0"
+        ],
+        "v": 0,
+        "request_id": "req-ev-20261202-0005",
+        "dedupe_key": "dedupe-req-ev-20261202-0001",
+        "idempotency_key": "idem-ev-20261202-0005-abcdef",
+        "audience": "evidence-gate-prod",
+        "purpose": "evidence_disposition",
+        "subject": {
+          "profile_id": "evidence-decision-companion/v0",
+          "profile_digest": "sha256:834f4c119be069165eddc4fcb1f577e8d520a0123a19290e212c7973b1c57f5a",
+          "subject_digest": "sha256:f533eb2c027ad2f6cf7a2a2bddce22c6c8ee9c29d336bcd67abd3c05bef981c5",
+          "summary": "Approve promotion of inspected release bundle"
+        },
+        "intended_approver": {
+          "id": "operator-alice",
+          "kind": "human",
+          "scope": "example-org"
+        },
+        "policy_ref": {
+          "id": "policy-evidence-release-v1",
+          "digest": "sha256:1212121212121212121212121212121212121212121212121212121212121212"
+        },
+        "challenge": "chg-ev-20261202-0001-abcdef123456",
+        "issued_at": "2026-12-02T14:02:00Z",
+        "expires_at": "2026-12-02T14:17:00Z",
+        "request_fingerprint": "sha256:5080bea399d13da93c3a00fe2d108d4a07d2fa0456b6835c292e8cbeb2743ee1"
+      },
+      "companion": {
+        "capabilities": [
+          "contract: approval-decision/v0"
+        ],
+        "v": 0,
+        "companion_id": "ecmp-20261202-005",
+        "evidence_digest": "sha256:7181f6e799d63c0b515865f142e49c514b126d5740145f868c8264461e0c6cfa",
+        "evidence_profile": {
+          "id": "content-inspection-report/v1",
+          "digest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        },
+        "result_class": "affirmative",
+        "endpoint_establishment": {
+          "id": "evaluator-endpoint-establishment/v1",
+          "digest": "sha256:310711f79121280f70b918015ca2c9f9b3cb12ae1b2a48c0b303b7bd923b4909"
+        },
+        "action": "artifact.promote",
+        "declared_intent": {
+          "id": "pre-evaluation-intent/v1",
+          "digest": "sha256:c720fb4344368989bc817bd81a6bf0e17ae250ffaf5fbea518fae837c169429f"
+        },
+        "content_commitment": {
+          "kind": "digest",
+          "digest": "sha256:c74cb71ec9fbba86d7aedc1b9781515301d4d20fe12f253c252950a2575bb0b1"
+        },
+        "decision_ref": {
+          "id": "dec-ev-false-aff-20261202-001",
+          "digest": "sha256:f3d58dd24a4b2d804940cbcae345a09be2088377632c6d2552fb2556b0a0cea8"
+        }
+      },
+      "raw_evidence_utf8": "{\"content_commitment\":{\"digest\":\"sha256:c74cb71ec9fbba86d7aedc1b9781515301d4d20fe12f253c252950a2575bb0b1\",\"kind\":\"digest\"},\"evaluated_at\":\"2026-12-02T14:01:00Z\",\"profile_id\":\"content-inspection-report/v1\",\"result_class\":\"no_decision\"}",
+      "expected_refusal": "evidence_unsatisfied"
+    },
+    {
+      "id": "service-allow-keyed-commitment",
+      "decision_wire_file": "approval-decision-evidence-service-allow-keyed.canonical.ndjson",
+      "request": {
+        "capabilities": [
+          "contract: approval-decision/v0"
+        ],
+        "v": 0,
+        "request_id": "req-ev-20261202-0003",
+        "dedupe_key": "dedupe-req-ev-20261202-0003",
+        "idempotency_key": "idem-ev-20261202-0003-abcdef",
+        "audience": "evidence-gate-prod",
+        "purpose": "evidence_disposition",
+        "subject": {
+          "profile_id": "evidence-decision-companion/v0",
+          "profile_digest": "sha256:834f4c119be069165eddc4fcb1f577e8d520a0123a19290e212c7973b1c57f5a",
+          "subject_digest": "sha256:3dcef3b812cbc9398baa1ae5b5400eb75b6a3191b4953920f345ad67cdf85b97",
+          "summary": "Approve export passing keyed content evaluation"
+        },
+        "intended_approver": {
+          "id": "evidence-gate-service-01",
+          "kind": "service",
+          "scope": "example-org"
+        },
+        "policy_ref": {
+          "id": "policy-evidence-release-v1",
+          "digest": "sha256:1212121212121212121212121212121212121212121212121212121212121212"
+        },
+        "challenge": "chg-ev-20261202-0003-abcdef123456",
+        "issued_at": "2026-12-02T14:05:00Z",
+        "expires_at": "2026-12-02T14:20:00Z",
+        "request_fingerprint": "sha256:e8941409296051da7945c34ef4d0ed473165b9d2c1620fc2ce5346f3b0f3a834"
+      },
+      "companion": {
+        "capabilities": [
+          "contract: approval-decision/v0"
+        ],
+        "v": 0,
+        "companion_id": "ecmp-20261202-003",
+        "evidence_digest": "sha256:83ef9e7d4af7177f0c98730ae8520bda6d58f70c219a702ad7fb61cded749392",
+        "evidence_profile": {
+          "id": "keyed-content-evaluation/v1",
+          "digest": "sha256:a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+        },
+        "result_class": "affirmative",
+        "endpoint_establishment": {
+          "id": "evaluator-endpoint-establishment/v1",
+          "digest": "sha256:310711f79121280f70b918015ca2c9f9b3cb12ae1b2a48c0b303b7bd923b4909"
+        },
+        "action": "artifact.export",
+        "declared_intent": {
+          "id": "pre-evaluation-intent/v1",
+          "digest": "sha256:4c9a1d5933af1040aeeb54d833efbf83e03eb7f5c01c66fc68d3baac69049aa1"
+        },
+        "content_commitment": {
+          "kind": "keyed",
+          "profile": {
+            "id": "hmac-sha256-content-commitment/v1",
+            "digest": "sha256:b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+          },
+          "key_revision": "krev-2026-q4-01",
+          "value": "Q2TyahMmhhfDxY5eMiZhFpT0NmBIQKrGgfvaXhrEEQY"
+        },
+        "decision_ref": {
+          "id": "dec-ev-svc-allow-20261202-001",
+          "digest": "sha256:6a7a4f482a6a6a6840434bcfa5dde618da720d0c4e9e2a0c7d6e665bb8fb6a1c"
+        }
+      },
+      "raw_evidence_utf8": "{\"content_commitment\":{\"key_revision\":\"krev-2026-q4-01\",\"kind\":\"keyed\",\"profile\":{\"digest\":\"sha256:b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1\",\"id\":\"hmac-sha256-content-commitment/v1\"},\"value\":\"Q2TyahMmhhfDxY5eMiZhFpT0NmBIQKrGgfvaXhrEEQY\"},\"evaluated_at\":\"2026-12-02T14:01:00Z\",\"profile_id\":\"keyed-content-evaluation/v1\",\"result_class\":\"affirmative\"}",
+      "expected_outcome": "allow",
+      "expected_deciding_actor_kind": "service",
+      "expected_content_equality": "verified"
     }
   ]
 }

@@ -11,12 +11,16 @@ import base64
 import copy
 import datetime as dt
 import hashlib
+import hmac
 import json
 import math
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -25,6 +29,10 @@ AG_BASE = ROOT / "schemas/action-grant/v0"
 SIGNER_REGISTRY_PATH = ROOT / "config/approval-decision/signer-profiles.json"
 AD_STANDARD = ROOT / "docs/standards/approval-decision-contract.md"
 AG_STANDARD = ROOT / "docs/standards/action-grant-contract.md"
+RFC8785_SCRIPT = ROOT / "scripts/rfc8785-canonicalize.py"
+EVIDENCE_COMPANION_SCHEMA = AD_BASE / "evidence-decision-companion.schema.json"
+EVIDENCE_COMPANION_PROFILE_ID = "evidence-decision-companion/v0"
+PINNED_CANONDOCS_VERSION = "0.2.0"
 
 CONTRACT_EXCEPTION_MAX_LIFETIME_SECONDS = (
     30 * 86400
@@ -322,6 +330,439 @@ def compute_review_subject_digest(companion: dict) -> str:
     return domain_digest("3leaps.review-disposition.v0", proj)
 
 
+def evidence_subject_projection(companion: dict) -> dict:
+    proj = {
+        "action": companion["action"],
+        "declared_intent": companion["declared_intent"],
+        "endpoint_establishment": companion["endpoint_establishment"],
+        "evidence_digest": companion["evidence_digest"],
+        "evidence_profile": companion["evidence_profile"],
+        "result_class": companion["result_class"],
+    }
+    if "content_commitment" in companion:
+        proj["content_commitment"] = companion["content_commitment"]
+    return proj
+
+
+def compute_evidence_subject_digest(companion: dict) -> str:
+    return domain_digest(
+        "3leaps.evidence-disposition.v0", evidence_subject_projection(companion)
+    )
+
+
+def derive_deciding_actor_kind(
+    signer_profile_id: str, enrollment_entry: dict
+) -> str | None:
+    """Derive deciding_actor_kind ('human' | 'service' | None) strictly from verified credential profile and unambiguous enrollment."""
+    actor_kind = enrollment_entry["principal"]["kind"]
+    explicit_actor = enrollment_entry.get("actor_kind")
+    if signer_profile_id in ("sk-ssh/v0", "webauthn-es256/v0", "secure-enclave/v0"):
+        if actor_kind == "human" or explicit_actor == "human":
+            return "human"
+        return None
+    if signer_profile_id in (
+        "machine-ed25519/v0",
+        "machine-mldsa65-ed25519-sha512/v0",
+    ):
+        if actor_kind == "service" or explicit_actor == "service":
+            return "service"
+        return None
+    return None
+
+
+def evaluate_content_commitment(
+    commitment: dict,
+    candidate_bytes: bytes,
+    evidence_digest: str,
+    supported_keyed_profiles: dict,
+    held_keys: dict,
+    trusted_comparisons: list,
+) -> str:
+    """Return content_equality ('verified' | 'mismatch' | 'unverified'); raise 'unsupported' for unknown commitment profiles."""
+    kind = commitment["kind"]
+    if kind == "digest":
+        return (
+            "verified"
+            if sha256_ref(candidate_bytes) == commitment["digest"]
+            else "mismatch"
+        )
+    if kind == "keyed":
+        prof = commitment["profile"]
+        if (
+            prof["id"] not in supported_keyed_profiles
+            or supported_keyed_profiles[prof["id"]] != prof["digest"]
+        ):
+            raise Refusal("unsupported")
+        krev = commitment["key_revision"]
+        key_lookup = (prof["id"], krev)
+        if key_lookup in held_keys:
+            expected_val = (
+                base64.urlsafe_b64encode(
+                    hmac.new(
+                        held_keys[key_lookup], candidate_bytes, hashlib.sha256
+                    ).digest()
+                )
+                .rstrip(b"=")
+                .decode("ascii")
+            )
+            return (
+                "verified"
+                if hmac.compare_digest(expected_val, commitment["value"])
+                else "mismatch"
+            )
+        cand_digest = sha256_ref(candidate_bytes)
+        for comp in trusted_comparisons:
+            if (
+                comp.get("candidate_digest") == cand_digest
+                and comp.get("profile") == prof
+                and comp.get("key_revision") == krev
+                and comp.get("commitment_value") == commitment["value"]
+                and comp.get("evidence_digest") == evidence_digest
+            ):
+                return "verified" if comp.get("matched") is True else "mismatch"
+        return "unverified"
+    raise Refusal("unsupported")
+
+
+def check_evidence_disposition_pairing(
+    decision_intent: dict | None = None,
+    *,
+    expected_request: dict | None = None,
+    expected_kind: str | None = None,
+    expected_companion_profile_digest: str | None = None,
+) -> None:
+    """Enforce closed bidirectional pairing across decision_kind, purpose, and subject.profile_id."""
+    is_ev_expected = expected_kind == "evidence_disposition"
+    is_ev_kind = (
+        decision_intent is not None
+        and decision_intent.get("decision_kind") == "evidence_disposition"
+    )
+    is_ev_dec_subj = (
+        decision_intent is not None
+        and decision_intent.get("subject", {}).get("profile_id")
+        == EVIDENCE_COMPANION_PROFILE_ID
+    )
+    is_ev_purpose = (
+        expected_request is not None
+        and expected_request.get("purpose") == "evidence_disposition"
+    )
+    is_ev_req_subj = (
+        expected_request is not None
+        and expected_request.get("subject", {}).get("profile_id")
+        == EVIDENCE_COMPANION_PROFILE_ID
+    )
+    if not (
+        is_ev_expected
+        or is_ev_kind
+        or is_ev_dec_subj
+        or is_ev_purpose
+        or is_ev_req_subj
+    ):
+        return
+
+    if expected_kind is not None:
+        require(expected_kind == "evidence_disposition", "stale_plan")
+    if decision_intent is not None:
+        require(is_ev_kind and is_ev_dec_subj, "stale_plan")
+        if expected_companion_profile_digest is not None:
+            require(
+                decision_intent["subject"].get("profile_digest")
+                == expected_companion_profile_digest,
+                "stale_plan",
+            )
+    if expected_request is not None:
+        require(is_ev_purpose and is_ev_req_subj, "stale_plan")
+        if expected_companion_profile_digest is not None:
+            require(
+                expected_request["subject"].get("profile_digest")
+                == expected_companion_profile_digest,
+                "stale_plan",
+            )
+
+
+def verify_evidence_disposition(
+    companion: dict,
+    request: dict,
+    decision_wire_bytes: bytes,
+    raw_evidence_bytes: bytes,
+    endpoint_establishment_bytes: bytes,
+    declared_intent_bytes: bytes,
+    candidate_content_bytes: bytes,
+    expected_audience: str,
+    expected_policy_ref: dict,
+    expected_companion_profile_digest: str,
+    now_iso: str,
+    acceptable_tuples: list,
+    registry_digest: str,
+    profiles: dict,
+    enrolled_keys: dict,
+    renderer_keys: set,
+    supported_evidence_profiles: dict,
+    supported_keyed_profiles: dict,
+    held_keys: dict,
+    trusted_comparisons: list,
+    approval_delegations: set,
+    require_established_actor_kind: bool = True,
+    revoked_keys: set | None = None,
+    consumed_decisions: set | None = None,
+) -> dict:
+    """Verify an evidence_disposition request, decision wire envelope, companion, and raw evidence bytes."""
+    require("countersignature_refs" not in companion, "stale_plan")
+    dec, raw_intent_bytes = extract_signed_member_wire_span(
+        decision_wire_bytes, "intent"
+    )
+    # Inbound unsigned assessment carries zero evidentiary weight and MUST be ignored/recomputed
+    dec = {k: v for k, v in dec.items() if k != "assessment"}
+    intent = dec["intent"]
+
+    # Mandatory policy_ref and bidirectional pairing across decision_kind, purpose, and subject.profile_id
+    check_evidence_disposition_pairing(
+        intent,
+        expected_request=request,
+        expected_kind="evidence_disposition",
+        expected_companion_profile_digest=expected_companion_profile_digest,
+    )
+
+    require(
+        "policy_ref" in request
+        and "policy_ref" in intent
+        and request["policy_ref"] == expected_policy_ref
+        and intent["policy_ref"] == expected_policy_ref,
+        "stale_plan",
+    )
+
+    # Whole-record decision_ref pin and framed subject_digest check
+    require(
+        sha256_ref(decision_wire_bytes) == companion["decision_ref"]["digest"]
+        and dec["decision_id"] == companion["decision_ref"]["id"],
+        "stale_plan",
+    )
+    expected_subj_digest = compute_evidence_subject_digest(companion)
+    require(
+        request["subject"]["subject_digest"] == expected_subj_digest
+        and intent["subject"]["subject_digest"] == expected_subj_digest,
+        "stale_plan",
+    )
+
+    # Request freshness and cryptographic decision signature verification
+    now_dt = parse_utc(now_iso, "request_expired")
+    req_issued = parse_utc(request["issued_at"], "request_expired")
+    req_expires = parse_utc(request["expires_at"], "request_expired")
+    require(
+        req_issued < req_expires and req_issued <= now_dt < req_expires,
+        "request_expired",
+    )
+
+    verified_actor, obs_tuple, signed_digest = verify_decision(
+        dec,
+        raw_intent_bytes,
+        expected_audience,
+        now_iso,
+        acceptable_tuples,
+        registry_digest,
+        profiles,
+        enrolled_keys,
+        renderer_keys,
+        revoked_keys=revoked_keys,
+        consumed_decisions=consumed_decisions,
+        require_allow=False,
+        expected_request=request,
+        expected_kind="evidence_disposition",
+        approval_delegations=approval_delegations,
+    )
+
+    key_id = dec["proof"].get("key_id") or dec["proof"].get("credential_id")
+    deciding_actor_kind = derive_deciding_actor_kind(
+        dec["signer_profile"]["id"], enrolled_keys[key_id]
+    )
+    if require_established_actor_kind:
+        require(deciding_actor_kind in ("human", "service"), "wrong_principal")
+
+    outcome = intent["outcome"]
+    # Asymmetric no_decision rule Part 1: signed no_decision suffices immediately to refuse allow
+    if outcome == "allow" and companion["result_class"] == "no_decision":
+        raise Refusal("evidence_unsatisfied")
+
+    # Offline raw evidence digest, endpoint_establishment applicability, and pre-evaluation declared_intent checks
+    recomputed_ev_digest = sha256_ref(raw_evidence_bytes)
+    require(recomputed_ev_digest == companion["evidence_digest"], "stale_plan")
+
+    require(
+        sha256_ref(endpoint_establishment_bytes)
+        == companion["endpoint_establishment"]["digest"],
+        "stale_plan",
+    )
+    est_doc = strict_load(endpoint_establishment_bytes)
+    est_issued = parse_utc(est_doc["issued_at"], "stale_plan")
+    est_expires = parse_utc(est_doc["expires_at"], "stale_plan")
+    require(
+        est_doc.get("audience") == expected_audience
+        and est_doc.get("policy_ref") == expected_policy_ref
+        and est_issued < est_expires,
+        "stale_plan",
+    )
+
+    require(
+        sha256_ref(declared_intent_bytes) == companion["declared_intent"]["digest"],
+        "stale_plan",
+    )
+    d_intent_doc = strict_load(declared_intent_bytes)
+    intent_fixed_dt = parse_utc(d_intent_doc["fixed_at"], "stale_plan")
+    require(d_intent_doc.get("action") == companion["action"], "stale_plan")
+
+    # Offline extraction under receiver-pinned evidence_profile
+    ev_prof = companion["evidence_profile"]
+    if (
+        ev_prof["id"] not in supported_evidence_profiles
+        or supported_evidence_profiles[ev_prof["id"]]["digest"] != ev_prof["digest"]
+    ):
+        raise Refusal("unsupported")
+    extractor = supported_evidence_profiles[ev_prof["id"]]["extract"]
+    extracted = extractor(raw_evidence_bytes)
+    eval_dt = parse_utc(extracted["evaluated_at"], "stale_plan")
+    require(
+        est_issued <= eval_dt < est_expires and intent_fixed_dt <= eval_dt,
+        "stale_plan",
+    )
+
+    # Duplicate commitment consistency across companion, extracted evidence, and pre-evaluation declared_intent
+    extracted_comm = extracted.get("content_commitment")
+    direct_comm = companion.get("content_commitment")
+    require(extracted_comm is not None or direct_comm is not None, "stale_plan")
+    if extracted_comm is not None and direct_comm is not None:
+        require(extracted_comm == direct_comm, "stale_plan")
+    authoritative_comm = direct_comm if direct_comm is not None else extracted_comm
+    require(
+        "content_commitment" in d_intent_doc
+        and d_intent_doc["content_commitment"] == authoritative_comm,
+        "stale_plan",
+    )
+
+    # Asymmetric no_decision rule Part 2: offline result_class verification
+    if outcome == "allow":
+        require(
+            extracted["result_class"] == "affirmative"
+            and companion["result_class"] == "affirmative",
+            "evidence_unsatisfied",
+        )
+    else:
+        require(
+            extracted["result_class"] == companion["result_class"],
+            "stale_plan",
+        )
+
+    content_equality = evaluate_content_commitment(
+        authoritative_comm,
+        candidate_content_bytes,
+        recomputed_ev_digest,
+        supported_keyed_profiles,
+        held_keys,
+        trusted_comparisons,
+    )
+    if content_equality == "mismatch":
+        raise Refusal("stale_plan")
+    if content_equality == "unverified":
+        raise Refusal("insufficient_evidence")
+
+    return {
+        "eligible": outcome == "allow",
+        "outcome": outcome,
+        "verified_actor": verified_actor,
+        "deciding_actor_kind": deciding_actor_kind,
+        "content_equality": content_equality,
+        "assurance": obs_tuple,
+        "signed_digest": signed_digest,
+    }
+
+
+def run_canondocs_jcs_crosstest(
+    jcs_objects: list[tuple[str, object]],
+    *,
+    canondocs_bin_override: str | None = None,
+    in_ci_override: bool | None = None,
+) -> tuple[str, int]:
+    """Cross-test canonical JSON bytes against scripts/rfc8785-canonicalize.py and pinned canondocs 0.2.0."""
+    with tempfile.TemporaryDirectory() as jcs_tmp_dir:
+        in_path = pathlib.Path(jcs_tmp_dir) / "input.json"
+        for label, obj in jcs_objects:
+            want = jcs_canonical(obj)
+            in_path.write_bytes(
+                json.dumps(obj, indent=2, ensure_ascii=False).encode("utf-8")
+            )
+            res_wit = subprocess.run(
+                [sys.executable, str(RFC8785_SCRIPT), str(in_path)],
+                capture_output=True,
+                timeout=15,
+            )
+            require(
+                res_wit.returncode == 0 and res_wit.stdout == want,
+                f"rfc8785_witness_mismatch:{label}",
+            )
+
+        in_ci = (
+            in_ci_override
+            if in_ci_override is not None
+            else (
+                os.environ.get("CI", "").strip().lower() in ("1", "true")
+                or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
+            )
+        )
+        if canondocs_bin_override is not None:
+            canondocs_bin = canondocs_bin_override or None
+        else:
+            canondocs_bin = os.environ.get(
+                "THREELEAPS_CRUCIBLE_CANONDOCS_BIN"
+            ) or shutil.which("canondocs")
+
+        if not canondocs_bin:
+            if in_ci:
+                raise Refusal("canondocs_missing_in_ci")
+            print(
+                f"SKIPPED: canondocs {PINNED_CANONDOCS_VERSION} JCS cross-test "
+                "(binary not installed locally; required in CI)",
+                file=sys.stderr,
+            )
+            return "skipped", 0
+
+        canondocs_cmd = (
+            [sys.executable, canondocs_bin]
+            if canondocs_bin.endswith(".py")
+            else [canondocs_bin]
+        )
+        ver_proc = subprocess.run(
+            [*canondocs_cmd, "version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+        )
+        got_ver = ver_proc.stdout.splitlines()[0].strip() if ver_proc.stdout else ""
+        require(
+            ver_proc.returncode == 0
+            and got_ver == f"canondocs {PINNED_CANONDOCS_VERSION}",
+            f"canondocs_version_mismatch:{got_ver}",
+        )
+
+        checked = 0
+        for label, obj in jcs_objects:
+            want = jcs_canonical(obj)
+            in_path.write_bytes(
+                json.dumps(obj, indent=2, ensure_ascii=False).encode("utf-8")
+            )
+            proc = subprocess.run(
+                [*canondocs_cmd, "jcs", str(in_path)],
+                capture_output=True,
+                timeout=15,
+            )
+            require(
+                proc.returncode == 0 and proc.stdout == want,
+                f"canondocs_jcs_mismatch:{label}",
+            )
+            checked += 1
+    return "verified", checked
+
+
 def shape_file(schema_path: pathlib.Path, data_path: pathlib.Path) -> bool:
     res = subprocess.run(
         [
@@ -561,6 +1002,11 @@ def verify_decision(
     intent = decision["intent"]
     require(decision["decision_id"] == intent["decision_id"], "wrong_principal")
     require(intent["audience"] == expected_audience, "audience_mismatch")
+    check_evidence_disposition_pairing(
+        intent,
+        expected_request=expected_request,
+        expected_kind=expected_kind,
+    )
     if expected_kind is not None:
         require(intent["decision_kind"] == expected_kind, "wrong_principal")
     if require_allow:
@@ -628,8 +1074,14 @@ def verify_review_companion(
     )
     dec = strict_load(decision_bytes)
     require(dec["decision_id"] == companion["decision_ref"]["id"], "stale_plan")
+    check_evidence_disposition_pairing(
+        dec["intent"],
+        expected_kind="review_disposition",
+    )
     require(
-        dec["intent"]["subject"]["subject_digest"] == expected_subj_digest, "stale_plan"
+        dec["intent"]["subject"].get("profile_id") == "review-decision-companion/v0"
+        and dec["intent"]["subject"]["subject_digest"] == expected_subj_digest,
+        "stale_plan",
     )
     seat_actor, _, _ = verify_decision(
         dec,
@@ -665,8 +1117,14 @@ def verify_review_companion(
         require(sha256_ref(cbytes) == cref["digest"], "stale_plan")
         cdec = strict_load(cbytes)
         require(cdec["decision_id"] == cid, "stale_plan")
+        check_evidence_disposition_pairing(
+            cdec["intent"],
+            expected_kind="review_countersignature",
+        )
         require(
-            cdec["intent"]["subject"]["subject_digest"] == expected_subj_digest,
+            cdec["intent"]["subject"].get("profile_id")
+            == "review-decision-companion/v0"
+            and cdec["intent"]["subject"]["subject_digest"] == expected_subj_digest,
             "stale_plan",
         )
         human_actor, _, _ = verify_decision(
@@ -984,6 +1442,11 @@ def _check_current_eligibility(
 
     require(c["policy_ref"] == trusted_policy["policy_ref"], "stale_plan")
     require(gp["audience"] == state["audience"], "audience_mismatch")
+    check_evidence_disposition_pairing(
+        decision["intent"] if decision is not None else None,
+        expected_request=request,
+        expected_kind="action_grant_confirmation",
+    )
     require(gid not in state["revoked_grants"], "grant_revoked")
 
     catalog = trusted_policy["operation_catalog"]
@@ -1599,6 +2062,26 @@ def main():
             AD_BASE / "examples/review-decision-companion.json",
         ),
         (
+            AD_BASE / "approval-request.schema.json",
+            AD_BASE / "examples/approval-request-evidence.json",
+        ),
+        (
+            AD_BASE / "approval-decision.schema.json",
+            AD_BASE / "examples/approval-decision-evidence-human.json",
+        ),
+        (
+            AD_BASE / "approval-decision.schema.json",
+            AD_BASE / "examples/approval-decision-evidence-service.json",
+        ),
+        (
+            AD_BASE / "evidence-decision-companion.schema.json",
+            AD_BASE / "examples/evidence-decision-companion-digest.json",
+        ),
+        (
+            AD_BASE / "evidence-decision-companion.schema.json",
+            AD_BASE / "examples/evidence-decision-companion-keyed.json",
+        ),
+        (
             AD_BASE / "policy-exception.schema.json",
             AD_BASE / "examples/policy-exception.json",
         ),
@@ -1748,6 +2231,36 @@ def main():
             AG_BASE
             / "rejects/schema/reject-action-grant--sk-ssh-self-declared-flags.json",
         ),
+        (
+            AD_BASE / "approval-decision.schema.json",
+            AD_BASE
+            / "rejects/schema/reject-approval-decision--evidence-missing-policy.json",
+        ),
+        (
+            AD_BASE / "approval-decision.schema.json",
+            AD_BASE
+            / "rejects/schema/reject-approval-decision--intent-self-declared-actor-kind.json",
+        ),
+        (
+            AD_BASE / "approval-decision.schema.json",
+            AD_BASE
+            / "rejects/schema/reject-approval-decision--evidence-assessment-missing-actor-kind.json",
+        ),
+        (
+            AD_BASE / "approval-request.schema.json",
+            AD_BASE
+            / "rejects/schema/reject-approval-request--evidence-missing-policy.json",
+        ),
+        (
+            AD_BASE / "evidence-decision-companion.schema.json",
+            AD_BASE
+            / "rejects/schema/reject-evidence-companion--with-countersignatures.json",
+        ),
+        (
+            AD_BASE / "evidence-decision-companion.schema.json",
+            AD_BASE
+            / "rejects/schema/reject-evidence-companion--keyed-with-raw-key.json",
+        ),
     ]
     for sch, dat in reject_pairs:
         require(not shape_file(sch, dat), "schema_reject_accepted:" + dat.name)
@@ -1769,6 +2282,11 @@ def main():
         "scope": "example-org",
     }
     seat_grantee = {"id": "session-seat-01", "kind": "seat", "scope": "example-org"}
+    ev_service = {
+        "id": "evidence-gate-service-01",
+        "kind": "service",
+        "scope": "example-org",
+    }
 
     enrolled = {
         "sk-key-alice-01": {"principal": alice, "key_custody": "hardware-backed"},
@@ -1782,6 +2300,10 @@ def main():
             "key_custody": "hardware-backed",
         },
         "seat-key-arch-01": {"principal": arch_seat, "key_custody": "os-managed"},
+        "svc-key-evidence-gate-01": {
+            "principal": ev_service,
+            "key_custody": "os-managed",
+        },
     }
     renderer_keys = {"renderer-ui-key-01"}
 
@@ -4376,7 +4898,1216 @@ def main():
         exercised,
     )
 
-    # 5. Assert documented refusal reasons parity across both standards
+    # 5. Evidence disposition (evidence_disposition) controls, framed JCS preimage cross-test,
+    #    bidirectional pairing, deciding_actor_kind, content_equality, and asymmetric no_decision rules
+    ev_comp_schema_digest = sha256_ref(EVIDENCE_COMPANION_SCHEMA.read_bytes())
+    require(
+        ev_comp_schema_digest
+        == ad_vec_manifest["companion_profiles"][EVIDENCE_COMPANION_PROFILE_ID][
+            "exact_file_digest"
+        ],
+        "evidence_companion_schema_digest_mismatch",
+    )
+
+    ev_policy_ref = {
+        "id": "policy-evidence-release-v1",
+        "digest": "sha256:" + "12" * 32,
+    }
+    ev_prof_digest_pin = {
+        "id": "content-inspection-report/v1",
+        "digest": "sha256:" + "a1" * 32,
+    }
+    ev_prof_keyed_pin = {
+        "id": "keyed-content-evaluation/v1",
+        "digest": "sha256:" + "a2" * 32,
+    }
+    keyed_comm_prof_pin = {
+        "id": "hmac-sha256-content-commitment/v1",
+        "digest": "sha256:" + "b1" * 32,
+    }
+    candidate_bytes_1 = b"immutable-release-bundle-payload-v1\n"
+    candidate_digest_1 = sha256_ref(candidate_bytes_1)
+    key_rev_1 = "krev-2026-q4-01"
+    key_secret_1 = b"synth-commitment-key-2026-q4-01"
+    keyed_val_1 = (
+        base64.urlsafe_b64encode(
+            hmac.new(key_secret_1, candidate_bytes_1, hashlib.sha256).digest()
+        )
+        .rstrip(b"=")
+        .decode("ascii")
+    )
+
+    endpoint_est_bytes = jcs_canonical(
+        {
+            "audience": "evidence-gate-prod",
+            "evaluator_build": "inspector-2.4.0",
+            "evaluator_id": "inspector-node-01",
+            "expires_at": "2026-12-03T00:00:00Z",
+            "issued_at": "2026-12-01T00:00:00Z",
+            "policy_ref": ev_policy_ref,
+        }
+    )
+    declared_intent_digest_bytes = jcs_canonical(
+        {
+            "action": "artifact.promote",
+            "content_commitment": {"kind": "digest", "digest": candidate_digest_1},
+            "destination": "catalog-public",
+            "fixed_at": "2026-12-02T14:00:00Z",
+        }
+    )
+    declared_intent_keyed_bytes = jcs_canonical(
+        {
+            "action": "artifact.export",
+            "content_commitment": {
+                "kind": "keyed",
+                "key_revision": key_rev_1,
+                "profile": keyed_comm_prof_pin,
+                "value": keyed_val_1,
+            },
+            "destination": "partner-export-zone",
+            "fixed_at": "2026-12-02T14:00:00Z",
+        }
+    )
+    raw_ev_affirm_digest = jcs_canonical(
+        {
+            "content_commitment": {"kind": "digest", "digest": candidate_digest_1},
+            "evaluated_at": "2026-12-02T14:01:00Z",
+            "profile_id": ev_prof_digest_pin["id"],
+            "result_class": "affirmative",
+        }
+    )
+    raw_ev_negative_keyed = jcs_canonical(
+        {
+            "content_commitment": {
+                "kind": "keyed",
+                "key_revision": key_rev_1,
+                "profile": keyed_comm_prof_pin,
+                "value": keyed_val_1,
+            },
+            "evaluated_at": "2026-12-02T14:01:00Z",
+            "profile_id": ev_prof_keyed_pin["id"],
+            "result_class": "negative",
+        }
+    )
+
+    def _extract_json_ev(expected_pid: str):
+        def _run(raw_b: bytes) -> dict:
+            doc = strict_load(raw_b)
+            require(doc.get("profile_id") == expected_pid, "stale_plan")
+            return {
+                "result_class": doc["result_class"],
+                "evaluated_at": doc["evaluated_at"],
+                "content_commitment": doc["content_commitment"],
+            }
+
+        return _run
+
+    supported_ev_profiles = {
+        ev_prof_digest_pin["id"]: {
+            "digest": ev_prof_digest_pin["digest"],
+            "extract": _extract_json_ev(ev_prof_digest_pin["id"]),
+        },
+        ev_prof_keyed_pin["id"]: {
+            "digest": ev_prof_keyed_pin["digest"],
+            "extract": _extract_json_ev(ev_prof_keyed_pin["id"]),
+        },
+    }
+    supported_keyed_profiles = {
+        keyed_comm_prof_pin["id"]: keyed_comm_prof_pin["digest"]
+    }
+    held_keys_full = {(keyed_comm_prof_pin["id"], key_rev_1): key_secret_1}
+    ev_delegations = {
+        (principal_key(alice), "evidence-gate-prod", "evidence_disposition"),
+        (principal_key(ev_service), "evidence-gate-prod", "evidence_disposition"),
+        (principal_key(arch_seat), "evidence-gate-prod", "evidence_disposition"),
+    }
+    ev_all_tuples = hw_uv_tuples + seat_tuples
+
+    req_ev_ex = strict_load(
+        (AD_BASE / "examples/approval-request-evidence.json").read_bytes()
+    )
+    comp_ev_digest_ex = strict_load(
+        (AD_BASE / "examples/evidence-decision-companion-digest.json").read_bytes()
+    )
+    comp_ev_keyed_deny_ex = strict_load(
+        (AD_BASE / "examples/evidence-decision-companion-keyed.json").read_bytes()
+    )
+    wire_human_allow = (
+        ad_vec_dir / "approval-decision-evidence-human-allow.canonical.ndjson"
+    ).read_bytes()
+    wire_svc_deny = (
+        ad_vec_dir / "approval-decision-evidence-service-deny.canonical.ndjson"
+    ).read_bytes()
+
+    # Cross-test framed JCS projections against scripts/rfc8785-canonicalize.py and pinned canondocs 0.2.0
+    jcs_crosstest_targets = [
+        (
+            "evidence-companion-digest-proj",
+            evidence_subject_projection(comp_ev_digest_ex),
+        ),
+        (
+            "evidence-companion-keyed-proj",
+            evidence_subject_projection(comp_ev_keyed_deny_ex),
+        ),
+        (
+            "evidence-human-allow-intent",
+            strict_load(wire_human_allow)["intent"],
+        ),
+        (
+            "evidence-svc-deny-intent",
+            strict_load(wire_svc_deny)["intent"],
+        ),
+    ]
+    canondocs_status, canondocs_vectors = run_canondocs_jcs_crosstest(
+        jcs_crosstest_targets
+    )
+    # Self-controls on canondocs CI requirement and version pin
+    ci_missing_caught = False
+    try:
+        run_canondocs_jcs_crosstest(
+            jcs_crosstest_targets[:1],
+            canondocs_bin_override="",
+            in_ci_override=True,
+        )
+    except Refusal as err:
+        ci_missing_caught = str(err) == "canondocs_missing_in_ci"
+    require(ci_missing_caught, "canondocs_ci_missing_self_control_failed")
+    with tempfile.TemporaryDirectory() as mock_cd_dir:
+        mock_cd = pathlib.Path(mock_cd_dir) / "canondocs_mock.py"
+        mock_cd.write_text(
+            "import sys\n"
+            "if sys.argv[1:] == ['version']:\n"
+            "    print('canondocs 0.1.9')\n"
+            "    sys.exit(0)\n"
+            "sys.exit(1)\n",
+            encoding="utf-8",
+        )
+        ver_mismatch_caught = False
+        try:
+            run_canondocs_jcs_crosstest(
+                jcs_crosstest_targets[:1],
+                canondocs_bin_override=str(mock_cd),
+                in_ci_override=False,
+            )
+        except Refusal as err:
+            ver_mismatch_caught = str(err).startswith("canondocs_version_mismatch:")
+        require(ver_mismatch_caught, "canondocs_version_pin_self_control_failed")
+
+    # Positive 1: Human sk-ssh/v0 allow with digest commitment -> deciding_actor_kind == "human", content_equality == "verified"
+    comp_human_wire = copy.deepcopy(comp_ev_digest_ex)
+    comp_human_wire["decision_ref"]["digest"] = sha256_ref(wire_human_allow)
+    res_human_ok = verify_evidence_disposition(
+        comp_human_wire,
+        req_ev_ex,
+        wire_human_allow,
+        raw_ev_affirm_digest,
+        endpoint_est_bytes,
+        declared_intent_digest_bytes,
+        candidate_bytes_1,
+        "evidence-gate-prod",
+        ev_policy_ref,
+        ev_comp_schema_digest,
+        "2026-12-02T14:04:00Z",
+        ev_all_tuples,
+        reg_digest,
+        profiles,
+        enrolled,
+        renderer_keys,
+        supported_ev_profiles,
+        supported_keyed_profiles,
+        held_keys_full,
+        [],
+        ev_delegations,
+    )
+    require(
+        res_human_ok["eligible"] is True
+        and res_human_ok["outcome"] == "allow"
+        and res_human_ok["deciding_actor_kind"] == "human"
+        and res_human_ok["content_equality"] == "verified",
+        "evidence_human_allow_failed",
+    )
+    # decision_ref sits outside subject_digest preimage (changing decision_ref.digest does not alter subject_digest)
+    require(
+        compute_evidence_subject_digest(comp_human_wire)
+        == compute_evidence_subject_digest(comp_ev_digest_ex)
+        and sha256_ref(jcs_canonical(comp_human_wire))
+        != compute_evidence_subject_digest(comp_human_wire),
+        "evidence_subject_preimage_framing_mismatch",
+    )
+
+    # Positive 2: Service machine-ed25519/v0 deny over result_class == "negative"
+    comp_svc_deny_wire = copy.deepcopy(comp_ev_keyed_deny_ex)
+    comp_svc_deny_wire["decision_ref"]["digest"] = sha256_ref(wire_svc_deny)
+    dec_svc_deny_doc = strict_load(wire_svc_deny)
+    req_svc_deny = {
+        "capabilities": ["contract: approval-decision/v0"],
+        "v": 0,
+        "request_id": dec_svc_deny_doc["intent"]["request_id"],
+        "dedupe_key": "dedupe-req-ev-20261202-0002",
+        "idempotency_key": "idem-ev-20261202-0002-abcdef",
+        "audience": "evidence-gate-prod",
+        "purpose": "evidence_disposition",
+        "subject": copy.deepcopy(dec_svc_deny_doc["intent"]["subject"]),
+        "intended_approver": ev_service,
+        "policy_ref": ev_policy_ref,
+        "challenge": dec_svc_deny_doc["intent"]["challenge"],
+        "issued_at": "2026-12-02T14:04:00Z",
+        "expires_at": "2026-12-02T14:19:00Z",
+        "request_fingerprint": dec_svc_deny_doc["intent"]["request_fingerprint"],
+    }
+    res_svc_deny = verify_evidence_disposition(
+        comp_svc_deny_wire,
+        req_svc_deny,
+        wire_svc_deny,
+        raw_ev_negative_keyed,
+        endpoint_est_bytes,
+        declared_intent_keyed_bytes,
+        candidate_bytes_1,
+        "evidence-gate-prod",
+        ev_policy_ref,
+        ev_comp_schema_digest,
+        "2026-12-02T14:05:00Z",
+        ev_all_tuples,
+        reg_digest,
+        profiles,
+        enrolled,
+        renderer_keys,
+        supported_ev_profiles,
+        supported_keyed_profiles,
+        held_keys_full,
+        [],
+        ev_delegations,
+    )
+    require(
+        res_svc_deny["eligible"] is False
+        and res_svc_deny["outcome"] == "deny"
+        and res_svc_deny["deciding_actor_kind"] == "service"
+        and res_svc_deny["content_equality"] == "verified",
+        "evidence_service_deny_failed",
+    )
+
+    # Semantic vectors from wire-and-registry-vectors.json:
+    # (1) explicit allow over no_decision -> evidence_unsatisfied
+    # (2) validly signed false affirmative over unchanged no_decision raw evidence -> evidence_unsatisfied
+    # (3) service allow with keyed commitment (verified via held key AND via context-bound independent comparison)
+    sem_vecs = {
+        v["id"]: v for v in ad_vec_manifest["evidence_disposition_semantic_vectors"]
+    }
+    for neg_id in (
+        "explicit-allow-over-no-decision",
+        "signed-false-affirmative-over-unchanged-no-decision-evidence",
+    ):
+        sv = sem_vecs[neg_id]
+        sv_wire = (ad_vec_dir / sv["decision_wire_file"]).read_bytes()
+        expect_refusal(
+            lambda s=sv, sw=sv_wire: verify_evidence_disposition(
+                s["companion"],
+                s["request"],
+                sw,
+                s["raw_evidence_utf8"].encode("utf-8"),
+                endpoint_est_bytes,
+                declared_intent_digest_bytes,
+                candidate_bytes_1,
+                "evidence-gate-prod",
+                ev_policy_ref,
+                ev_comp_schema_digest,
+                "2026-12-02T14:06:00Z",
+                ev_all_tuples,
+                reg_digest,
+                profiles,
+                enrolled,
+                renderer_keys,
+                supported_ev_profiles,
+                supported_keyed_profiles,
+                held_keys_full,
+                [],
+                ev_delegations,
+            ),
+            sv["expected_refusal"],
+            exercised,
+        )
+
+    sv_keyed = sem_vecs["service-allow-keyed-commitment"]
+    sv_keyed_wire = (ad_vec_dir / sv_keyed["decision_wire_file"]).read_bytes()
+    sv_keyed_raw_ev = sv_keyed["raw_evidence_utf8"].encode("utf-8")
+
+    # Keyed commitment WITHOUT key and WITHOUT independent comparison -> content_equality: "unverified" -> insufficient_evidence
+    expect_refusal(
+        lambda: verify_evidence_disposition(
+            sv_keyed["companion"],
+            sv_keyed["request"],
+            sv_keyed_wire,
+            sv_keyed_raw_ev,
+            endpoint_est_bytes,
+            declared_intent_keyed_bytes,
+            candidate_bytes_1,
+            "evidence-gate-prod",
+            ev_policy_ref,
+            ev_comp_schema_digest,
+            "2026-12-02T14:06:00Z",
+            ev_all_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            supported_ev_profiles,
+            supported_keyed_profiles,
+            {},
+            [],
+            ev_delegations,
+        ),
+        "insufficient_evidence",
+        exercised,
+    )
+
+    # Inbound unsigned assessment claiming content_equality=="verified" on unverified wire envelope carries zero weight -> still insufficient_evidence
+    dec_forged_assess = strict_load(sv_keyed_wire)
+    dec_forged_assess["assessment"] = {
+        "verified_actor": ev_service,
+        "deciding_actor_kind": "service",
+        "key_custody": "software",
+        "user_presence": "not_applicable",
+        "user_verification": "not_applicable",
+        "content_equality": "verified",
+        "assessed_at": "2026-12-02T14:05:59Z",
+    }
+    wire_forged_assess = jcs_canonical(dec_forged_assess) + b"\n"
+    comp_forged_assess = copy.deepcopy(sv_keyed["companion"])
+    comp_forged_assess["decision_ref"]["digest"] = sha256_ref(wire_forged_assess)
+    expect_refusal(
+        lambda: verify_evidence_disposition(
+            comp_forged_assess,
+            sv_keyed["request"],
+            wire_forged_assess,
+            sv_keyed_raw_ev,
+            endpoint_est_bytes,
+            declared_intent_keyed_bytes,
+            candidate_bytes_1,
+            "evidence-gate-prod",
+            ev_policy_ref,
+            ev_comp_schema_digest,
+            "2026-12-02T14:06:00Z",
+            ev_all_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            supported_ev_profiles,
+            supported_keyed_profiles,
+            {},
+            [],
+            ev_delegations,
+        ),
+        "insufficient_evidence",
+        exercised,
+    )
+
+    # Keyed commitment WITHOUT key, WITH valid context-bound independent comparison -> content_equality: "verified"
+    valid_indep_comp = {
+        "candidate_digest": candidate_digest_1,
+        "profile": keyed_comm_prof_pin,
+        "key_revision": key_rev_1,
+        "commitment_value": keyed_val_1,
+        "evidence_digest": sha256_ref(sv_keyed_raw_ev),
+        "matched": True,
+    }
+    res_keyed_indep = verify_evidence_disposition(
+        sv_keyed["companion"],
+        sv_keyed["request"],
+        sv_keyed_wire,
+        sv_keyed_raw_ev,
+        endpoint_est_bytes,
+        declared_intent_keyed_bytes,
+        candidate_bytes_1,
+        "evidence-gate-prod",
+        ev_policy_ref,
+        ev_comp_schema_digest,
+        "2026-12-02T14:06:00Z",
+        ev_all_tuples,
+        reg_digest,
+        profiles,
+        enrolled,
+        renderer_keys,
+        supported_ev_profiles,
+        supported_keyed_profiles,
+        {},
+        [valid_indep_comp],
+        ev_delegations,
+    )
+    require(
+        res_keyed_indep["eligible"] is True
+        and res_keyed_indep["deciding_actor_kind"] == "service"
+        and res_keyed_indep["content_equality"] == "verified",
+        "keyed_independent_comparison_failed",
+    )
+
+    # Replay of valid independent comparison against substituted candidate bytes -> unverified / insufficient_evidence
+    expect_refusal(
+        lambda: verify_evidence_disposition(
+            sv_keyed["companion"],
+            sv_keyed["request"],
+            sv_keyed_wire,
+            sv_keyed_raw_ev,
+            endpoint_est_bytes,
+            declared_intent_keyed_bytes,
+            b"substituted-other-payload-bytes\n",
+            "evidence-gate-prod",
+            ev_policy_ref,
+            ev_comp_schema_digest,
+            "2026-12-02T14:06:00Z",
+            ev_all_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            supported_ev_profiles,
+            supported_keyed_profiles,
+            {},
+            [valid_indep_comp],
+            ev_delegations,
+        ),
+        "insufficient_evidence",
+        exercised,
+    )
+
+    # Replay of independent comparison from a different evidence_digest context -> insufficient_evidence
+    replayed_other_ctx = dict(valid_indep_comp, evidence_digest="sha256:" + "99" * 32)
+    expect_refusal(
+        lambda: verify_evidence_disposition(
+            sv_keyed["companion"],
+            sv_keyed["request"],
+            sv_keyed_wire,
+            sv_keyed_raw_ev,
+            endpoint_est_bytes,
+            declared_intent_keyed_bytes,
+            candidate_bytes_1,
+            "evidence-gate-prod",
+            ev_policy_ref,
+            ev_comp_schema_digest,
+            "2026-12-02T14:06:00Z",
+            ev_all_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            supported_ev_profiles,
+            supported_keyed_profiles,
+            {},
+            [replayed_other_ctx],
+            ev_delegations,
+        ),
+        "insufficient_evidence",
+        exercised,
+    )
+
+    # Substituted candidate bytes when verifier holds the key -> content_equality: "mismatch" -> stale_plan
+    expect_refusal(
+        lambda: verify_evidence_disposition(
+            sv_keyed["companion"],
+            sv_keyed["request"],
+            sv_keyed_wire,
+            sv_keyed_raw_ev,
+            endpoint_est_bytes,
+            declared_intent_keyed_bytes,
+            b"substituted-other-payload-bytes\n",
+            "evidence-gate-prod",
+            ev_policy_ref,
+            ev_comp_schema_digest,
+            "2026-12-02T14:06:00Z",
+            ev_all_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            supported_ev_profiles,
+            supported_keyed_profiles,
+            held_keys_full,
+            [],
+            ev_delegations,
+        ),
+        "stale_plan",
+        exercised,
+    )
+
+    # Wrong key_revision (verifier holds a different secret under krev-2026-q4-01 or commitment claims wrong revision) -> mismatch -> stale_plan
+    wrong_key_held = {(keyed_comm_prof_pin["id"], key_rev_1): b"wrong-rotated-secret"}
+    expect_refusal(
+        lambda: verify_evidence_disposition(
+            sv_keyed["companion"],
+            sv_keyed["request"],
+            sv_keyed_wire,
+            sv_keyed_raw_ev,
+            endpoint_est_bytes,
+            declared_intent_keyed_bytes,
+            candidate_bytes_1,
+            "evidence-gate-prod",
+            ev_policy_ref,
+            ev_comp_schema_digest,
+            "2026-12-02T14:06:00Z",
+            ev_all_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            supported_ev_profiles,
+            supported_keyed_profiles,
+            wrong_key_held,
+            [],
+            ev_delegations,
+        ),
+        "stale_plan",
+        exercised,
+    )
+
+    # Unsupported evidence_profile and unsupported keyed commitment profile -> unsupported
+    expect_refusal(
+        lambda: verify_evidence_disposition(
+            comp_human_wire,
+            req_ev_ex,
+            wire_human_allow,
+            raw_ev_affirm_digest,
+            endpoint_est_bytes,
+            declared_intent_digest_bytes,
+            candidate_bytes_1,
+            "evidence-gate-prod",
+            ev_policy_ref,
+            ev_comp_schema_digest,
+            "2026-12-02T14:04:00Z",
+            ev_all_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            {},
+            supported_keyed_profiles,
+            held_keys_full,
+            [],
+            ev_delegations,
+        ),
+        "unsupported",
+        exercised,
+    )
+    expect_refusal(
+        lambda: verify_evidence_disposition(
+            sv_keyed["companion"],
+            sv_keyed["request"],
+            sv_keyed_wire,
+            sv_keyed_raw_ev,
+            endpoint_est_bytes,
+            declared_intent_keyed_bytes,
+            candidate_bytes_1,
+            "evidence-gate-prod",
+            ev_policy_ref,
+            ev_comp_schema_digest,
+            "2026-12-02T14:06:00Z",
+            ev_all_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            supported_ev_profiles,
+            {},
+            held_keys_full,
+            [],
+            ev_delegations,
+        ),
+        "unsupported",
+        exercised,
+    )
+
+    # Wrong audience -> audience_mismatch
+    expect_refusal(
+        lambda: verify_evidence_disposition(
+            comp_human_wire,
+            req_ev_ex,
+            wire_human_allow,
+            raw_ev_affirm_digest,
+            endpoint_est_bytes,
+            declared_intent_digest_bytes,
+            candidate_bytes_1,
+            "other-gate-audience",
+            ev_policy_ref,
+            ev_comp_schema_digest,
+            "2026-12-02T14:04:00Z",
+            ev_all_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            supported_ev_profiles,
+            supported_keyed_profiles,
+            held_keys_full,
+            [],
+            ev_delegations,
+        ),
+        "audience_mismatch",
+        exercised,
+    )
+
+    # Pre-evaluation declared_intent missing content_commitment or carrying mismatched content_commitment -> stale_plan
+    for bad_intent_doc in (
+        {
+            "action": "artifact.promote",
+            "destination": "catalog-public",
+            "fixed_at": "2026-12-02T14:00:00Z",
+        },
+        {
+            "action": "artifact.promote",
+            "content_commitment": {"kind": "digest", "digest": "sha256:" + "dd" * 32},
+            "destination": "catalog-public",
+            "fixed_at": "2026-12-02T14:00:00Z",
+        },
+    ):
+        bad_intent_bytes = jcs_canonical(bad_intent_doc)
+        comp_bad_intent = copy.deepcopy(comp_ev_digest_ex)
+        comp_bad_intent["declared_intent"]["digest"] = sha256_ref(bad_intent_bytes)
+        req_bad_intent = copy.deepcopy(req_ev_ex)
+        req_bad_intent["subject"]["subject_digest"] = compute_evidence_subject_digest(
+            comp_bad_intent
+        )
+        req_bad_intent["request_fingerprint"] = compute_request_fingerprint(
+            req_bad_intent
+        )
+        dec_bad_intent = strict_load(wire_human_allow)
+        dec_bad_intent["intent"]["subject"] = copy.deepcopy(req_bad_intent["subject"])
+        dec_bad_intent["intent"]["request_fingerprint"] = req_bad_intent[
+            "request_fingerprint"
+        ]
+        dec_bad_intent["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+            domain_digest("3leaps.approval-decision.v0", dec_bad_intent["intent"]),
+            "3leaps-approval-decision",
+            "sk-key-alice-01",
+            SK_SSH_FLAG_UP | SK_SSH_FLAG_UV,
+        )
+        wire_bad_intent = jcs_canonical(dec_bad_intent) + b"\n"
+        comp_bad_intent["decision_ref"]["digest"] = sha256_ref(wire_bad_intent)
+        expect_refusal(
+            lambda cb=comp_bad_intent, rb=req_bad_intent, wb=wire_bad_intent, ib=bad_intent_bytes: (
+                verify_evidence_disposition(
+                    cb,
+                    rb,
+                    wb,
+                    raw_ev_affirm_digest,
+                    endpoint_est_bytes,
+                    ib,
+                    candidate_bytes_1,
+                    "evidence-gate-prod",
+                    ev_policy_ref,
+                    ev_comp_schema_digest,
+                    "2026-12-02T14:04:00Z",
+                    ev_all_tuples,
+                    reg_digest,
+                    profiles,
+                    enrolled,
+                    renderer_keys,
+                    supported_ev_profiles,
+                    supported_keyed_profiles,
+                    held_keys_full,
+                    [],
+                    ev_delegations,
+                )
+            ),
+            "stale_plan",
+            exercised,
+        )
+
+    # Pre-evaluation temporal ordering violation (declared_intent fixed AFTER evaluated_at) -> stale_plan
+    late_intent_bytes = jcs_canonical(
+        {
+            "action": "artifact.promote",
+            "content_commitment": {"kind": "digest", "digest": candidate_digest_1},
+            "destination": "catalog-public",
+            "fixed_at": "2026-12-02T14:01:30Z",
+        }
+    )
+    comp_late_intent = copy.deepcopy(comp_ev_digest_ex)
+    comp_late_intent["declared_intent"]["digest"] = sha256_ref(late_intent_bytes)
+    req_late = copy.deepcopy(req_ev_ex)
+    req_late["subject"]["subject_digest"] = compute_evidence_subject_digest(
+        comp_late_intent
+    )
+    req_late["request_fingerprint"] = compute_request_fingerprint(req_late)
+    dec_late_obj = strict_load(wire_human_allow)
+    dec_late_obj["intent"]["subject"] = copy.deepcopy(req_late["subject"])
+    dec_late_obj["intent"]["request_fingerprint"] = req_late["request_fingerprint"]
+    dec_late_obj["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+        domain_digest("3leaps.approval-decision.v0", dec_late_obj["intent"]),
+        "3leaps-approval-decision",
+        "sk-key-alice-01",
+        SK_SSH_FLAG_UP | SK_SSH_FLAG_UV,
+    )
+    wire_late = jcs_canonical(dec_late_obj) + b"\n"
+    comp_late_intent["decision_ref"]["digest"] = sha256_ref(wire_late)
+    expect_refusal(
+        lambda: verify_evidence_disposition(
+            comp_late_intent,
+            req_late,
+            wire_late,
+            raw_ev_affirm_digest,
+            endpoint_est_bytes,
+            late_intent_bytes,
+            candidate_bytes_1,
+            "evidence-gate-prod",
+            ev_policy_ref,
+            ev_comp_schema_digest,
+            "2026-12-02T14:04:00Z",
+            ev_all_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            supported_ev_profiles,
+            supported_keyed_profiles,
+            held_keys_full,
+            [],
+            ev_delegations,
+        ),
+        "stale_plan",
+        exercised,
+    )
+
+    # Bidirectional substitution controls:
+    # (a) evidence_disposition subject/request presented under review_disposition decision_kind -> stale_plan
+    dec_as_review = strict_load(wire_human_allow)
+    dec_as_review["intent"]["decision_kind"] = "review_disposition"
+    dec_as_review["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+        domain_digest("3leaps.approval-decision.v0", dec_as_review["intent"]),
+        "3leaps-approval-decision",
+        "sk-key-alice-01",
+        SK_SSH_FLAG_UP | SK_SSH_FLAG_UV,
+    )
+    wire_as_review = jcs_canonical(dec_as_review) + b"\n"
+    comp_as_review = copy.deepcopy(comp_human_wire)
+    comp_as_review["decision_ref"]["digest"] = sha256_ref(wire_as_review)
+    expect_refusal(
+        lambda: verify_evidence_disposition(
+            comp_as_review,
+            req_ev_ex,
+            wire_as_review,
+            raw_ev_affirm_digest,
+            endpoint_est_bytes,
+            declared_intent_digest_bytes,
+            candidate_bytes_1,
+            "evidence-gate-prod",
+            ev_policy_ref,
+            ev_comp_schema_digest,
+            "2026-12-02T14:04:00Z",
+            ev_all_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            supported_ev_profiles,
+            supported_keyed_profiles,
+            held_keys_full,
+            [],
+            ev_delegations,
+        ),
+        "stale_plan",
+        exercised,
+    )
+    # (b) review-decision-companion/v0 subject presented under evidence_disposition decision_kind -> stale_plan
+    req_wrong_prof = copy.deepcopy(req_ev_ex)
+    req_wrong_prof["subject"]["profile_id"] = "review-decision-companion/v0"
+    req_wrong_prof["request_fingerprint"] = compute_request_fingerprint(req_wrong_prof)
+    dec_wrong_prof = strict_load(wire_human_allow)
+    dec_wrong_prof["intent"]["subject"] = copy.deepcopy(req_wrong_prof["subject"])
+    dec_wrong_prof["intent"]["request_fingerprint"] = req_wrong_prof[
+        "request_fingerprint"
+    ]
+    dec_wrong_prof["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+        domain_digest("3leaps.approval-decision.v0", dec_wrong_prof["intent"]),
+        "3leaps-approval-decision",
+        "sk-key-alice-01",
+        SK_SSH_FLAG_UP | SK_SSH_FLAG_UV,
+    )
+    wire_wrong_prof = jcs_canonical(dec_wrong_prof) + b"\n"
+    comp_wrong_prof = copy.deepcopy(comp_human_wire)
+    comp_wrong_prof["decision_ref"]["digest"] = sha256_ref(wire_wrong_prof)
+    expect_refusal(
+        lambda: verify_evidence_disposition(
+            comp_wrong_prof,
+            req_wrong_prof,
+            wire_wrong_prof,
+            raw_ev_affirm_digest,
+            endpoint_est_bytes,
+            declared_intent_digest_bytes,
+            candidate_bytes_1,
+            "evidence-gate-prod",
+            ev_policy_ref,
+            ev_comp_schema_digest,
+            "2026-12-02T14:04:00Z",
+            ev_all_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            supported_ev_profiles,
+            supported_keyed_profiles,
+            held_keys_full,
+            [],
+            ev_delegations,
+        ),
+        "stale_plan",
+        exercised,
+    )
+    # (c) evidence_disposition request + decision presented to action-grant confirmation -> stale_plan
+    req_ev_for_grant = copy.deepcopy(req_ev_ex)
+    req_ev_for_grant["idempotency_key"] = "idem-ev-grant-sub-0001"
+    req_ev_for_grant["audience"] = "cleanup-daemon-01"
+    req_ev_for_grant["policy_ref"] = policy_ref
+    req_ev_for_grant["request_fingerprint"] = compute_request_fingerprint(
+        req_ev_for_grant
+    )
+    dec_ev_for_grant = strict_load(wire_human_allow)
+    dec_ev_for_grant["intent"]["audience"] = "cleanup-daemon-01"
+    dec_ev_for_grant["intent"]["policy_ref"] = policy_ref
+    dec_ev_for_grant["intent"]["request_fingerprint"] = req_ev_for_grant[
+        "request_fingerprint"
+    ]
+    dec_ev_for_grant["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+        domain_digest("3leaps.approval-decision.v0", dec_ev_for_grant["intent"]),
+        "3leaps-approval-decision",
+        "sk-key-alice-01",
+        SK_SSH_FLAG_UP | SK_SSH_FLAG_UV,
+    )
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_prune_ce],
+            ag_prune_ce_raw,
+            req_ev_for_grant,
+            fresh_state("cleanup-daemon-01"),
+            make_prune_confirm_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-02T14:04:00Z",
+            cleanup_grantee,
+            decision=dec_ev_for_grant,
+            raw_decision_intent_bytes=jcs_canonical(dec_ev_for_grant["intent"]),
+            observations=cleanup_obs,
+            argv_params={"min_age_days": 14},
+            batches=1,
+            batch_objects=1,
+            batch_bytes=0,
+        ),
+        "stale_plan",
+        exercised,
+    )
+    # (d) pre_authorized grant invoked with valid action-grant subject but purpose == "evidence_disposition" -> stale_plan
+    req_preauth_ev_purpose = copy.deepcopy(req1)
+    req_preauth_ev_purpose["idempotency_key"] = "idem-preauth-ev-purpose-0001"
+    req_preauth_ev_purpose["purpose"] = "evidence_disposition"
+    req_preauth_ev_purpose["policy_ref"] = policy_ref
+    req_preauth_ev_purpose["request_fingerprint"] = compute_request_fingerprint(
+        req_preauth_ev_purpose
+    )
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_exact],
+            ag_exact_raw,
+            req_preauth_ev_purpose,
+            fresh_state("cleanup-daemon-01"),
+            make_trusted_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-02T09:05:00Z",
+            cleanup_grantee,
+            observations=cleanup_obs,
+            argv_params={"min_age_days": 14},
+        ),
+        "stale_plan",
+        exercised,
+    )
+    # (e) confirm_each grant invoked with valid action-grant request/subject but decision_kind == "evidence_disposition" -> stale_plan
+    req_ce_valid = make_req(
+        "cleanup-daemon-01",
+        "req-ce-ev-kind-001",
+        "idem-ce-ev-kind-0001",
+        "2026-12-02T09:00:00Z",
+        "2026-12-02T15:00:00Z",
+        alice,
+        {
+            "profile_id": ag_prune_ce["payload"]["operation"]["operation_profile"][
+                "id"
+            ],
+            "profile_digest": ag_prune_ce["payload"]["operation"]["operation_profile"][
+                "digest"
+            ],
+            "subject_digest": compute_execution_subject_digest(
+                ag_prune_ce["payload"], {"min_age_days": 14}
+            ),
+        },
+    )
+    req_ce_valid["policy_ref"] = policy_ref
+    req_ce_valid["request_fingerprint"] = compute_request_fingerprint(req_ce_valid)
+    dec_ce_ev_kind = {
+        "capabilities": ["contract: approval-decision/v0"],
+        "v": 0,
+        "decision_id": "dec-ce-ev-kind-001",
+        "domain": "3leaps.approval-decision.v0",
+        "intent": {
+            "audience": "cleanup-daemon-01",
+            "challenge": req_ce_valid["challenge"],
+            "decision_id": "dec-ce-ev-kind-001",
+            "decision_kind": "evidence_disposition",
+            "decision_version": 0,
+            "expires_at": "2026-12-02T15:00:00Z",
+            "intended_approver": alice,
+            "issued_at": "2026-12-02T14:03:00Z",
+            "outcome": "allow",
+            "policy_ref": policy_ref,
+            "request_fingerprint": req_ce_valid["request_fingerprint"],
+            "request_id": req_ce_valid["request_id"],
+            "subject": copy.deepcopy(req_ce_valid["subject"]),
+        },
+        "signer_profile": {"id": "sk-ssh/v0", "digest": reg_digest},
+        "proof": {
+            "kind": "sk_ssh",
+            "namespace": "3leaps-approval-decision",
+            "key_id": "sk-key-alice-01",
+            "signature_b64": "",
+        },
+    }
+    dec_ce_ev_kind["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+        domain_digest("3leaps.approval-decision.v0", dec_ce_ev_kind["intent"]),
+        "3leaps-approval-decision",
+        "sk-key-alice-01",
+        SK_SSH_FLAG_UP | SK_SSH_FLAG_UV,
+    )
+    expect_refusal(
+        lambda: admit_and_run(
+            [ag_prune_ce],
+            ag_prune_ce_raw,
+            req_ce_valid,
+            fresh_state("cleanup-daemon-01"),
+            make_prune_confirm_policy(),
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            "2026-12-02T14:04:00Z",
+            cleanup_grantee,
+            decision=dec_ce_ev_kind,
+            raw_decision_intent_bytes=jcs_canonical(dec_ce_ev_kind["intent"]),
+            observations=cleanup_obs,
+            argv_params={"min_age_days": 14},
+            batches=1,
+            batch_objects=1,
+            batch_bytes=0,
+        ),
+        "stale_plan",
+        exercised,
+    )
+    # (f) verify_review_companion reverse-pairing controls (evidence-decision-companion/v0 profile or evidence_disposition kind on primary/countersig -> stale_plan)
+    dec_rev_ev_prof = copy.deepcopy(dec_mach)
+    dec_rev_ev_prof["intent"]["subject"]["profile_id"] = EVIDENCE_COMPANION_PROFILE_ID
+    dec_rev_ev_prof["proof"]["signature_b64"] = synthetic_sign_machine(
+        domain_digest("3leaps.approval-decision.v0", dec_rev_ev_prof["intent"]),
+        "seat-key-arch-01",
+    )
+    dec_rev_ev_prof_bytes = jcs_canonical(dec_rev_ev_prof)
+    comp_rev_ev_prof = copy.deepcopy(companion)
+    comp_rev_ev_prof["decision_ref"]["digest"] = sha256_ref(dec_rev_ev_prof_bytes)
+    dec_rev_ev_prof["intent"]["subject"]["subject_digest"] = (
+        compute_review_subject_digest(comp_rev_ev_prof)
+    )
+    dec_rev_ev_prof["proof"]["signature_b64"] = synthetic_sign_machine(
+        domain_digest("3leaps.approval-decision.v0", dec_rev_ev_prof["intent"]),
+        "seat-key-arch-01",
+    )
+    dec_rev_ev_prof_bytes = jcs_canonical(dec_rev_ev_prof)
+    comp_rev_ev_prof["decision_ref"]["digest"] = sha256_ref(dec_rev_ev_prof_bytes)
+    expect_refusal(
+        lambda: verify_review_companion(
+            comp_rev_ev_prof,
+            dec_rev_ev_prof_bytes,
+            jcs_canonical(dec_rev_ev_prof["intent"]),
+            {
+                "dec-countersig-20261202-001": (
+                    dec_csig_bytes,
+                    jcs_canonical(dec_csig["intent"]),
+                )
+            },
+            review_auth,
+            "2026-12-02T13:06:00Z",
+            seat_tuples,
+            hw_up_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+        ),
+        "stale_plan",
+        exercised,
+    )
+
+    dec_rev_ev_kind = copy.deepcopy(dec_mach)
+    dec_rev_ev_kind["intent"]["decision_kind"] = "evidence_disposition"
+    dec_rev_ev_kind["intent"]["policy_ref"] = ev_policy_ref
+    dec_rev_ev_kind["proof"]["signature_b64"] = synthetic_sign_machine(
+        domain_digest("3leaps.approval-decision.v0", dec_rev_ev_kind["intent"]),
+        "seat-key-arch-01",
+    )
+    dec_rev_ev_kind_bytes = jcs_canonical(dec_rev_ev_kind)
+    comp_rev_ev_kind = copy.deepcopy(companion)
+    comp_rev_ev_kind["decision_ref"]["digest"] = sha256_ref(dec_rev_ev_kind_bytes)
+    expect_refusal(
+        lambda: verify_review_companion(
+            comp_rev_ev_kind,
+            dec_rev_ev_kind_bytes,
+            jcs_canonical(dec_rev_ev_kind["intent"]),
+            {
+                "dec-countersig-20261202-001": (
+                    dec_csig_bytes,
+                    jcs_canonical(dec_csig["intent"]),
+                )
+            },
+            review_auth,
+            "2026-12-02T13:06:00Z",
+            seat_tuples,
+            hw_up_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+        ),
+        "stale_plan",
+        exercised,
+    )
+
+    dec_csig_ev_prof = copy.deepcopy(dec_csig)
+    dec_csig_ev_prof["intent"]["subject"]["profile_id"] = EVIDENCE_COMPANION_PROFILE_ID
+    dec_csig_ev_prof["proof"]["signature_b64"] = synthetic_sign_sk_ssh(
+        domain_digest("3leaps.approval-decision.v0", dec_csig_ev_prof["intent"]),
+        "3leaps-approval-decision",
+        "sk-key-bob-01",
+        SK_SSH_FLAG_UP,
+    )
+    dec_csig_ev_prof_bytes = jcs_canonical(dec_csig_ev_prof)
+    comp_csig_ev = copy.deepcopy(companion)
+    comp_csig_ev["countersignature_refs"][0]["digest"] = sha256_ref(
+        dec_csig_ev_prof_bytes
+    )
+    dec_mach_for_csig_ev = copy.deepcopy(dec_mach)
+    dec_mach_for_csig_ev["intent"]["subject"]["subject_digest"] = (
+        compute_review_subject_digest(comp_csig_ev)
+    )
+    dec_mach_for_csig_ev["proof"]["signature_b64"] = synthetic_sign_machine(
+        domain_digest("3leaps.approval-decision.v0", dec_mach_for_csig_ev["intent"]),
+        "seat-key-arch-01",
+    )
+    dec_mach_for_csig_ev_bytes = jcs_canonical(dec_mach_for_csig_ev)
+    comp_csig_ev["decision_ref"]["digest"] = sha256_ref(dec_mach_for_csig_ev_bytes)
+    expect_refusal(
+        lambda: verify_review_companion(
+            comp_csig_ev,
+            dec_mach_for_csig_ev_bytes,
+            jcs_canonical(dec_mach_for_csig_ev["intent"]),
+            {
+                "dec-countersig-20261202-001": (
+                    dec_csig_ev_prof_bytes,
+                    jcs_canonical(dec_csig_ev_prof["intent"]),
+                )
+            },
+            review_auth,
+            "2026-12-02T13:06:00Z",
+            seat_tuples,
+            hw_up_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+        ),
+        "stale_plan",
+        exercised,
+    )
+
+    # Seat/role principal without unambiguous human/service enrollment -> deciding_actor_kind is None -> refused when established actor kind is required
+    require(
+        derive_deciding_actor_kind("machine-ed25519/v0", enrolled["seat-key-arch-01"])
+        is None,
+        "seat_principal_must_not_establish_human_or_service",
+    )
+    req_seat_ev = copy.deepcopy(req_ev_ex)
+    req_seat_ev["intended_approver"] = arch_seat
+    req_seat_ev["request_fingerprint"] = compute_request_fingerprint(req_seat_ev)
+    dec_seat_ev = strict_load(wire_human_allow)
+    dec_seat_ev["intent"]["intended_approver"] = arch_seat
+    dec_seat_ev["intent"]["request_fingerprint"] = req_seat_ev["request_fingerprint"]
+    dec_seat_ev["signer_profile"] = {"id": "machine-ed25519/v0", "digest": reg_digest}
+    dec_seat_ev["proof"] = {
+        "kind": "machine_ed25519",
+        "key_id": "seat-key-arch-01",
+        "signature_b64": synthetic_sign_machine(
+            domain_digest("3leaps.approval-decision.v0", dec_seat_ev["intent"]),
+            "seat-key-arch-01",
+        ),
+    }
+    wire_seat_ev = jcs_canonical(dec_seat_ev) + b"\n"
+    comp_seat_ev = copy.deepcopy(comp_human_wire)
+    comp_seat_ev["decision_ref"]["digest"] = sha256_ref(wire_seat_ev)
+    expect_refusal(
+        lambda: verify_evidence_disposition(
+            comp_seat_ev,
+            req_seat_ev,
+            wire_seat_ev,
+            raw_ev_affirm_digest,
+            endpoint_est_bytes,
+            declared_intent_digest_bytes,
+            candidate_bytes_1,
+            "evidence-gate-prod",
+            ev_policy_ref,
+            ev_comp_schema_digest,
+            "2026-12-02T14:04:00Z",
+            ev_all_tuples,
+            reg_digest,
+            profiles,
+            enrolled,
+            renderer_keys,
+            supported_ev_profiles,
+            supported_keyed_profiles,
+            held_keys_full,
+            [],
+            ev_delegations,
+            require_established_actor_kind=True,
+        ),
+        "wrong_principal",
+        exercised,
+    )
+    res_seat_unresolved = verify_evidence_disposition(
+        comp_seat_ev,
+        req_seat_ev,
+        wire_seat_ev,
+        raw_ev_affirm_digest,
+        endpoint_est_bytes,
+        declared_intent_digest_bytes,
+        candidate_bytes_1,
+        "evidence-gate-prod",
+        ev_policy_ref,
+        ev_comp_schema_digest,
+        "2026-12-02T14:04:00Z",
+        ev_all_tuples,
+        reg_digest,
+        profiles,
+        enrolled,
+        renderer_keys,
+        supported_ev_profiles,
+        supported_keyed_profiles,
+        held_keys_full,
+        [],
+        ev_delegations,
+        require_established_actor_kind=False,
+    )
+    require(
+        res_seat_unresolved["deciding_actor_kind"] is None,
+        "seat_deciding_actor_kind_expected_none",
+    )
+
+    # 6. Assert documented refusal reasons parity across both standards
     doc_reasons = documented_reasons(AD_STANDARD) | documented_reasons(AG_STANDARD)
     require(
         exercised == doc_reasons,
@@ -4386,17 +6117,17 @@ def main():
         + ",".join(sorted(doc_reasons - exercised)),
     )
 
-    print(
-        json.dumps(
-            {
-                "positive_objects": len(positive_pairs) + 1,
-                "schema_rejects": len(reject_pairs),
-                "refusal_reasons_exercised": len(exercised),
-                "proof_model": "synthetic_offline_binding",
-                "runtime_qualification": "none",
-            }
-        )
-    )
+    summary_out = {
+        "positive_objects": len(positive_pairs) + 1,
+        "schema_rejects": len(reject_pairs),
+        "refusal_reasons_exercised": len(exercised),
+        "canondocs_jcs_crosstest": canondocs_status,
+        "proof_model": "synthetic_offline_binding",
+        "runtime_qualification": "none",
+    }
+    if canondocs_status == "verified":
+        summary_out["canondocs_jcs_vectors"] = canondocs_vectors
+    print(json.dumps(summary_out))
 
 
 if __name__ == "__main__":

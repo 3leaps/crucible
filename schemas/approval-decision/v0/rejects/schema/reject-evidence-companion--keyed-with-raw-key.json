@@ -1,0 +1,36 @@
+{
+  "capabilities": [
+    "contract: approval-decision/v0"
+  ],
+  "v": 0,
+  "companion_id": "ecmp-20261202-002",
+  "evidence_digest": "sha256:df53d91b111983f6b3681c5bb8ce1a73462389fe888388d454d3e34d1dc37413",
+  "evidence_profile": {
+    "id": "keyed-content-evaluation/v1",
+    "digest": "sha256:a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+  },
+  "result_class": "negative",
+  "endpoint_establishment": {
+    "id": "evaluator-endpoint-establishment/v1",
+    "digest": "sha256:310711f79121280f70b918015ca2c9f9b3cb12ae1b2a48c0b303b7bd923b4909"
+  },
+  "action": "artifact.export",
+  "declared_intent": {
+    "id": "pre-evaluation-intent/v1",
+    "digest": "sha256:4c9a1d5933af1040aeeb54d833efbf83e03eb7f5c01c66fc68d3baac69049aa1"
+  },
+  "content_commitment": {
+    "kind": "keyed",
+    "profile": {
+      "id": "hmac-sha256-content-commitment/v1",
+      "digest": "sha256:b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+    },
+    "key_revision": "krev-2026-q4-01",
+    "value": "Q2TyahMmhhfDxY5eMiZhFpT0NmBIQKrGgfvaXhrEEQY",
+    "key_material": "secret-bytes"
+  },
+  "decision_ref": {
+    "id": "dec-ev-svc-deny-20261202-001",
+    "digest": "sha256:069e8e2e99e43eb9891fdf98f3b2551d5abe07bae647b5a38f941e82099fb223"
+  }
+}

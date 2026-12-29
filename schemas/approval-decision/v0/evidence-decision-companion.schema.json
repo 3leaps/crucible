@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.3leaps.dev/approval-decision/v0/evidence-decision-companion.schema.json",
+  "title": "Evidence Decision Companion v0",
+  "description": "Scoped evidence-disposition subject referencing a portable approval-decision/v0 record over an immutable content evidence artifact without Git repository or commit requirements.",
+  "type": "object",
+  "required": [
+    "capabilities",
+    "v",
+    "companion_id",
+    "evidence_digest",
+    "evidence_profile",
+    "result_class",
+    "endpoint_establishment",
+    "action",
+    "declared_intent",
+    "decision_ref"
+  ],
+  "properties": {
+    "capabilities": {
+      "type": "array",
+      "contains": {
+        "const": "contract: approval-decision/v0"
+      },
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "v": {
+      "const": 0
+    },
+    "companion_id": {
+      "$ref": "#/$defs/token"
+    },
+    "evidence_digest": {
+      "$ref": "#/$defs/sha256_ref"
+    },
+    "evidence_profile": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "result_class": {
+      "type": "string",
+      "enum": ["affirmative", "negative", "no_decision"]
+    },
+    "endpoint_establishment": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "action": {
+      "$ref": "#/$defs/token"
+    },
+    "declared_intent": {
+      "$ref": "#/$defs/digest_pin"
+    },
+    "content_commitment": {
+      "$ref": "#/$defs/content_commitment"
+    },
+    "decision_ref": {
+      "$ref": "#/$defs/digest_pin"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$"
+    },
+    "sha256_ref": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "digest_pin": {
+      "type": "object",
+      "required": ["id", "digest"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256_ref"
+        }
+      },
+      "additionalProperties": false
+    },
+    "content_commitment": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/content_commitment_digest"
+        },
+        {
+          "$ref": "#/$defs/content_commitment_keyed"
+        }
+      ]
+    },
+    "content_commitment_digest": {
+      "type": "object",
+      "required": ["kind", "digest"],
+      "properties": {
+        "kind": {
+          "const": "digest"
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256_ref"
+        }
+      },
+      "additionalProperties": false
+    },
+    "content_commitment_keyed": {
+      "type": "object",
+      "required": ["kind", "profile", "key_revision", "value"],
+      "properties": {
+        "kind": {
+          "const": "keyed"
+        },
+        "profile": {
+          "$ref": "#/$defs/digest_pin"
+        },
+        "key_revision": {
+          "$ref": "#/$defs/token"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9._~+/-]+=*$"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

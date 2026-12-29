@@ -68,6 +68,14 @@ jobs:
           fi
           echo "CHANGELOG entry found for ${TAG_VERSION}"
 
+      - name: Install digest-pinned canondocs
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/canondocs.XXXXXX")"
+          bin="$(./scripts/ci-fetch-canondocs.sh linux-amd64 "$tool_dir")"
+          echo "THREELEAPS_CRUCIBLE_CANONDOCS_BIN=${bin}" >> "$GITHUB_ENV"
+
       - name: Run quality checks
         shell: bash
         run: |

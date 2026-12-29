@@ -41,6 +41,14 @@ jobs:
           yq --version
           rg --version
 
+      - name: Install digest-pinned canondocs
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/canondocs.XXXXXX")"
+          bin="$(./scripts/ci-fetch-canondocs.sh linux-amd64 "$tool_dir")"
+          echo "THREELEAPS_CRUCIBLE_CANONDOCS_BIN=${bin}" >> "$GITHUB_ENV"
+
       - name: Run quality checks
         shell: bash
         run: |
@@ -137,6 +145,13 @@ jobs:
           printf '#!/usr/bin/env bash\nexec python "$@"\n' > bin/python3
           make bootstrap-release-tools BIN_DIR="$(pwd)/bin"
           cygpath -w "$(pwd)/bin" >> "$GITHUB_PATH"
+
+      - name: Install digest-pinned canondocs
+        run: |
+          set -euo pipefail
+          tool_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/canondocs.XXXXXX")"
+          bin="$(./scripts/ci-fetch-canondocs.sh windows-amd64 "$tool_dir")"
+          echo "THREELEAPS_CRUCIBLE_CANONDOCS_BIN=$(cygpath -w "$bin")" >> "$GITHUB_ENV"
 
       - name: Run contract checks
         run: make check-contracts-shard-${{ matrix.shard }} BIN_DIR="$(pwd)/bin"
