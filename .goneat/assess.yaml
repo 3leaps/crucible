@@ -21,6 +21,7 @@ lint:
       - ".git/**"
       - "node_modules/**"
       - ".plans/**"
+      - "schemas/yaml-jcs-rfc8785/v0/inputs/**"
 
   github_actions:
     actionlint:

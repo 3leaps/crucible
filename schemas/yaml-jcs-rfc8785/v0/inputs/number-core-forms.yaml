@@ -1,0 +1,8 @@
+oct: 0o17
+hex: 0x1F
+plus: +42
+dot: .5
+exp: 1e3
+neg_zero_int: -0
+neg_zero_float: -0.0
+unit_float: 1.0

@@ -143,7 +143,8 @@ This is a **reference-based model**—we don't sync standards into repositories.
 │   ├── seat-spheres/v0/       # Seat function and per-subject spheres rolled into one seat view (draft)
 │   ├── review-journal/v0/     # Relied-upon review evidence (draft)
 │   ├── segmented-snapshot/v0/ # Immutable snapshot publication and verification (proposed)
-│   └── service-job/v0/        # Portable service job contract
+│   ├── service-job/v0/        # Portable service job contract
+│   └── yaml-jcs-rfc8785/v0/   # YAML 1.2.2 Core to RFC 8785 JCS projection and derived cases (proposed)
 ├── keys/                      # Fingerprints of the release public keys
 └── scripts/                   # Release and automation scripts
 ```
@@ -460,6 +461,22 @@ The [approval-decision](schemas/approval-decision/v0/README.md) and
 using synthetic proof placeholders; real cryptographic signature vectors per
 active signer profile and runtime serialization qualification remain adoption
 and promotion responsibilities.
+
+### Proposed YAML to RFC 8785 JCS projection
+
+Signing and content-addressing YAML configuration files require one
+implementation-neutral rule defining which YAML streams are admitted, how
+resolved values map to JSON, and which refusal code wins when multiple rules
+fail. [YAML Projection to RFC 8785 Canonical Bytes](docs/standards/yaml-jcs-rfc8785-projection.md)
+(`scheme: jcs-rfc8785-v0`, [ADR-0025](docs/decisions/ADR-0025-yaml-jcs-rfc8785-projection-contract.md))
+composes YAML 1.2.2 Core Schema, RFC 7493 (I-JSON), RFC 8785 (JCS), and SHA-256
+with fixed `max_depth = 64` on the expanded container path, single-document
+cardinality, merge-key rejection, and an ordered five-phase twelve-kind refusal
+vocabulary (`input -> syntax -> limit -> structure -> resolution`, keeping
+operational `too_large` budget stops separate from profile refusals). Its
+[schema bundle and byte-exact derived cases](schemas/yaml-jcs-rfc8785/v0/README.md)
+verify the JCS stage offline without bundling a YAML parser or claiming
+conformance for any implementation.
 
 ### Published schema assets
 

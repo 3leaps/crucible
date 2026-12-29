@@ -12,8 +12,11 @@ formatter:
   pad_line_comments: 2
   retain_line_breaks_single: true
 
+doublestar: true
 exclude:
   - node_modules/**
+  - .git
   - .git/**
   - bin/**
   - .plans/**
+  - schemas/yaml-jcs-rfc8785/v0/inputs/**

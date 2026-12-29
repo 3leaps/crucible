@@ -10,5 +10,6 @@ schemas/**/*.json
 schemas/**/*.md
 schemas/sourcerender/v0/examples/saved-page/*.mhtml
 schemas/sourcerender/v0/examples/saved-page/*.html
+schemas/yaml-jcs-rfc8785/v0/inputs/**
 config/**/*.json
 docs/standards/identity-evidence-request-contract.md

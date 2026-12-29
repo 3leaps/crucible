@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Propose `contract: yaml-jcs-rfc8785/v0` (`scheme: jcs-rfc8785-v0`, `status: proposed`,
+  `ADR-0025`, `docs/standards/yaml-jcs-rfc8785-projection.md`) defining the
+  implementation-neutral single-document YAML 1.2.2 Core Schema projection onto
+  RFC 7493 (I-JSON) and RFC 8785 (JCS) canonical UTF-8 bytes and SHA-256
+  digests: fixed `max_depth = 64` along the expanded container path, merge-key
+  rejection (reserving `jcs-rfc8785-v0-merge-apply`, `jcs-rfc8785-v0-ndjson`,
+  and `jcs-rfc8785-v0-array` outside `v0` conformance), ordered five-phase
+  twelve-kind refusal precedence (`input -> syntax -> limit -> structure -> resolution`,
+  keeping operational `too_large` budget stops outside profile refusals),
+  explicit projected-value digest semantics, and 51 byte-exact derived cases
+  with 5 schema rejects and stdlib/ECMAScript JCS oracle controls
+  (`schemas/yaml-jcs-rfc8785/v0/*`, `scripts/test-yaml-jcs-rfc8785-controls.py`).
+
 ## [0.2.25] - 2026-12-23
 
 ### Added

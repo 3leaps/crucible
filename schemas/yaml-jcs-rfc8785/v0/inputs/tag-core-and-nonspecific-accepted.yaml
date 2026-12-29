@@ -1,0 +1,4 @@
+s: !!str 123
+i: !!int "12"
+v: !<tag:yaml.org,2002:str> 5
+bang: ! 42

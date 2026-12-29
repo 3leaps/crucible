@@ -1,0 +1,1256 @@
+{
+  "capabilities": [
+    "contract: yaml-jcs-rfc8785/v0"
+  ],
+  "scheme": "jcs-rfc8785-v0",
+  "parameters": {
+    "document_cardinality": "single",
+    "merge_keys": "reject",
+    "max_depth": 64
+  },
+  "stages": [
+    "stream",
+    "document"
+  ],
+  "phases": [
+    "input",
+    "syntax",
+    "limit",
+    "structure",
+    "resolution"
+  ],
+  "cases": [
+    {
+      "id": "utf8-bom-accepted",
+      "input": "inputs/utf8-bom-accepted.yaml",
+      "input_bytes": 8,
+      "input_sha256": "a2251b91194014d42d50b16b68de4f25014caa6d9f3c6c3c5a0f3c240080cf6a",
+      "points": [
+        "YP-01"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §5.2",
+        "RFC 8785 §3.2",
+        "yaml-jcs-rfc8785 §3.1.1"
+      ],
+      "rationale": "An initial UTF-8 byte order mark (EF BB BF) is accepted and stripped before parsing.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "{\"a\":1}",
+        "canonical_bytes": 7,
+        "digest": "sha256:015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862"
+      }
+    },
+    {
+      "id": "invalid-utf8-refused",
+      "input": "inputs/invalid-utf8-refused.bin",
+      "input_bytes": 7,
+      "input_sha256": "ab71e5238125bc45269a2fe29d8fdd8d021195f583b8170432c6d5752f321177",
+      "points": [
+        "YP-01"
+      ],
+      "derived_from": [
+        "RFC 7493 §2.1",
+        "yaml-jcs-rfc8785 §3.1.1",
+        "yaml-jcs-rfc8785 §4.1"
+      ],
+      "rationale": "Non-UTF-8 byte sequences (including a UTF-16BE byte order mark FE FF) are ill-formed UTF-8 and refused in the input phase.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "input",
+        "refusal": "invalid_utf8"
+      }
+    },
+    {
+      "id": "lone-surrogate-escape-refused",
+      "input": "inputs/lone-surrogate-escape-refused.yaml",
+      "input_bytes": 9,
+      "input_sha256": "a1e85beb6daa9f6c3618c80380f40d59f497a36693cdbdf53fca9038c9929ff7",
+      "points": [
+        "YP-01"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §5.7",
+        "RFC 7493 §2.1",
+        "yaml-jcs-rfc8785 §3.1.2"
+      ],
+      "rationale": "A double-quoted YAML escape producing an unpaired UTF-16 surrogate is not a Unicode scalar value and fails closed as invalid_yaml.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "noncharacter-value-refused",
+      "input": "inputs/noncharacter-value-refused.yaml",
+      "input_bytes": 12,
+      "input_sha256": "9fc831445b73ea27914b01a51d94cc146eb4bc81a7a5b8aad373a5085aa654b0",
+      "points": [
+        "YP-01"
+      ],
+      "derived_from": [
+        "RFC 7493 §2.1",
+        "yaml-jcs-rfc8785 §3.1.3"
+      ],
+      "rationale": "Unicode noncharacter U+FDD0 in a string value is prohibited by RFC 7493 §2.1.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "resolution",
+        "refusal": "noncharacter"
+      }
+    },
+    {
+      "id": "noncharacter-key-refused",
+      "input": "inputs/noncharacter-key-refused.yaml",
+      "input_bytes": 12,
+      "input_sha256": "e8b553ea1fd4e9528d98e77f7a8665d534b700bb1718ba6572add6baa688823e",
+      "points": [
+        "YP-01"
+      ],
+      "derived_from": [
+        "RFC 7493 §2.1",
+        "yaml-jcs-rfc8785 §3.1.3"
+      ],
+      "rationale": "Unicode noncharacter U+FFFE in a mapping key is prohibited by RFC 7493 §2.1.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "resolution",
+        "refusal": "noncharacter"
+      }
+    },
+    {
+      "id": "noncharacter-plane16-refused",
+      "input": "inputs/noncharacter-plane16-refused.yaml",
+      "input_bytes": 16,
+      "input_sha256": "7b79e36b40a6a515c278717dc097135a81f8f83a146939dcf56c41b8d5184641",
+      "points": [
+        "YP-01"
+      ],
+      "derived_from": [
+        "RFC 7493 §2.1",
+        "yaml-jcs-rfc8785 §3.1.3"
+      ],
+      "rationale": "Supplementary-plane noncharacter U+10FFFF is refused as noncharacter.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "resolution",
+        "refusal": "noncharacter"
+      }
+    },
+    {
+      "id": "noncharacter-neighbours-accepted",
+      "input": "inputs/noncharacter-neighbours-accepted.yaml",
+      "input_bytes": 45,
+      "input_sha256": "a5ca4030a7be92d2918db1703758033bac29aa531a741cdf5cf9e6c1e20a6d69",
+      "points": [
+        "YP-01"
+      ],
+      "derived_from": [
+        "RFC 7493 §2.1",
+        "RFC 8785 §3.2.2.2",
+        "yaml-jcs-rfc8785 §3.1.3"
+      ],
+      "rationale": "Scalar values immediately adjacent to noncharacter ranges are valid I-JSON characters and serialize as raw UTF-8.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "[\"﷏\",\"ﷰ\",\"�\",\"􏿽\"]",
+        "canonical_bytes": 26,
+        "digest": "sha256:3f3f68961a0104361069bde256d017ec7575a0ee75ad9974454abb47e26b8df9"
+      }
+    },
+    {
+      "id": "directive-yaml-1-1-core",
+      "input": "inputs/directive-yaml-1-1-core.yaml",
+      "input_bytes": 18,
+      "input_sha256": "946311811706048b1b60e63cb3988df7bbfd9ee70dd04d2dd88404386018457d",
+      "points": [
+        "YP-02",
+        "YP-03"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §6.8.2.1",
+        "YAML 1.2.2 §10.3.2",
+        "yaml-jcs-rfc8785 §3.2.1"
+      ],
+      "rationale": "A %YAML 1.1 directive is accepted under YAML 1.2.2 without switching away from Core Schema tag resolution, so unquoted yes remains a string.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "\"yes\"",
+        "canonical_bytes": 5,
+        "digest": "sha256:6c76a9331e7f5ff9db2754d119a61395717be0c0877d0d8bd462197dff961e4c"
+      }
+    },
+    {
+      "id": "directive-unknown-ignored",
+      "input": "inputs/directive-unknown-ignored.yaml",
+      "input_bytes": 22,
+      "input_sha256": "1e41e399fbd366605ec63d9b063aad52b2266e5f53142f627188930b0b5a50fb",
+      "points": [
+        "YP-02"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §6.8.1",
+        "yaml-jcs-rfc8785 §3.2.1"
+      ],
+      "rationale": "Unknown/reserved directives in a document prologue are ignored under YAML 1.2.2 §6.8.1.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "{\"a\":1}",
+        "canonical_bytes": 7,
+        "digest": "sha256:015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862"
+      }
+    },
+    {
+      "id": "directive-yaml-2-0-refused",
+      "input": "inputs/directive-yaml-2-0-refused.yaml",
+      "input_bytes": 19,
+      "input_sha256": "537dcc223a1852eec9248f2e8522d4c39479a96a6441165eab4ffa040832b4f9",
+      "points": [
+        "YP-02"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §6.8.2.1",
+        "yaml-jcs-rfc8785 §3.2.1"
+      ],
+      "rationale": "A %YAML directive with major version other than 1 must be rejected as invalid_yaml.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "empty-stream-zero-bytes-refused",
+      "input": "inputs/empty-stream-zero-bytes-refused.yaml",
+      "input_bytes": 0,
+      "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "points": [
+        "YP-02",
+        "YP-03"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §9.1",
+        "yaml-jcs-rfc8785 §3.2.2"
+      ],
+      "rationale": "A zero-byte stream contains zero YAML documents and is refused as empty_stream.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "structure",
+        "refusal": "empty_stream"
+      }
+    },
+    {
+      "id": "empty-stream-comments-only-refused",
+      "input": "inputs/empty-stream-comments-only-refused.yaml",
+      "input_bytes": 19,
+      "input_sha256": "10872798723cc320306937f62fe760a98069626acd3eebca56e309123b3a3e03",
+      "points": [
+        "YP-02"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §9.1",
+        "yaml-jcs-rfc8785 §3.2.2"
+      ],
+      "rationale": "A stream with only comments and whitespace contains zero documents and is refused as empty_stream.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "structure",
+        "refusal": "empty_stream"
+      }
+    },
+    {
+      "id": "multi-document-two-refused",
+      "input": "inputs/multi-document-two-refused.yaml",
+      "input_bytes": 18,
+      "input_sha256": "aeabcbf437a3a1d997b622d1b69ba5af007785c776ac1fa0e38728c34d83716b",
+      "points": [
+        "YP-02"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.2.2"
+      ],
+      "rationale": "Base profile jcs-rfc8785-v0 accepts single-document streams only and refuses multi-document streams.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "structure",
+        "refusal": "multi_document_stream"
+      }
+    },
+    {
+      "id": "explicit-empty-document-null",
+      "input": "inputs/explicit-empty-document-null.yaml",
+      "input_bytes": 8,
+      "input_sha256": "37bb266ed396b0deedfadc54a835f15862266232e9148bbebf537367a72fbba7",
+      "points": [
+        "YP-03"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §9.1.2",
+        "YAML 1.2.2 §10.3.2",
+        "yaml-jcs-rfc8785 §3.3.1"
+      ],
+      "rationale": "An explicit empty document with --- and ... markers contains one document whose empty root scalar resolves to null.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "null",
+        "canonical_bytes": 4,
+        "digest": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+      }
+    },
+    {
+      "id": "null-and-omitted-value-forms",
+      "input": "inputs/null-and-omitted-value-forms.yaml",
+      "input_bytes": 32,
+      "input_sha256": "0bb7fb2c807414c94163b664737531dd2af5013ecd29fb042e9297a970ad3886",
+      "points": [
+        "YP-03"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §10.3.2",
+        "RFC 8785 §3.2.1",
+        "yaml-jcs-rfc8785 §3.3.1"
+      ],
+      "rationale": "Core Schema null, Null, NULL, ~, and an omitted mapping value all resolve to JSON null.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "{\"a\":null,\"b\":null,\"c\":null,\"d\":null,\"e\":null}",
+        "canonical_bytes": 46,
+        "digest": "sha256:3ace9bc888ef4ce1249129fef83128719d63a3d3059846032bf7c05b3d1916c8"
+      }
+    },
+    {
+      "id": "core-booleans-only",
+      "input": "inputs/core-booleans-only.yaml",
+      "input_bytes": 64,
+      "input_sha256": "e502d710e951d4ca159fe23ad45dbd15cd1abff801697805d4c488d8ac106c3b",
+      "points": [
+        "YP-03"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §10.3.2",
+        "RFC 8785 §3.2.1",
+        "yaml-jcs-rfc8785 §3.3.2"
+      ],
+      "rationale": "Only the six Core Schema spellings resolve to JSON booleans; YAML 1.1 words and mixed-case variants resolve to strings.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "[true,true,true,false,false,false,\"yes\",\"NO\",\"on\",\"off\",\"tRUE\"]",
+        "canonical_bytes": 63,
+        "digest": "sha256:d32507b039c41663eae4384aa79253e6916404cd78aa05eb409d32fc2f5d6187"
+      }
+    },
+    {
+      "id": "block-scalar-eof-no-newline",
+      "input": "inputs/block-scalar-eof-no-newline.yaml",
+      "input_bytes": 12,
+      "input_sha256": "279f0d6be13fd210ecaa08b2fa3e452aa3937bd093bb7c8d31275c0929749145",
+      "points": [
+        "YP-04"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §8.1.1.2",
+        "RFC 8785 §3.2.2.2",
+        "yaml-jcs-rfc8785 §3.4.2"
+      ],
+      "rationale": "A block scalar whose content ends at end of input without a physical trailing line break does not synthesize a trailing newline.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "{\"s\":\"hello\"}",
+        "canonical_bytes": 13,
+        "digest": "sha256:aa2a66ada1633cb40b81191752d22a004787247afec983bfaabc99e7b1397639"
+      }
+    },
+    {
+      "id": "block-scalar-keep-spaces-eof",
+      "input": "inputs/block-scalar-keep-spaces-eof.yaml",
+      "input_bytes": 9,
+      "input_sha256": "0444afb5cd09916828f3a3f5d7c69427ca14e6331c3c9d617e585be4aac10314",
+      "points": [
+        "YP-04"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §8.1.1.2",
+        "yaml-jcs-rfc8785 §3.4.2"
+      ],
+      "rationale": "A keep-chomped block header followed only by spaces to EOF without a physical content break produces the empty string.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "{\"s\":\"\"}",
+        "canonical_bytes": 8,
+        "digest": "sha256:6f600f2520d1f84f59052fea1223d39ea8f79da21817fd1ca486770e17ddb1b8"
+      }
+    },
+    {
+      "id": "linebreaks-crlf-and-nonbreaks",
+      "input": "inputs/linebreaks-crlf-and-nonbreaks.yaml",
+      "input_bytes": 27,
+      "input_sha256": "4a2af3ab017079d9895106d91c7656b7abe488e7ff7dd55dbfed732af09c714a",
+      "points": [
+        "YP-04"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §5.4",
+        "RFC 8785 §3.2.2.2",
+        "yaml-jcs-rfc8785 §3.4.1"
+      ],
+      "rationale": "CRLF line breaks in block scalars normalize to LF, while NEL (U+0085), LS (U+2028), and PS (U+2029) are non-break content characters emitted as raw UTF-8 in JCS.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "{\"s\":\"ab c d\\ne\\n\"}",
+        "canonical_bytes": 25,
+        "digest": "sha256:4b85df2aa493fc577dd00ecf14a785162266696d26f3f6a2101f54c87d27e690"
+      }
+    },
+    {
+      "id": "number-core-forms",
+      "input": "inputs/number-core-forms.yaml",
+      "input_bytes": 101,
+      "input_sha256": "0f2f6ba6ed59846bda4717cd6db07cff8d5c53239c736035d2ffecd023541362",
+      "points": [
+        "YP-05"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §10.3.2",
+        "RFC 8785 §3.2.2.3",
+        "yaml-jcs-rfc8785 §3.5.1",
+        "yaml-jcs-rfc8785 §3.5.2"
+      ],
+      "rationale": "Core octal, hex, leading-plus, leading-dot, scientific, -0, -0.0, and integral float tokens project to canonical ECMA-262 number tokens.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "{\"dot\":0.5,\"exp\":1000,\"hex\":31,\"neg_zero_float\":0,\"neg_zero_int\":0,\"oct\":15,\"plus\":42,\"unit_float\":1}",
+        "canonical_bytes": 101,
+        "digest": "sha256:3852d829c18236a9d5fb2214f05809d50e83a43fd9016f654f95293f7596f09c"
+      }
+    },
+    {
+      "id": "int-safe-boundaries-accepted",
+      "input": "inputs/int-safe-boundaries-accepted.yaml",
+      "input_bytes": 45,
+      "input_sha256": "5b7aca2d44fdf527386fde5de709846ea57759573e7e1bc16d88c0fbc2c05778",
+      "points": [
+        "YP-05"
+      ],
+      "derived_from": [
+        "RFC 7493 §2.2",
+        "RFC 8785 §3.2.2.3",
+        "yaml-jcs-rfc8785 §3.5.1"
+      ],
+      "rationale": "Both inclusive endpoints of the I-JSON safe integer range [-(2^53 - 1), +(2^53 - 1)] are accepted.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "{\"max\":9007199254740991,\"min\":-9007199254740991}",
+        "canonical_bytes": 48,
+        "digest": "sha256:63546eb60913dcb1cdd5118f7bf4885beed344af930c8a9d5f38fad243fd4819"
+      }
+    },
+    {
+      "id": "int-above-safe-refused",
+      "input": "inputs/int-above-safe-refused.yaml",
+      "input_bytes": 17,
+      "input_sha256": "39ec82d0fadb4e41acd3f99b1db1b7cc8001df98ad73ab63b819eda9b8636ccb",
+      "points": [
+        "YP-05"
+      ],
+      "derived_from": [
+        "RFC 7493 §2.2",
+        "yaml-jcs-rfc8785 §3.5.1"
+      ],
+      "rationale": "+2^53 (9007199254740992) exceeds +(2^53 - 1) and is refused so distinct YAML integers never round-collide.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "resolution",
+        "refusal": "integer_outside_ijson"
+      }
+    },
+    {
+      "id": "int-below-safe-refused",
+      "input": "inputs/int-below-safe-refused.yaml",
+      "input_bytes": 18,
+      "input_sha256": "688c599aa4b69da65badacebccda0eafe81446ef23ac60e280393d821f1d93a8",
+      "points": [
+        "YP-05"
+      ],
+      "derived_from": [
+        "RFC 7493 §2.2",
+        "yaml-jcs-rfc8785 §3.5.1"
+      ],
+      "rationale": "-2^53 (-9007199254740992) is below -(2^53 - 1) and is refused with integer_outside_ijson.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "resolution",
+        "refusal": "integer_outside_ijson"
+      }
+    },
+    {
+      "id": "float-integral-above-safe-accepted",
+      "input": "inputs/float-integral-above-safe-accepted.yaml",
+      "input_bytes": 13,
+      "input_sha256": "06339316eabb3ffba1a6ee63aebe3b2b9759e1aa998439cecbb4aee2518c78ad",
+      "points": [
+        "YP-05"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §10.3.2",
+        "RFC 8785 §3.2.2.3",
+        "yaml-jcs-rfc8785 §3.5.3"
+      ],
+      "rationale": "Integral float literals above 2^53 - 1 resolve as finite IEEE 754 binary64 floats and serialize per ECMA-262 Number::toString.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "[100000000000000000000,1e+21]",
+        "canonical_bytes": 29,
+        "digest": "sha256:332eadb51b3cac1f7914f89802b13d83d82fa56407373a80ad30613dd98dd72a"
+      }
+    },
+    {
+      "id": "int-1e20-decimal-refused",
+      "input": "inputs/int-1e20-decimal-refused.yaml",
+      "input_bytes": 22,
+      "input_sha256": "b5b644fc550fec16884c31f68449fc7b5a57044564e2c6f27e6f2a4510b705c3",
+      "points": [
+        "YP-05"
+      ],
+      "derived_from": [
+        "RFC 7493 §2.2",
+        "yaml-jcs-rfc8785 §3.5.3"
+      ],
+      "rationale": "The value 10^20 written as an integer literal (rather than float 1e20) exceeds 2^53 - 1 and is refused with integer_outside_ijson.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "resolution",
+        "refusal": "integer_outside_ijson"
+      }
+    },
+    {
+      "id": "float-nan-refused",
+      "input": "inputs/float-nan-refused.yaml",
+      "input_bytes": 5,
+      "input_sha256": "934646b042dc797d922a33af01759804128585cbd3a0c21eb2ea8e34797896a1",
+      "points": [
+        "YP-05"
+      ],
+      "derived_from": [
+        "RFC 7493 §2.2",
+        "RFC 8785 §3.2.2.3",
+        "yaml-jcs-rfc8785 §3.5.2"
+      ],
+      "rationale": "Non-finite YAML Core float .nan has no JSON representation and is refused with non_finite_number.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "resolution",
+        "refusal": "non_finite_number"
+      }
+    },
+    {
+      "id": "float-overflow-refused",
+      "input": "inputs/float-overflow-refused.yaml",
+      "input_bytes": 7,
+      "input_sha256": "9a942a521c6580a2ee1aef48077c8aa11553650a9c9ff903d3c39cdce6aae865",
+      "points": [
+        "YP-05"
+      ],
+      "derived_from": [
+        "RFC 7493 §2.2",
+        "yaml-jcs-rfc8785 §3.5.2"
+      ],
+      "rationale": "A decimal float literal that overflows IEEE 754 binary64 to infinity is refused with non_finite_number.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "resolution",
+        "refusal": "non_finite_number"
+      }
+    },
+    {
+      "id": "tag-core-and-nonspecific-accepted",
+      "input": "inputs/tag-core-and-nonspecific-accepted.yaml",
+      "input_bytes": 68,
+      "input_sha256": "f52bbb8e4069bcecd6426176adb3a7c145c93521837a19262309ac0844cc5c71",
+      "points": [
+        "YP-06"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §6.9.1",
+        "YAML 1.2.2 §10.3.1",
+        "yaml-jcs-rfc8785 §3.6.1"
+      ],
+      "rationale": "Explicit Core tags in shorthand and verbatim form and bare non-specific ! resolve to plain untagged values.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "{\"bang\":\"42\",\"i\":12,\"s\":\"123\",\"v\":\"5\"}",
+        "canonical_bytes": 38,
+        "digest": "sha256:0a1eb918ef934b46b1495579540b2ec4ee84fbf53b66d514fef54b35c25c2dd1"
+      }
+    },
+    {
+      "id": "tag-core-mismatch-refused",
+      "input": "inputs/tag-core-mismatch-refused.yaml",
+      "input_bytes": 19,
+      "input_sha256": "7d80032907c85c4909ed0d5b1f0729cce16c72b16456a76df28fb6e590f40811",
+      "points": [
+        "YP-06"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §10.3.2",
+        "yaml-jcs-rfc8785 §3.6.1"
+      ],
+      "rationale": "An explicit Core tag applied to scalar text outside its Core lexical grammar fails closed as invalid_yaml.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "tag-local-value-refused",
+      "input": "inputs/tag-local-value-refused.yaml",
+      "input_bytes": 14,
+      "input_sha256": "082743f1bed3f7cbf85ee95b19328ba7c4433f492a0f9fd8cf36bedf0ed8ea88",
+      "points": [
+        "YP-06"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.6.2"
+      ],
+      "rationale": "A local tag in value position is outside the YAML 1.2.2 Core Schema and is refused with unsupported_tag.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "structure",
+        "refusal": "unsupported_tag"
+      }
+    },
+    {
+      "id": "tag-noncore-key-refused",
+      "input": "inputs/tag-noncore-key-refused.yaml",
+      "input_bytes": 17,
+      "input_sha256": "cd88f625e92490b09d22569a5f67e1af15cfa8528fa4ba6dd4f543b1a91e7971",
+      "points": [
+        "YP-06"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.6.2"
+      ],
+      "rationale": "A non-Core global tag (such as YAML 1.1 !!binary) in key position is refused with unsupported_tag.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "structure",
+        "refusal": "unsupported_tag"
+      }
+    },
+    {
+      "id": "merge-key-unquoted-refused",
+      "input": "inputs/merge-key-unquoted-refused.yaml",
+      "input_bytes": 37,
+      "input_sha256": "5f1b382ee126c39ae0bfb2ef05427c298a563330434fb01c95907ceeae012980",
+      "points": [
+        "YP-06"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.6.3"
+      ],
+      "rationale": "Unquoted << merge directives are rejected in base profile jcs-rfc8785-v0.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "structure",
+        "refusal": "merge_key_rejected"
+      }
+    },
+    {
+      "id": "merge-key-quoted-accepted",
+      "input": "inputs/merge-key-quoted-accepted.yaml",
+      "input_bytes": 8,
+      "input_sha256": "e342c4646fae693800fb30633e304e2689a0eb88697875ef62f6b80b00f57543",
+      "points": [
+        "YP-06"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §10.3.2",
+        "yaml-jcs-rfc8785 §3.6.3"
+      ],
+      "rationale": "Quoted \"<<\" without !!merge is an ordinary string key and projects to \"<<\".",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "{\"<<\":1}",
+        "canonical_bytes": 8,
+        "digest": "sha256:871c845414b94ac1cc1a4c2873bb39c72ae82a6f85f652a33b6cb28dd0cd4c5f"
+      }
+    },
+    {
+      "id": "key-non-string-int-refused",
+      "input": "inputs/key-non-string-int-refused.yaml",
+      "input_bytes": 5,
+      "input_sha256": "4ce9e5a8af232b6d2860548412ea661b559a41e6f8be66f92a4c1980b2df7023",
+      "points": [
+        "YP-07"
+      ],
+      "derived_from": [
+        "RFC 7493 §2.3",
+        "yaml-jcs-rfc8785 §3.7.1"
+      ],
+      "rationale": "Non-string YAML mapping keys are refused with non_string_key rather than implicitly stringified.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "resolution",
+        "refusal": "non_string_key"
+      }
+    },
+    {
+      "id": "key-duplicate-plain-and-quoted-refused",
+      "input": "inputs/key-duplicate-plain-and-quoted-refused.yaml",
+      "input_bytes": 12,
+      "input_sha256": "b57c1d01854f71d9e3e1fa4c194c245e2e7273e9e6c8d06576e511597c29ddbe",
+      "points": [
+        "YP-07"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §3.2.1.1",
+        "RFC 7493 §2.3",
+        "yaml-jcs-rfc8785 §3.7.2"
+      ],
+      "rationale": "Plain a and double-quoted \"a\" resolve to the same code-point string and are refused as duplicate_key.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "structure",
+        "refusal": "duplicate_key"
+      }
+    },
+    {
+      "id": "key-unicode-unnormalized-and-utf16-order",
+      "input": "inputs/key-unicode-unnormalized-and-utf16-order.yaml",
+      "input_bytes": 53,
+      "input_sha256": "aef568ffe4f90eb123948293a9e2f51d114483336f25b93b2c7978413787df2d",
+      "points": [
+        "YP-07"
+      ],
+      "derived_from": [
+        "RFC 8785 §3.2.3",
+        "yaml-jcs-rfc8785 §3.7.2",
+        "yaml-jcs-rfc8785 §3.7.3"
+      ],
+      "rationale": "Precomposed U+00E9 and decomposed U+0065 U+0301 remain distinct keys (no Unicode normalization), and supplementary U+1F600 (0xD83D 0xDE00) sorts before U+E000 (0xE000) under UTF-16 code-unit order.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "{\"é\":4,\"é\":3,\"😀\":1,\"\":2}",
+        "canonical_bytes": 33,
+        "digest": "sha256:5583a49240b315abdfe003462ae770b050220abef3fcbea9ecba30095511b41a"
+      }
+    },
+    {
+      "id": "alias-value-expansion",
+      "input": "inputs/alias-value-expansion.yaml",
+      "input_bytes": 24,
+      "input_sha256": "7bfc619aa9f1148f3e74381bbc76b5ab9dd12d65eda6b981b022bc04c2cf5075",
+      "points": [
+        "YP-08"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §7.1",
+        "yaml-jcs-rfc8785 §3.8.1"
+      ],
+      "rationale": "Anchors and aliases expand by value into plain JSON structures before canonicalization.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "{\"a\":{\"k\":[1,2]},\"b\":{\"k\":[1,2]}}",
+        "canonical_bytes": 33,
+        "digest": "sha256:9d2db5a7a8eeaceddc134d2d9205ab599bd1ace0f9dc44703b77db136588ec30"
+      }
+    },
+    {
+      "id": "alias-undefined-refused",
+      "input": "inputs/alias-undefined-refused.yaml",
+      "input_bytes": 12,
+      "input_sha256": "6c4f3a79e1db4895deb21c13c619684c03c3aa47fd06d2c8788bd06dec1e1f7e",
+      "points": [
+        "YP-08"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §7.1",
+        "yaml-jcs-rfc8785 §3.8.1"
+      ],
+      "rationale": "An alias referencing an undefined anchor fails closed as invalid_yaml.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "alias-cyclic-refused",
+      "input": "inputs/alias-cyclic-refused.yaml",
+      "input_bytes": 11,
+      "input_sha256": "5e5ce97435816a372a8f9b601f4216cad50c88884f963ed41206a664e1ac0307",
+      "points": [
+        "YP-08"
+      ],
+      "derived_from": [
+        "RFC 8785 §3.2",
+        "yaml-jcs-rfc8785 §3.8.1"
+      ],
+      "rationale": "A self-referential anchor has no finite JSON tree projection and is refused as invalid_yaml.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "depth-0-root-scalar-accepted",
+      "input": "inputs/depth-0-root-scalar-accepted.yaml",
+      "input_bytes": 3,
+      "input_sha256": "084c799cd551dd1d8d5c5f9a5d593b2e931f5e36122ee5c793c1d08a19839cc0",
+      "points": [
+        "YP-08"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.8.2"
+      ],
+      "rationale": "A root scalar has container nesting depth 0.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "42",
+        "canonical_bytes": 2,
+        "digest": "sha256:73475cb40a568e8da8a045ced110137e159f890ac4da883b6b17dc651b3a8049"
+      }
+    },
+    {
+      "id": "depth-64-direct-accepted",
+      "input": "inputs/depth-64-direct-accepted.yaml",
+      "input_bytes": 129,
+      "input_sha256": "8a6490f0dbd6194dd32e66bc2c2cb5b25ecf443f9381eb0dc7ae1793faff3ac8",
+      "points": [
+        "YP-08"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.8.2"
+      ],
+      "rationale": "64 nested sequences meet the exact max_depth = 64 profile ceiling.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+        "canonical_bytes": 128,
+        "digest": "sha256:b3ff3b51ce17ef2a2a68203329ff0e73738c07df874044149c283b28841a0035"
+      }
+    },
+    {
+      "id": "depth-65-direct-refused",
+      "input": "inputs/depth-65-direct-refused.yaml",
+      "input_bytes": 131,
+      "input_sha256": "8ba4b100c564d69868ecd6a545de95dc9613bcad593859d8d27d2f6aa3d4407e",
+      "points": [
+        "YP-08"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.8.2"
+      ],
+      "rationale": "65 nested sequences exceed max_depth = 64 and are refused as too_deep.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "limit",
+        "refusal": "too_deep"
+      }
+    },
+    {
+      "id": "depth-64-alias-expansion-accepted",
+      "input": "inputs/depth-64-alias-expansion-accepted.yaml",
+      "input_bytes": 140,
+      "input_sha256": "01af801b071eb581b80ef5948b34201b8ae352450c691d3fff6b74402bcabfae",
+      "points": [
+        "YP-08"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.8.2"
+      ],
+      "rationale": "An alias adds no container level itself: root mapping (1) + 31 enclosing sequences + target height 32 reaches exact expanded depth 64 and is accepted.",
+      "expect": {
+        "outcome": "accept",
+        "canonical_utf8": "{\"a\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],\"b\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+        "canonical_bytes": 203,
+        "digest": "sha256:338f9f85d24157eb590a06dbcbbddd69167489904180f705d35f0c959962ed26"
+      }
+    },
+    {
+      "id": "depth-65-alias-expansion-refused",
+      "input": "inputs/depth-65-alias-expansion-refused.yaml",
+      "input_bytes": 142,
+      "input_sha256": "5c2a2c6885a9af8419b92c2ad53ee644256b54b474ae5f5b445ec08eda5a445b",
+      "points": [
+        "YP-08"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.8.2"
+      ],
+      "rationale": "Source nesting depth is 33 (<= 64), but alias expansion at depth 1 + 32 with target height 32 reaches expanded depth 65 and is refused as too_deep.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "limit",
+        "refusal": "too_deep"
+      }
+    },
+    {
+      "id": "precedence-utf8-over-syntax",
+      "input": "inputs/precedence-utf8-over-syntax.bin",
+      "input_bytes": 3,
+      "input_sha256": "fd7f9e78be29e94a0f957ff6e76f5c717dc0b27deb329384fc242903257e72e3",
+      "points": [
+        "D1-PRECEDENCE"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Input-phase invalid_utf8 takes precedence over an unclosed flow sequence syntax error.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "input",
+        "refusal": "invalid_utf8"
+      }
+    },
+    {
+      "id": "precedence-syntax-over-limit-depth",
+      "input": "inputs/precedence-syntax-over-limit-depth.yaml",
+      "input_bytes": 66,
+      "input_sha256": "f2730918b11c728297e0f16b49fb1fda6517cf8dcd671cb95ca3293bb83b8666",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-08"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Syntax-phase invalid_yaml (65 unclosed flow-sequence brackets before EOF) takes precedence over limit-phase too_deep.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "precedence-syntax-over-multidoc",
+      "input": "inputs/precedence-syntax-over-multidoc.yaml",
+      "input_bytes": 11,
+      "input_sha256": "65bfa4c5afd3eff0f7fd75ed06b2bb4e8f1eff656e9ccc02e4a56dc582107f69",
+      "points": [
+        "D1-PRECEDENCE"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Syntax-phase invalid_yaml in a second document takes precedence over structure-phase multi_document_stream.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "precedence-syntax-over-duplicate-key",
+      "input": "inputs/precedence-syntax-over-duplicate-key.yaml",
+      "input_bytes": 15,
+      "input_sha256": "c6010e9e2153b335f549ea99f6207e54d01062acc7fb596a821507ea2fe618ab",
+      "points": [
+        "D1-PRECEDENCE"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Syntax-phase invalid_yaml within depth bounds takes precedence over an earlier structure-phase duplicate_key.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "precedence-limit-depth-over-multidoc",
+      "input": "inputs/precedence-limit-depth-over-multidoc.yaml",
+      "input_bytes": 144,
+      "input_sha256": "6b8f8eb9774fe7b6f0d497d4416266c0a1d896a5591ed36fe857ca884ea6af7c",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-08"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Stage 1 direct container nesting depth 65 in document 2 (limit phase) takes precedence over Stage 1 document-cardinality multi_document_stream.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "limit",
+        "refusal": "too_deep"
+      }
+    },
+    {
+      "id": "precedence-structure-tag-over-nonstring-key",
+      "input": "inputs/precedence-structure-tag-over-nonstring-key.yaml",
+      "input_bytes": 13,
+      "input_sha256": "447c7475fd10321dcc43d138684dc45791d24b68ca742c7696811be8ef03837b",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-06",
+        "YP-07"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "At a single Stage 2 node (!custom 1), earliest applicable phase at that node selects structure-phase unsupported_tag over resolution-phase non_string_key.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "structure",
+        "refusal": "unsupported_tag"
+      }
+    },
+    {
+      "id": "precedence-structure-multidoc-over-unsafe-int",
+      "input": "inputs/precedence-structure-multidoc-over-unsafe-int.yaml",
+      "input_bytes": 27,
+      "input_sha256": "6cc30f58b08f9a85ecee3bd39cd171c9340c55012b1b8ebc85f4eb34b5109be6",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-02",
+        "YP-05"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Stage 1 multi_document_stream refuses the stream before Stage 2 value-domain checks (integer_outside_ijson) are evaluated.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "structure",
+        "refusal": "multi_document_stream"
+      }
+    },
+    {
+      "id": "tag-core-kind-mismatch-refused",
+      "input": "inputs/tag-core-kind-mismatch-refused.yaml",
+      "input_bytes": 9,
+      "input_sha256": "f0e7b6ee58111e0d03daa0e334f8f6393f6794a82898b9b286a6822e1f443e55",
+      "points": [
+        "YP-06"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §10.3.2",
+        "yaml-jcs-rfc8785 §3.6.1",
+        "yaml-jcs-rfc8785 §4.1"
+      ],
+      "rationale": "Applying an explicit Core scalar tag (!!int) to a sequence node fails Stage 2 tag-kind resolution as invalid_yaml.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "merge-tag-non-merge-scalar-refused",
+      "input": "inputs/merge-tag-non-merge-scalar-refused.yaml",
+      "input_bytes": 17,
+      "input_sha256": "ff6325842aba0868a569adb28a4119aaf712ef3158e1d676610fcbd1902896e9",
+      "points": [
+        "YP-06"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.6.3",
+        "yaml-jcs-rfc8785 §4.1"
+      ],
+      "rationale": "Explicit !!merge applied to scalar text other than << is malformed tag usage and fails Stage 2 as invalid_yaml rather than merge_key_rejected.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "merge-tag-quoted-key-refused",
+      "input": "inputs/merge-tag-quoted-key-refused.yaml",
+      "input_bytes": 21,
+      "input_sha256": "8e627154262aad19cff8f54e35f16b215dbbc444ca3b759678304a82e097d308",
+      "points": [
+        "YP-06"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.6.3",
+        "yaml-jcs-rfc8785 §4.1"
+      ],
+      "rationale": "Explicit !!merge on quoted \"<<\" denotes a merge directive in any scalar style and is refused in Stage 2 with merge_key_rejected.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "structure",
+        "refusal": "merge_key_rejected"
+      }
+    },
+    {
+      "id": "precedence-undefined-anchor-over-multidoc",
+      "input": "inputs/precedence-undefined-anchor-over-multidoc.yaml",
+      "input_bytes": 19,
+      "input_sha256": "ec18773093394a02b98f8808f91dd7ef9d6d8ce9238a9f03f78f8785c32087a0",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-02",
+        "YP-08"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §7.1",
+        "yaml-jcs-rfc8785 §3.8.1",
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Undefined anchor (*missing) is a Stage 1 stream-syntax violation and takes precedence over Stage 1 multi_document_stream.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "precedence-multidoc-over-alias-depth",
+      "input": "inputs/precedence-multidoc-over-alias-depth.yaml",
+      "input_bytes": 152,
+      "input_sha256": "c33c1e6d0c29f8fa61766a71829aee218306f03da5c95e126f17b2b1271b7301",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-02",
+        "YP-08"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.2.2",
+        "yaml-jcs-rfc8785 §3.8.2",
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Document 2 has direct nesting depth 33 (<= 64) and reaches depth 65 only through alias expansion; Stage 1 refuses multi_document_stream without constructing or alias-expanding documents of a refused stream.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "structure",
+        "refusal": "multi_document_stream"
+      }
+    },
+    {
+      "id": "precedence-multidoc-over-tag-mismatch",
+      "input": "inputs/precedence-multidoc-over-tag-mismatch.yaml",
+      "input_bytes": 22,
+      "input_sha256": "e62c43416adcf94888e8a1e29c727f052077fb2f37b7296b60cd4424126aab76",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-02",
+        "YP-06"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.2.2",
+        "yaml-jcs-rfc8785 §3.6.1",
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Core tag lexical resolution (!!int \"abc\") is a Stage 2 document check; Stage 1 refuses multi_document_stream without constructing document 2.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "structure",
+        "refusal": "multi_document_stream"
+      }
+    },
+    {
+      "id": "precedence-stage2-distinct-nodes-duplicate-or-cycle",
+      "input": "inputs/precedence-stage2-distinct-nodes-duplicate-or-cycle.yaml",
+      "input_bytes": 29,
+      "input_sha256": "65ac3cc5b5b23021429a7b33e0b2389957f7d9d5550c7b0061056d7a1102f698",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-07",
+        "YP-08"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Single document admitted by Stage 1 with Stage 2 violations at distinct nodes (duplicate_key on dup and cyclic-alias invalid_yaml on later); either applicable Stage 2 refusal conforms.",
+      "expect": {
+        "outcome": "refuse",
+        "any_of": [
+          {
+            "stage": "document",
+            "phase": "structure",
+            "refusal": "duplicate_key"
+          },
+          {
+            "stage": "document",
+            "phase": "syntax",
+            "refusal": "invalid_yaml"
+          }
+        ]
+      }
+    },
+    {
+      "id": "precedence-stage2-distinct-nodes-nan-key-or-duplicate",
+      "input": "inputs/precedence-stage2-distinct-nodes-nan-key-or-duplicate.yaml",
+      "input_bytes": 22,
+      "input_sha256": "0b59d6ad5d1965809f39ed2ef11309e220bb875561bbf6eadaf1b6b3fec15495",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-05",
+        "YP-07"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Single document admitted by Stage 1 with Stage 2 violations at distinct nodes (non_string_key on .nan and duplicate_key on dup); either applicable Stage 2 refusal conforms without a traversal mandate.",
+      "expect": {
+        "outcome": "refuse",
+        "any_of": [
+          {
+            "stage": "document",
+            "phase": "resolution",
+            "refusal": "non_string_key"
+          },
+          {
+            "stage": "document",
+            "phase": "structure",
+            "refusal": "duplicate_key"
+          }
+        ]
+      }
+    }
+  ]
+}

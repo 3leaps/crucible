@@ -65,6 +65,7 @@ Examples:
 | [ADR-0022](ADR-0022-org-roster-and-authority-delegation-contracts.md)         | Separate Org Roster and Authority Delegation as Companion Proposed Contracts | proposed | 2026-12-11 |
 | [ADR-0023](ADR-0023-structure-profile-contract.md)                            | Content-Free Structure Profiles as a Portable Contract                       | proposed | 2026-12-11 |
 | [ADR-0024](ADR-0024-http-client-selection-and-qualification.md)               | HTTP client selection by required guarantee, with qualification obligations  | proposed | 2026-12-09 |
+| [ADR-0025](ADR-0025-yaml-jcs-rfc8785-projection-contract.md)                  | YAML projection to RFC 8785 canonical bytes as a foundation contract         | proposed | 2026-12-23 |
 | [DDR-0001](DDR-0001-application-control-data-contract.md)                     | Application Control Data Contract                                            | proposed | 2026-09-06 |
 | [DDR-0002](DDR-0002-segmented-snapshot-identity-and-evidence.md)              | Segmented Snapshot Identity and Evidence                                     | proposed | 2026-09-30 |
 | [DDR-0003](DDR-0003-portable-path-serialization-at-tool-boundaries.md)        | Portable Path Serialization at Tool Boundaries                               | proposed | 2026-10-02 |

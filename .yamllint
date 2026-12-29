@@ -21,3 +21,4 @@ ignore:
   - .git/
   - .plans/
   - bin/
+  - schemas/yaml-jcs-rfc8785/v0/inputs/

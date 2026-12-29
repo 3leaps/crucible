@@ -1,0 +1,110 @@
+{
+  "base_specifications": [
+    "YAML 1.2.2 (2021-10-01) Core Schema",
+    "RFC 7493 (I-JSON)",
+    "RFC 8785 (JCS)",
+    "FIPS 180-4 / RFC 6234 (SHA-256)"
+  ],
+  "budget_outcomes_reserved": [
+    "too_large"
+  ],
+  "capability": "contract: yaml-jcs-rfc8785/v0",
+  "entry_schema": "cases.schema.json",
+  "parameters": {
+    "document_cardinality": "single",
+    "max_depth": 64,
+    "merge_keys": "reject"
+  },
+  "phase_refusal_kinds": {
+    "input": [
+      "invalid_utf8"
+    ],
+    "limit": [
+      "too_deep"
+    ],
+    "resolution": [
+      "non_string_key",
+      "integer_outside_ijson",
+      "non_finite_number",
+      "noncharacter"
+    ],
+    "structure": [
+      "empty_stream",
+      "multi_document_stream",
+      "unsupported_tag",
+      "merge_key_rejected",
+      "duplicate_key"
+    ],
+    "syntax": [
+      "invalid_yaml"
+    ]
+  },
+  "phases": [
+    "input",
+    "syntax",
+    "limit",
+    "structure",
+    "resolution"
+  ],
+  "refusal_kinds": [
+    "invalid_utf8",
+    "invalid_yaml",
+    "too_deep",
+    "empty_stream",
+    "multi_document_stream",
+    "unsupported_tag",
+    "merge_key_rejected",
+    "duplicate_key",
+    "non_string_key",
+    "integer_outside_ijson",
+    "non_finite_number",
+    "noncharacter"
+  ],
+  "reserved_variants": [
+    "jcs-rfc8785-v0-merge-apply",
+    "jcs-rfc8785-v0-ndjson",
+    "jcs-rfc8785-v0-array"
+  ],
+  "scheme": "jcs-rfc8785-v0",
+  "stage_phase_refusal_kinds": {
+    "document": {
+      "limit": [
+        "too_deep"
+      ],
+      "resolution": [
+        "non_string_key",
+        "integer_outside_ijson",
+        "non_finite_number",
+        "noncharacter"
+      ],
+      "structure": [
+        "unsupported_tag",
+        "merge_key_rejected",
+        "duplicate_key"
+      ],
+      "syntax": [
+        "invalid_yaml"
+      ]
+    },
+    "stream": {
+      "input": [
+        "invalid_utf8"
+      ],
+      "limit": [
+        "too_deep"
+      ],
+      "structure": [
+        "empty_stream",
+        "multi_document_stream"
+      ],
+      "syntax": [
+        "invalid_yaml"
+      ]
+    }
+  },
+  "stages": [
+    "stream",
+    "document"
+  ],
+  "status": "proposed"
+}
