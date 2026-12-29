@@ -4,15 +4,7 @@
   "title": "Portable Approval Decision v0",
   "description": "Independently verifiable signed approval or denial decision over a domain-separated canonical decision intent. Verifier-derived assessment sits outside the signed payload.",
   "type": "object",
-  "required": [
-    "capabilities",
-    "v",
-    "decision_id",
-    "domain",
-    "intent",
-    "signer_profile",
-    "proof"
-  ],
+  "required": ["capabilities", "v", "decision_id", "domain", "intent", "signer_profile", "proof"],
   "properties": {
     "capabilities": {
       "type": "array",
@@ -47,9 +39,34 @@
     },
     "assessment": {
       "$ref": "#/$defs/verifier_assessment",
-      "description": "Optional verifier-derived actor and assurance claims stored alongside the decision outside the signed intent."
+      "description": "Optional verifier-derived actor and assurance claims stored alongside the decision outside the signed intent. Inbound unsigned assessment objects carry zero evidentiary weight and MUST be ignored or recomputed by a verifying party."
     }
   },
+  "allOf": [
+    {
+      "if": {
+        "required": ["intent", "assessment"],
+        "properties": {
+          "intent": {
+            "type": "object",
+            "required": ["decision_kind"],
+            "properties": {
+              "decision_kind": {
+                "const": "evidence_disposition"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "assessment": {
+            "required": ["deciding_actor_kind"]
+          }
+        }
+      }
+    }
+  ],
   "additionalProperties": false,
   "$defs": {
     "token": {
@@ -64,10 +81,7 @@
     },
     "digest_pin": {
       "type": "object",
-      "required": [
-        "id",
-        "digest"
-      ],
+      "required": ["id", "digest"],
       "properties": {
         "id": {
           "$ref": "#/$defs/token"
@@ -80,20 +94,11 @@
     },
     "principal": {
       "type": "object",
-      "required": [
-        "kind",
-        "scope",
-        "id"
-      ],
+      "required": ["kind", "scope", "id"],
       "properties": {
         "kind": {
           "type": "string",
-          "enum": [
-            "human",
-            "service",
-            "role",
-            "seat"
-          ]
+          "enum": ["human", "service", "role", "seat"]
         },
         "scope": {
           "$ref": "#/$defs/token"
@@ -106,11 +111,7 @@
     },
     "subject_ref": {
       "type": "object",
-      "required": [
-        "profile_id",
-        "profile_digest",
-        "subject_digest"
-      ],
+      "required": ["profile_id", "profile_digest", "subject_digest"],
       "properties": {
         "profile_id": {
           "$ref": "#/$defs/token"
@@ -150,14 +151,13 @@
           "if": {
             "properties": {
               "decision_kind": {
-                "const": "action_grant_confirmation"
+                "enum": ["action_grant_confirmation", "evidence_disposition"]
               }
-            }
+            },
+            "required": ["decision_kind"]
           },
           "then": {
-            "required": [
-              "policy_ref"
-            ]
+            "required": ["policy_ref"]
           }
         }
       ],
@@ -170,7 +170,8 @@
           "enum": [
             "action_grant_confirmation",
             "review_disposition",
-            "review_countersignature"
+            "review_countersignature",
+            "evidence_disposition"
           ]
         },
         "decision_version": {
@@ -202,10 +203,7 @@
         },
         "outcome": {
           "type": "string",
-          "enum": [
-            "allow",
-            "deny"
-          ]
+          "enum": ["allow", "deny"]
         },
         "issued_at": {
           "type": "string",
@@ -241,12 +239,7 @@
     },
     "proof_sk_ssh": {
       "type": "object",
-      "required": [
-        "kind",
-        "namespace",
-        "key_id",
-        "signature_b64"
-      ],
+      "required": ["kind", "namespace", "key_id", "signature_b64"],
       "properties": {
         "kind": {
           "const": "sk_ssh"
@@ -317,11 +310,7 @@
     },
     "proof_secure_enclave": {
       "type": "object",
-      "required": [
-        "kind",
-        "key_id",
-        "signature_b64"
-      ],
+      "required": ["kind", "key_id", "signature_b64"],
       "properties": {
         "kind": {
           "const": "secure_enclave"
@@ -339,11 +328,7 @@
     },
     "proof_machine_ed25519": {
       "type": "object",
-      "required": [
-        "kind",
-        "key_id",
-        "signature_b64"
-      ],
+      "required": ["kind", "key_id", "signature_b64"],
       "properties": {
         "kind": {
           "const": "machine_ed25519"
@@ -361,11 +346,7 @@
     },
     "proof_machine_mldsa65_ed25519_sha512": {
       "type": "object",
-      "required": [
-        "kind",
-        "key_id",
-        "signature_b64"
-      ],
+      "required": ["kind", "key_id", "signature_b64"],
       "properties": {
         "kind": {
           "const": "machine_mldsa65_ed25519_sha512"
@@ -408,21 +389,21 @@
         },
         "user_presence": {
           "type": "string",
-          "enum": [
-            "unknown",
-            "not-applicable",
-            "unestablished",
-            "verified"
-          ]
+          "enum": ["unknown", "not-applicable", "unestablished", "verified"]
         },
         "user_verification": {
           "type": "string",
-          "enum": [
-            "unknown",
-            "not-applicable",
-            "unestablished",
-            "verified"
-          ]
+          "enum": ["unknown", "not-applicable", "unestablished", "verified"]
+        },
+        "deciding_actor_kind": {
+          "type": ["string", "null"],
+          "enum": ["human", "service", null],
+          "description": "Verifier-derived actor classification established solely from verified credential profile and unambiguous receiver-trusted enrollment; null until established."
+        },
+        "content_equality": {
+          "type": "string",
+          "enum": ["verified", "mismatch", "unverified"],
+          "description": "Verifier-derived subject content commitment comparison status, tracked separately from decision signature validity. Only verified supports admission."
         },
         "assessed_at": {
           "type": "string",

@@ -19,6 +19,21 @@
     "expires_at",
     "request_fingerprint"
   ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "purpose": {
+            "const": "evidence_disposition"
+          }
+        },
+        "required": ["purpose"]
+      },
+      "then": {
+        "required": ["policy_ref"]
+      }
+    }
+  ],
   "properties": {
     "capabilities": {
       "type": "array",
@@ -104,10 +119,7 @@
     },
     "digest_pin": {
       "type": "object",
-      "required": [
-        "id",
-        "digest"
-      ],
+      "required": ["id", "digest"],
       "properties": {
         "id": {
           "$ref": "#/$defs/token"
@@ -120,20 +132,11 @@
     },
     "principal": {
       "type": "object",
-      "required": [
-        "kind",
-        "scope",
-        "id"
-      ],
+      "required": ["kind", "scope", "id"],
       "properties": {
         "kind": {
           "type": "string",
-          "enum": [
-            "human",
-            "service",
-            "role",
-            "seat"
-          ]
+          "enum": ["human", "service", "role", "seat"]
         },
         "scope": {
           "$ref": "#/$defs/token"
@@ -146,11 +149,7 @@
     },
     "subject_ref": {
       "type": "object",
-      "required": [
-        "profile_id",
-        "profile_digest",
-        "subject_digest"
-      ],
+      "required": ["profile_id", "profile_digest", "subject_digest"],
       "properties": {
         "profile_id": {
           "$ref": "#/$defs/token"

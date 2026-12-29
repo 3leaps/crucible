@@ -1,0 +1,36 @@
+{
+  "capabilities": [
+    "contract: approval-decision/v0"
+  ],
+  "v": 0,
+  "companion_id": "ecmp-20261202-001",
+  "evidence_digest": "sha256:0ce3ad3ed9c69e4818307456d67bc7f656ee4a076c687211222542e57c1e5ea4",
+  "evidence_profile": {
+    "id": "content-inspection-report/v1",
+    "digest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+  },
+  "result_class": "affirmative",
+  "endpoint_establishment": {
+    "id": "evaluator-endpoint-establishment/v1",
+    "digest": "sha256:310711f79121280f70b918015ca2c9f9b3cb12ae1b2a48c0b303b7bd923b4909"
+  },
+  "action": "artifact.promote",
+  "declared_intent": {
+    "id": "pre-evaluation-intent/v1",
+    "digest": "sha256:c720fb4344368989bc817bd81a6bf0e17ae250ffaf5fbea518fae837c169429f"
+  },
+  "content_commitment": {
+    "kind": "digest",
+    "digest": "sha256:c74cb71ec9fbba86d7aedc1b9781515301d4d20fe12f253c252950a2575bb0b1"
+  },
+  "decision_ref": {
+    "id": "dec-ev-human-20261202-001",
+    "digest": "sha256:dd5ed5b1de3da008dfe286641f15ab1242d36d388d7d74af580002937d3d1040"
+  },
+  "countersignature_refs": [
+    {
+      "id": "dec-extra-001",
+      "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    }
+  ]
+}

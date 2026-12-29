@@ -1,0 +1,58 @@
+{
+  "capabilities": [
+    "contract: approval-decision/v0"
+  ],
+  "v": 0,
+  "decision_id": "dec-ev-human-20261202-001",
+  "domain": "3leaps.approval-decision.v0",
+  "intent": {
+    "audience": "evidence-gate-prod",
+    "challenge": "chg-ev-20261202-0001-abcdef123456",
+    "decision_id": "dec-ev-human-20261202-001",
+    "decision_kind": "evidence_disposition",
+    "decision_version": 0,
+    "expires_at": "2026-12-02T14:17:00Z",
+    "intended_approver": {
+      "id": "operator-alice",
+      "kind": "human",
+      "scope": "example-org"
+    },
+    "issued_at": "2026-12-02T14:03:00Z",
+    "outcome": "allow",
+    "policy_ref": {
+      "id": "policy-evidence-release-v1",
+      "digest": "sha256:1212121212121212121212121212121212121212121212121212121212121212"
+    },
+    "request_fingerprint": "sha256:355b8d188e590e121dda6f987b2ec8c174152c557ebfee19d336366d0e490231",
+    "request_id": "req-ev-20261202-0001",
+    "subject": {
+      "profile_id": "evidence-decision-companion/v0",
+      "profile_digest": "sha256:834f4c119be069165eddc4fcb1f577e8d520a0123a19290e212c7973b1c57f5a",
+      "subject_digest": "sha256:b99a21933cfdade8e3e9d6e25c854777e8d7c329b7b7adb9bd0553116157b2e5",
+      "summary": "Approve promotion of inspected release bundle"
+    }
+  },
+  "signer_profile": {
+    "id": "sk-ssh/v0",
+    "digest": "sha256:ba2545992eb2b881a00c11bf30cf388da6f31e5987f53cc3cd6bcb3f3762b46b"
+  },
+  "proof": {
+    "kind": "sk_ssh",
+    "namespace": "3leaps-approval-decision",
+    "key_id": "sk-key-alice-01",
+    "signature_b64": "U1NIU0lHLVNZTlRIAQXmw1TLCUhIzZQh1daYke/ezkT5eBr0j2G66GjhZj+xPQ=="
+  },
+  "assessment": {
+    "verified_actor": {
+      "id": "operator-alice",
+      "kind": "human",
+      "scope": "example-org"
+    },
+    "key_custody": "hardware-backed",
+    "user_presence": "verified",
+    "user_verification": "verified",
+    "deciding_actor_kind": "human",
+    "content_equality": "verified",
+    "assessed_at": "2026-12-02T14:03:01Z"
+  }
+}

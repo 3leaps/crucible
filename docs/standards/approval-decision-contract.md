@@ -7,7 +7,8 @@ Status: Proposed (`v0`)
 `approval-decision/v0` defines an independently verifiable, portable decision
 envelope (`allow` or `deny`), its receiver-sealed request, the shared
 signer-profile registry and assurance dimensions, a review-journal disposition
-companion, and a signed scoped policy-exception record.
+companion, a content-evidence disposition companion, and a signed scoped
+policy-exception record.
 
 A relying application — such as an action-grant verifier (`action-grant/v0`) or
 a structured review journal (`review-journal/v0`) — imports this contract to
@@ -136,6 +137,11 @@ verifier MUST NEVER normalize non-canonical signed payload bytes into
 acceptance (`non_canonical_payload`). Any existing `application-control/v0`
 request fingerprint is preserved independently.
 
+> **Implementation note (non-normative):** In the 3 Leaps catalog,
+> `3leaps/canonprims` (and its CLI `3leaps/canondocs`) is the registered
+> foundation RFC 8785 (JCS) implementation; consuming services and verifiers
+> reuse that provider rather than carrying bespoke canonical JSON encoders.
+
 ### Wire Byte Boundary and Illustrative Examples
 
 In the embedded JSON wire representation defined by `v0` (no detached-payload
@@ -244,6 +250,169 @@ principal over the same disposition subject (`countersignature_refs`). A
 successor commit or tree requires a new decision (`target_changed` /
 `stale_plan`). Merge, tag, and publish authority remain separate.
 
+### Evidence Decision Companion (`evidence-decision-companion.schema.json`)
+
+An evidence-evaluating workflow or relying gate may adopt
+`approval-decision/v0` directly to record a portable `allow` or `deny`
+disposition (`decision_kind: "evidence_disposition"`) over an immutable content
+evidence artifact where no Git repository, commit, or tree exists.
+
+#### `v0` Closed-Enum Compatibility Note
+
+`evidence_disposition` is added to `approval-decision.schema.json`
+(`$defs.decision_intent.properties.decision_kind.enum`) within `proposed` `v0`
+as a coordinated closed-enum expansion. Existing `v0` domain strings, canonical
+byte encodings, accepted instances, and frozen test vectors for
+`action_grant_confirmation`, `review_disposition`, `review_countersignature`,
+and `policy-exception` remain byte-for-byte unchanged. Older consumer pins that
+have not re-pinned reject `evidence_disposition` cleanly as an unknown enum
+value. `evidence_disposition` carries no `countersignature_refs` and grants no
+`action-grant/v0` execution authority.
+
+#### Companion Profile Pin, Domain-Framed Preimage, and Bidirectional Pairing
+
+- **Pinned companion profile:** `subject.profile_id` MUST equal
+  `"evidence-decision-companion/v0"`, and `subject.profile_digest` MUST equal
+  the exact raw UTF-8 artifact SHA-256 of
+  `schemas/approval-decision/v0/evidence-decision-companion.schema.json`
+  (`sha256:834f4c119be069165eddc4fcb1f577e8d520a0123a19290e212c7973b1c57f5a`).
+- **Non-circular framed `subject_digest`:** verifiers MUST NOT hash raw
+  unframed companion file bytes. The canonical subject digest is:
+  `SHA-256("3leaps.evidence-disposition.v0\n" || JCS(projection))`, where
+  `projection` is the closed object `{action, content_commitment,
+declared_intent, endpoint_establishment, evidence_digest, evidence_profile,
+result_class}` (omitting `content_commitment` only when absent on the
+  companion, and always excluding `capabilities`, `v`, `companion_id`, and
+  `decision_ref`). `companion.decision_ref` MUST match the `decision_id` and
+  exact whole-record SHA-256 byte digest of the referenced `approval-decision`
+  artifact, and that decision's `intent.subject.subject_digest` MUST equal the
+  recomputed framed `subject_digest`.
+- **Mandatory `policy_ref`:** `policy_ref` (`{id, digest}`) is required in both
+  `approval-request` (when `purpose == "evidence_disposition"`) and
+  `approval-decision.intent` (when `decision_kind == "evidence_disposition"`),
+  and MUST match the receiver's expected policy pin.
+- **Bidirectional kind, purpose, and profile pairing:** `decision_kind ==
+"evidence_disposition"`, `purpose == "evidence_disposition"`, and
+  `subject.profile_id == "evidence-decision-companion/v0"` (with its pinned
+  `profile_digest`) are paired in both directions. Presenting an
+  `evidence_disposition` decision with a review or action-grant subject profile
+  or request purpose — or presenting an `evidence-decision-companion/v0`
+  subject or `purpose == "evidence_disposition"` under `review_disposition`,
+  `review_countersignature`, or `action_grant_confirmation` — MUST refuse with
+  `stale_plan`.
+
+#### Bound Subject Fields, Producer Pins, and Content Commitment
+
+The companion projection binds:
+
+1. `evidence_digest` (`sha256:<64 hex>`): exact SHA-256 digest of the immutable
+   raw evidence record bytes.
+2. `evidence_profile` (`{id, digest}`): closed digest pin identifying the
+   versioned evidence profile under which the verifier extracts the normalized
+   result class and authoritative content commitment.
+3. `result_class` (`affirmative`, `negative`, or `no_decision`): normalized
+   evaluation class distinguishing affirmative and explicit negative evaluation
+   results from the absence of a decision (`no_decision`).
+4. `endpoint_establishment` (`{id, digest}`, required): closed pin carrying a
+   versioned producer type `id` and exact artifact `sha256` `digest` of the
+   immutable signed, versioned record by which an operator authorizes an
+   evaluator identity and key, build, evaluation inputs, effective policy, and
+   required control results for a bounded audience and validity interval. The
+   record format remains producer-owned; verifiers preserve immutable signed
+   endpoint bytes and verify digest match plus audience, policy, and validity
+   applicability independently (`stale_plan` on mismatch or inapplicability).
+5. `action`: bounded action token requested over the subject content.
+6. `declared_intent` (`{id, digest}`, required): closed pin carrying a
+   versioned producer type `id` and exact artifact `sha256` `digest` of the
+   requester's typed, immutable statement — fixed **before** evaluation —
+   binding the subject content commitment to the requested action, destination
+   or use context, and limits. The record format remains producer-owned;
+   verifiers preserve pre-evaluation intent bytes, resolve its required content
+   commitment under the pinned producer format, and check digest match,
+   unconditional content-commitment and action applicability, and temporal
+   ordering (intent fixed at or before evidence evaluation) independently
+   (`stale_plan` if the commitment is absent, mismatched, or fixed after
+   evaluation).
+7. `content_commitment` (optional closed tagged union): verifiers extract one
+   authoritative content commitment from the evidence record under the pinned
+   `evidence_profile` whenever the profile defines one. When
+   `content_commitment` is also or instead carried directly on the companion,
+   it MUST be either:
+   - `{"kind": "digest", "digest": "sha256:<64 hex>"}` (direct SHA-256 digest
+     of candidate content bytes), or
+   - `{"kind": "keyed", "profile": {"id": "<token>", "digest": "sha256:<64 hex>"}, "key_revision": "<token>", "value": "<opaque token>"}`
+     (keyed commitment under a pinned commitment profile and `key_revision`,
+     carrying no secret key material and forcing no public content hash).
+
+   Whenever both the companion and the extracted evidence record carry a
+   content commitment, the verifier MUST compare both representations and
+   refuse any disagreement with `stale_plan`. `audience`, `issued_at` /
+   `expires_at`, and `policy_ref` stay in `approval-decision.intent` only and
+   are cross-checked against the sealed `approval-request` and receiver
+   context.
+
+#### Verifier Outputs: `deciding_actor_kind` and `content_equality`
+
+- **Untrusted inbound `assessment`:** because `assessment` sits outside signed
+  `intent`, any inbound `assessment` member attached to a received
+  `approval-decision` envelope carries zero evidentiary weight. Verifiers MUST
+  ignore inbound `assessment` fields and recompute `verified_actor`, assurance
+  dimensions, `deciding_actor_kind`, and `content_equality` independently.
+  Whenever an `evidence_disposition` envelope records `assessment`,
+  `assessment.deciding_actor_kind` MUST be present (`"human"`, `"service"`, or
+  `null` when unestablished).
+- **`deciding_actor_kind` (`human`, `service`, or `null`):** required
+  verifier-derived output field (recorded on `assessment`, never
+  producer-declared inside signed `intent` or `proof`). It is derived solely
+  from the verified credential/signer profile and unambiguous receiver-trusted
+  enrollment, remaining `null` until established. `principal.kind` values
+  `role` and `seat` alone NEVER establish `human` or `service`, and a `service`
+  identity alone NEVER proves that a standing policy was applied (policy match
+  via `policy_ref` and principal authority remain separate checks).
+- **`content_equality` (`verified`, `mismatch`, or `unverified`):**
+  verifier-derived subject content comparison status, tracked separately from
+  cryptographic signature validity over `approval-decision`. **Only
+  `content_equality == "verified"` can support admission.**
+  - For a `digest` commitment, recomputing SHA-256 over the candidate content
+    bytes yields `verified` on exact match or `mismatch` (refusing admission
+    with `stale_plan`) when bytes differ.
+  - For a `keyed` commitment, if the verifier holds the active key for the
+    pinned commitment `profile` and `key_revision`, direct recomputation yields
+    `verified` or `mismatch` (including wrong `key_revision` or substituted
+    content bytes, refusing with `stale_plan`). When the verifier lacks the key,
+    an independent receiver-trusted comparison artifact MAY establish
+    `content_equality: "verified"` **only** if it cryptographically or
+    authoritatively binds the **exact candidate content bytes**, **this exact
+    keyed commitment** (`profile`, `key_revision`, and `value`), and **this
+    evidence context (`evidence_digest`)**. Replaying a comparison artifact
+    across different content bytes, a different `key_revision`, or a different
+    evidence record MUST NOT yield `verified`. When no key and no valid
+    context-bound receiver-trusted comparison are available, the verifier MUST
+    report `content_equality: "unverified"` and refuse admission with
+    `insufficient_evidence` (distinguishing an unverified keyed commitment from
+    a demonstrated content `mismatch`).
+
+#### Asymmetric `no_decision` Rule and Offline Evidence Verification
+
+- **Immediate `no_decision` refusal on `allow`:** a signed companion
+  `result_class == "no_decision"` is sufficient on its own to refuse any
+  `outcome: "allow"` decision immediately with `evidence_unsatisfied`.
+- **Offline verification required to affirm `allow`:** a signed companion
+  `result_class` is **never sufficient on its own** to affirm `outcome:
+"allow"`. Before admitting an `allow` decision, the verifier MUST recompute
+  `evidence_digest` offline over the raw evidence bytes (`stale_plan` on byte
+  drift) and extract and compare both the normalized result class and the
+  content commitment under the receiver-pinned `evidence_profile` (or a
+  receiver-trusted evaluation). If `evidence_profile` (or a keyed commitment
+  `profile`) is unknown or unsupported to the verifier and no receiver-trusted
+  evaluation covers it, the verifier MUST refuse with `unsupported` (never
+  eligible). If offline extraction from the raw evidence bytes yields
+  `no_decision` — including when a validly signed companion falsely claims
+  `result_class: "affirmative"` over unchanged `no_decision` evidence bytes —
+  or disagrees with an affirmative claim, the verifier MUST refuse `allow` with
+  `evidence_unsatisfied`. An explicit `outcome: "deny"` decision remains
+  distinct from the absence of a decision and records a verifiable denial.
+
 ### Signed Policy Exception (`policy-exception.schema.json`)
 
 Default destructive-effect ceremony and lifetime floors refuse hard. A lower
@@ -284,14 +453,18 @@ cap debit with admission.
 | `assurance_insufficient`           | Observed `(key_custody, user_presence, user_verification)` tuple is outside the policy/grant/surface intersection, or signature flags were not parsed for a presence requirement |
 | `audience_mismatch`                | Signed audience differs from the receiver's audience                                                                                                                             |
 | `decision_expired`                 | Decision is expired or not yet valid at the receiver's trusted clock                                                                                                             |
+| `evidence_unsatisfied`             | An `evidence_disposition` `allow` decision targets `no_decision` or fails offline evidence result verification under the pinned `evidence_profile`                               |
 | `exception_expired`                | Cited policy exception is expired or exceeds the contract lifetime ceiling                                                                                                       |
 | `exception_insufficient_assurance` | Policy exception issuer proof does not meet the original floor's assurance requirement                                                                                           |
 | `exception_out_of_scope`           | Cited policy exception does not match the policy, audience, effect, operation, or target scope                                                                                   |
 | `exception_revoked`                | Cited policy exception has been revoked                                                                                                                                          |
+| `insufficient_evidence`            | Shared with `action-grant/v0`: required verification evidence is unestablished, including a `keyed` content commitment with `content_equality: "unverified"`                     |
 | `non_canonical_payload`            | Signed payload bytes violate RFC 8785 canonical JSON, repeat keys, or carry invalid Unicode                                                                                      |
 | `renderer_unauthorized`            | A display renderer or notification relay credential attempts to enroll or approve a decision                                                                                     |
 | `request_conflict`                 | An idempotency key is reused for a different request payload                                                                                                                     |
 | `request_expired`                  | Approval request is expired at admission                                                                                                                                         |
+| `stale_plan`                       | Shared with `action-grant/v0`: subject/request/evidence binding, content commitment, applicability, pre-evaluation ordering, or bidirectional kind/purpose/profile pairing fails |
 | `unknown_signer_profile`           | Signer profile ID/digest is unknown, deprecated, or unsupported by the verifier                                                                                                  |
+| `unsupported`                      | Pinned `evidence_profile` or keyed content-commitment `profile` is unsupported by the verifier and uncovered by a receiver-trusted evaluation                                    |
 | `webauthn_binding_mismatch`        | WebAuthn challenge, origin, RP ID hash, or credential mapping fails verification                                                                                                 |
 | `wrong_principal`                  | Verified signer principal does not match the authorized/intended principal                                                                                                       |
