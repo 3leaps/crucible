@@ -950,8 +950,12 @@ def load_structured_file(path: Path, yaml_cmd: list[str] | None) -> Any:
     """Load JSON or YAML using stdlib json or an external qualified YAML command."""
     resolved_path = path.resolve()
     raw = resolved_path.read_text(encoding="utf-8")
-    stripped = raw.lstrip()
-    if resolved_path.suffix.lower() == ".json" or stripped.startswith(("{", "[")):
+    stripped = raw.strip()
+    if (
+        resolved_path.suffix.lower() == ".json"
+        or stripped.startswith(("{", "["))
+        or stripped in ("null", "true", "false")
+    ):
         try:
             return json.loads(raw)
         except json.JSONDecodeError:
