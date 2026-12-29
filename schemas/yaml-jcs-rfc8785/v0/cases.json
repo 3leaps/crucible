@@ -8,6 +8,10 @@
     "merge_keys": "reject",
     "max_depth": 64
   },
+  "stages": [
+    "stream",
+    "document"
+  ],
   "phases": [
     "input",
     "syntax",
@@ -53,6 +57,7 @@
       "rationale": "Non-UTF-8 byte sequences (including a UTF-16BE byte order mark FE FF) are ill-formed UTF-8 and refused in the input phase.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "input",
         "refusal": "invalid_utf8"
       }
@@ -73,6 +78,7 @@
       "rationale": "A double-quoted YAML escape producing an unpaired UTF-16 surrogate is not a Unicode scalar value and fails closed as invalid_yaml.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "syntax",
         "refusal": "invalid_yaml"
       }
@@ -92,6 +98,7 @@
       "rationale": "Unicode noncharacter U+FDD0 in a string value is prohibited by RFC 7493 §2.1.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "resolution",
         "refusal": "noncharacter"
       }
@@ -111,6 +118,7 @@
       "rationale": "Unicode noncharacter U+FFFE in a mapping key is prohibited by RFC 7493 §2.1.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "resolution",
         "refusal": "noncharacter"
       }
@@ -130,6 +138,7 @@
       "rationale": "Supplementary-plane noncharacter U+10FFFF is refused as noncharacter.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "resolution",
         "refusal": "noncharacter"
       }
@@ -212,6 +221,7 @@
       "rationale": "A %YAML directive with major version other than 1 must be rejected as invalid_yaml.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "syntax",
         "refusal": "invalid_yaml"
       }
@@ -232,6 +242,7 @@
       "rationale": "A zero-byte stream contains zero YAML documents and is refused as empty_stream.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "structure",
         "refusal": "empty_stream"
       }
@@ -251,6 +262,7 @@
       "rationale": "A stream with only comments and whitespace contains zero documents and is refused as empty_stream.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "structure",
         "refusal": "empty_stream"
       }
@@ -269,6 +281,7 @@
       "rationale": "Base profile jcs-rfc8785-v0 accepts single-document streams only and refuses multi-document streams.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "structure",
         "refusal": "multi_document_stream"
       }
@@ -456,6 +469,7 @@
       "rationale": "+2^53 (9007199254740992) exceeds +(2^53 - 1) and is refused so distinct YAML integers never round-collide.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "resolution",
         "refusal": "integer_outside_ijson"
       }
@@ -475,6 +489,7 @@
       "rationale": "-2^53 (-9007199254740992) is below -(2^53 - 1) and is refused with integer_outside_ijson.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "resolution",
         "refusal": "integer_outside_ijson"
       }
@@ -515,6 +530,7 @@
       "rationale": "The value 10^20 written as an integer literal (rather than float 1e20) exceeds 2^53 - 1 and is refused with integer_outside_ijson.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "resolution",
         "refusal": "integer_outside_ijson"
       }
@@ -535,6 +551,7 @@
       "rationale": "Non-finite YAML Core float .nan has no JSON representation and is refused with non_finite_number.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "resolution",
         "refusal": "non_finite_number"
       }
@@ -554,6 +571,7 @@
       "rationale": "A decimal float literal that overflows IEEE 754 binary64 to infinity is refused with non_finite_number.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "resolution",
         "refusal": "non_finite_number"
       }
@@ -594,6 +612,7 @@
       "rationale": "An explicit Core tag applied to scalar text outside its Core lexical grammar fails closed as invalid_yaml.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "syntax",
         "refusal": "invalid_yaml"
       }
@@ -612,6 +631,7 @@
       "rationale": "A local tag in value position is outside the YAML 1.2.2 Core Schema and is refused with unsupported_tag.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "structure",
         "refusal": "unsupported_tag"
       }
@@ -630,6 +650,7 @@
       "rationale": "A non-Core global tag (such as YAML 1.1 !!binary) in key position is refused with unsupported_tag.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "structure",
         "refusal": "unsupported_tag"
       }
@@ -648,6 +669,7 @@
       "rationale": "Unquoted << merge directives are rejected in base profile jcs-rfc8785-v0.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "structure",
         "refusal": "merge_key_rejected"
       }
@@ -687,6 +709,7 @@
       "rationale": "Non-string YAML mapping keys are refused with non_string_key rather than implicitly stringified.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "resolution",
         "refusal": "non_string_key"
       }
@@ -707,6 +730,7 @@
       "rationale": "Plain a and double-quoted \"a\" resolve to the same code-point string and are refused as duplicate_key.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "structure",
         "refusal": "duplicate_key"
       }
@@ -767,6 +791,7 @@
       "rationale": "An alias referencing an undefined anchor fails closed as invalid_yaml.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "syntax",
         "refusal": "invalid_yaml"
       }
@@ -786,6 +811,7 @@
       "rationale": "A self-referential anchor has no finite JSON tree projection and is refused as invalid_yaml.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "syntax",
         "refusal": "invalid_yaml"
       }
@@ -842,6 +868,7 @@
       "rationale": "65 nested sequences exceed max_depth = 64 and are refused as too_deep.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "limit",
         "refusal": "too_deep"
       }
@@ -879,6 +906,7 @@
       "rationale": "Source nesting depth is 33 (<= 64), but alias expansion at depth 1 + 32 with target height 32 reaches expanded depth 65 and is refused as too_deep.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "limit",
         "refusal": "too_deep"
       }
@@ -898,6 +926,7 @@
       "rationale": "Input-phase invalid_utf8 takes precedence over an unclosed flow sequence syntax error.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "input",
         "refusal": "invalid_utf8"
       }
@@ -918,6 +947,7 @@
       "rationale": "Syntax-phase invalid_yaml (65 unclosed flow-sequence brackets before EOF) takes precedence over limit-phase too_deep.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "syntax",
         "refusal": "invalid_yaml"
       }
@@ -937,6 +967,7 @@
       "rationale": "Syntax-phase invalid_yaml in a second document takes precedence over structure-phase multi_document_stream.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "syntax",
         "refusal": "invalid_yaml"
       }
@@ -956,6 +987,7 @@
       "rationale": "Syntax-phase invalid_yaml within depth bounds takes precedence over an earlier structure-phase duplicate_key.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "syntax",
         "refusal": "invalid_yaml"
       }
@@ -973,9 +1005,10 @@
         "yaml-jcs-rfc8785 §4.1",
         "yaml-jcs-rfc8785 §4.2"
       ],
-      "rationale": "Limit-phase too_deep (depth 65 in document 2) takes precedence over structure-phase multi_document_stream.",
+      "rationale": "Stage 1 direct container nesting depth 65 in document 2 (limit phase) takes precedence over Stage 1 document-cardinality multi_document_stream.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "limit",
         "refusal": "too_deep"
       }
@@ -994,9 +1027,10 @@
         "yaml-jcs-rfc8785 §4.1",
         "yaml-jcs-rfc8785 §4.2"
       ],
-      "rationale": "Structure-phase unsupported_tag on a key takes precedence over resolution-phase non_string_key.",
+      "rationale": "At a single Stage 2 node (!custom 1), earliest applicable phase at that node selects structure-phase unsupported_tag over resolution-phase non_string_key.",
       "expect": {
         "outcome": "refuse",
+        "stage": "document",
         "phase": "structure",
         "refusal": "unsupported_tag"
       }
@@ -1015,11 +1049,207 @@
         "yaml-jcs-rfc8785 §4.1",
         "yaml-jcs-rfc8785 §4.2"
       ],
-      "rationale": "Structure-phase multi_document_stream takes precedence over resolution-phase integer_outside_ijson in document 1.",
+      "rationale": "Stage 1 multi_document_stream refuses the stream before Stage 2 value-domain checks (integer_outside_ijson) are evaluated.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "structure",
         "refusal": "multi_document_stream"
+      }
+    },
+    {
+      "id": "tag-core-kind-mismatch-refused",
+      "input": "inputs/tag-core-kind-mismatch-refused.yaml",
+      "input_bytes": 9,
+      "input_sha256": "f0e7b6ee58111e0d03daa0e334f8f6393f6794a82898b9b286a6822e1f443e55",
+      "points": [
+        "YP-06"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §10.3.2",
+        "yaml-jcs-rfc8785 §3.6.1",
+        "yaml-jcs-rfc8785 §4.1"
+      ],
+      "rationale": "Applying an explicit Core scalar tag (!!int) to a sequence node fails Stage 2 tag-kind resolution as invalid_yaml.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "merge-tag-non-merge-scalar-refused",
+      "input": "inputs/merge-tag-non-merge-scalar-refused.yaml",
+      "input_bytes": 17,
+      "input_sha256": "ff6325842aba0868a569adb28a4119aaf712ef3158e1d676610fcbd1902896e9",
+      "points": [
+        "YP-06"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.6.3",
+        "yaml-jcs-rfc8785 §4.1"
+      ],
+      "rationale": "Explicit !!merge applied to scalar text other than << is malformed tag usage and fails Stage 2 as invalid_yaml rather than merge_key_rejected.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "merge-tag-quoted-key-refused",
+      "input": "inputs/merge-tag-quoted-key-refused.yaml",
+      "input_bytes": 21,
+      "input_sha256": "8e627154262aad19cff8f54e35f16b215dbbc444ca3b759678304a82e097d308",
+      "points": [
+        "YP-06"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.6.3",
+        "yaml-jcs-rfc8785 §4.1"
+      ],
+      "rationale": "Explicit !!merge on quoted \"<<\" denotes a merge directive in any scalar style and is refused in Stage 2 with merge_key_rejected.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "document",
+        "phase": "structure",
+        "refusal": "merge_key_rejected"
+      }
+    },
+    {
+      "id": "precedence-undefined-anchor-over-multidoc",
+      "input": "inputs/precedence-undefined-anchor-over-multidoc.yaml",
+      "input_bytes": 19,
+      "input_sha256": "ec18773093394a02b98f8808f91dd7ef9d6d8ce9238a9f03f78f8785c32087a0",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-02",
+        "YP-08"
+      ],
+      "derived_from": [
+        "YAML 1.2.2 §7.1",
+        "yaml-jcs-rfc8785 §3.8.1",
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Undefined anchor (*missing) is a Stage 1 stream-syntax violation and takes precedence over Stage 1 multi_document_stream.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "syntax",
+        "refusal": "invalid_yaml"
+      }
+    },
+    {
+      "id": "precedence-multidoc-over-alias-depth",
+      "input": "inputs/precedence-multidoc-over-alias-depth.yaml",
+      "input_bytes": 152,
+      "input_sha256": "c33c1e6d0c29f8fa61766a71829aee218306f03da5c95e126f17b2b1271b7301",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-02",
+        "YP-08"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.2.2",
+        "yaml-jcs-rfc8785 §3.8.2",
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Document 2 has direct nesting depth 33 (<= 64) and reaches depth 65 only through alias expansion; Stage 1 refuses multi_document_stream without constructing or alias-expanding documents of a refused stream.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "structure",
+        "refusal": "multi_document_stream"
+      }
+    },
+    {
+      "id": "precedence-multidoc-over-tag-mismatch",
+      "input": "inputs/precedence-multidoc-over-tag-mismatch.yaml",
+      "input_bytes": 22,
+      "input_sha256": "e62c43416adcf94888e8a1e29c727f052077fb2f37b7296b60cd4424126aab76",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-02",
+        "YP-06"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §3.2.2",
+        "yaml-jcs-rfc8785 §3.6.1",
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Core tag lexical resolution (!!int \"abc\") is a Stage 2 document check; Stage 1 refuses multi_document_stream without constructing document 2.",
+      "expect": {
+        "outcome": "refuse",
+        "stage": "stream",
+        "phase": "structure",
+        "refusal": "multi_document_stream"
+      }
+    },
+    {
+      "id": "precedence-stage2-distinct-nodes-duplicate-or-cycle",
+      "input": "inputs/precedence-stage2-distinct-nodes-duplicate-or-cycle.yaml",
+      "input_bytes": 29,
+      "input_sha256": "65ac3cc5b5b23021429a7b33e0b2389957f7d9d5550c7b0061056d7a1102f698",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-07",
+        "YP-08"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Single document admitted by Stage 1 with Stage 2 violations at distinct nodes (duplicate_key on dup and cyclic-alias invalid_yaml on later); either applicable Stage 2 refusal conforms.",
+      "expect": {
+        "outcome": "refuse",
+        "any_of": [
+          {
+            "stage": "document",
+            "phase": "structure",
+            "refusal": "duplicate_key"
+          },
+          {
+            "stage": "document",
+            "phase": "syntax",
+            "refusal": "invalid_yaml"
+          }
+        ]
+      }
+    },
+    {
+      "id": "precedence-stage2-distinct-nodes-nan-key-or-duplicate",
+      "input": "inputs/precedence-stage2-distinct-nodes-nan-key-or-duplicate.yaml",
+      "input_bytes": 22,
+      "input_sha256": "0b59d6ad5d1965809f39ed2ef11309e220bb875561bbf6eadaf1b6b3fec15495",
+      "points": [
+        "D1-PRECEDENCE",
+        "YP-05",
+        "YP-07"
+      ],
+      "derived_from": [
+        "yaml-jcs-rfc8785 §4.1",
+        "yaml-jcs-rfc8785 §4.2"
+      ],
+      "rationale": "Single document admitted by Stage 1 with Stage 2 violations at distinct nodes (non_string_key on .nan and duplicate_key on dup); either applicable Stage 2 refusal conforms without a traversal mandate.",
+      "expect": {
+        "outcome": "refuse",
+        "any_of": [
+          {
+            "stage": "document",
+            "phase": "resolution",
+            "refusal": "non_string_key"
+          },
+          {
+            "stage": "document",
+            "phase": "structure",
+            "refusal": "duplicate_key"
+          }
+        ]
       }
     }
   ]

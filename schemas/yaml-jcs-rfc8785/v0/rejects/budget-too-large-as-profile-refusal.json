@@ -8,6 +8,10 @@
     "merge_keys": "reject",
     "max_depth": 64
   },
+  "stages": [
+    "stream",
+    "document"
+  ],
   "phases": [
     "input",
     "syntax",
@@ -32,6 +36,7 @@
       "rationale": "An initial UTF-8 byte order mark (EF BB BF) is accepted and stripped before parsing.",
       "expect": {
         "outcome": "refuse",
+        "stage": "stream",
         "phase": "limit",
         "refusal": "too_large"
       }

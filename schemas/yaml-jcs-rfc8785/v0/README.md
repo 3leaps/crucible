@@ -9,11 +9,11 @@
 
 | Path | Role |
 | --- | --- |
-| `contract.json` | Contract manifest, pinned base specifications, fixed `jcs-rfc8785-v0` projection parameters (`single`, `merge_keys: reject`, `max_depth: 64`), reserved variants, ordered phases, closed twelve-kind refusal set, and reserved budget outcome (`too_large`) |
-| `cases.schema.json` | JSON Schema (Draft 2020-12) validating `cases.json`, including exact 1-to-1 phase-to-refusal-kind constraints |
-| `cases.json` | Derived conformance cases covering every projection rule (`YP-01`..`YP-08`), every closed refusal kind, numeric and depth boundaries (including alias expansion across `64` / `65`), and cross-phase refusal precedence (`D1-PRECEDENCE`) |
+| `contract.json` | Contract manifest, pinned base specifications, fixed `jcs-rfc8785-v0` projection parameters (`single`, `merge_keys: reject`, `max_depth: 64`), reserved variants, two-stage (`stream`, `document`) and five-phase refusal mapping, closed twelve-kind refusal set, and reserved budget outcome (`too_large`) |
+| `cases.schema.json` | JSON Schema (Draft 2020-12) validating `cases.json`, including exact `(stage, phase) -> refusal` constraints and Stage 2 distinct-node `any_of` expectations |
+| `cases.json` | Derived conformance cases covering every projection rule (`YP-01`..`YP-08`), every closed refusal kind across Stage 1 and Stage 2, numeric and depth boundaries (including alias expansion across `64` / `65`), and two-stage refusal precedence (`D1-PRECEDENCE`) |
 | `inputs/` | Byte-exact input fixtures stored without Git EOL or encoding conversion (`PDR-0013`), including ill-formed UTF-8 (`.bin`), UTF-8 BOM, CRLF scalars, and EOF-terminated block scalars |
-| `rejects/` | Negative schema controls proving `cases.schema.json` rejects phase/refusal mismatches, reserved `too_large` as a profile refusal, unprefixed digests, and unknown fields |
+| `rejects/` | Negative schema controls proving `cases.schema.json` rejects stage/phase/refusal mismatches, reserved `too_large` as a profile refusal, unprefixed digests, and wrong phase ordering |
 
 ## Verification scope
 

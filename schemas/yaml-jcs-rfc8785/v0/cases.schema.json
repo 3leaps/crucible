@@ -2,13 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "contract:yaml-jcs-rfc8785/v0/cases.schema.json",
   "title": "YAML to RFC 8785 JCS Projection Conformance Cases",
-  "description": "Case-bundle schema for contract: yaml-jcs-rfc8785/v0 (PROPOSED, see ADR-0025 and docs/standards/yaml-jcs-rfc8785-projection.md). Validates byte-exact input descriptors, section-derived accept projections, and phase-mapped refusals for scheme jcs-rfc8785-v0.",
+  "description": "Case-bundle schema for contract: yaml-jcs-rfc8785/v0 (PROPOSED, see ADR-0025 and docs/standards/yaml-jcs-rfc8785-projection.md). Validates byte-exact input descriptors, section-derived accept projections, and two-stage phase-mapped refusals for scheme jcs-rfc8785-v0.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "capabilities",
     "scheme",
     "parameters",
+    "stages",
     "phases",
     "cases"
   ],
@@ -49,15 +50,40 @@
         }
       }
     },
+    "stages": {
+      "type": "array",
+      "description": "Ordered evaluation stages: Stage 1 whole-stream scan/gate (stream), then Stage 2 single-document construction/projection (document).",
+      "prefixItems": [
+        {
+          "const": "stream"
+        },
+        {
+          "const": "document"
+        }
+      ],
+      "items": false,
+      "minItems": 2,
+      "maxItems": 2
+    },
     "phases": {
       "type": "array",
-      "description": "Ordered refusal-precedence phases (earliest phase wins).",
+      "description": "Ordered refusal-precedence phases (input -> syntax -> limit -> structure -> resolution).",
       "prefixItems": [
-        { "const": "input" },
-        { "const": "syntax" },
-        { "const": "limit" },
-        { "const": "structure" },
-        { "const": "resolution" }
+        {
+          "const": "input"
+        },
+        {
+          "const": "syntax"
+        },
+        {
+          "const": "limit"
+        },
+        {
+          "const": "structure"
+        },
+        {
+          "const": "resolution"
+        }
       ],
       "items": false,
       "minItems": 5,
@@ -93,6 +119,248 @@
         "D1-PRECEDENCE"
       ]
     },
+    "evaluation_stage": {
+      "enum": [
+        "stream",
+        "document"
+      ]
+    },
+    "refusal_phase": {
+      "enum": [
+        "input",
+        "syntax",
+        "limit",
+        "structure",
+        "resolution"
+      ]
+    },
+    "refusal_kind": {
+      "enum": [
+        "invalid_utf8",
+        "invalid_yaml",
+        "too_deep",
+        "empty_stream",
+        "multi_document_stream",
+        "unsupported_tag",
+        "merge_key_rejected",
+        "duplicate_key",
+        "non_string_key",
+        "integer_outside_ijson",
+        "non_finite_number",
+        "noncharacter"
+      ]
+    },
+    "stage_phase_refusal_constraints": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "stage": {
+                "const": "stream"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "phase": {
+                "enum": [
+                  "input",
+                  "syntax",
+                  "limit",
+                  "structure"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "phase": {
+                      "const": "input"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "refusal": {
+                      "const": "invalid_utf8"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "phase": {
+                      "const": "syntax"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "refusal": {
+                      "const": "invalid_yaml"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "phase": {
+                      "const": "limit"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "refusal": {
+                      "const": "too_deep"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "phase": {
+                      "const": "structure"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "refusal": {
+                      "enum": [
+                        "empty_stream",
+                        "multi_document_stream"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "stage": {
+                "const": "document"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "phase": {
+                "enum": [
+                  "syntax",
+                  "limit",
+                  "structure",
+                  "resolution"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "phase": {
+                      "const": "syntax"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "refusal": {
+                      "const": "invalid_yaml"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "phase": {
+                      "const": "limit"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "refusal": {
+                      "const": "too_deep"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "phase": {
+                      "const": "structure"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "refusal": {
+                      "enum": [
+                        "unsupported_tag",
+                        "merge_key_rejected",
+                        "duplicate_key"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "phase": {
+                      "const": "resolution"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "refusal": {
+                      "enum": [
+                        "non_string_key",
+                        "integer_outside_ijson",
+                        "non_finite_number",
+                        "noncharacter"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "refusal_tuple": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stage",
+        "phase",
+        "refusal"
+      ],
+      "properties": {
+        "stage": {
+          "$ref": "#/$defs/evaluation_stage"
+        },
+        "phase": {
+          "$ref": "#/$defs/refusal_phase"
+        },
+        "refusal": {
+          "$ref": "#/$defs/refusal_kind"
+        }
+      },
+      "$ref": "#/$defs/stage_phase_refusal_constraints"
+    },
     "accept_expectation": {
       "type": "object",
       "additionalProperties": false,
@@ -121,11 +389,12 @@
         }
       }
     },
-    "refuse_expectation": {
+    "single_refuse_expectation": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "outcome",
+        "stage",
         "phase",
         "refusal"
       ],
@@ -133,75 +402,57 @@
         "outcome": {
           "const": "refuse"
         },
+        "stage": {
+          "$ref": "#/$defs/evaluation_stage"
+        },
         "phase": {
-          "enum": [
-            "input",
-            "syntax",
-            "limit",
-            "structure",
-            "resolution"
-          ]
+          "$ref": "#/$defs/refusal_phase"
         },
         "refusal": {
-          "enum": [
-            "invalid_utf8",
-            "invalid_yaml",
-            "too_deep",
-            "empty_stream",
-            "multi_document_stream",
-            "unsupported_tag",
-            "merge_key_rejected",
-            "duplicate_key",
-            "non_string_key",
-            "integer_outside_ijson",
-            "non_finite_number",
-            "noncharacter"
-          ]
+          "$ref": "#/$defs/refusal_kind"
         }
       },
-      "allOf": [
-        {
-          "if": { "properties": { "phase": { "const": "input" } } },
-          "then": { "properties": { "refusal": { "const": "invalid_utf8" } } }
+      "$ref": "#/$defs/stage_phase_refusal_constraints"
+    },
+    "multi_refuse_expectation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome",
+        "any_of"
+      ],
+      "properties": {
+        "outcome": {
+          "const": "refuse"
         },
-        {
-          "if": { "properties": { "phase": { "const": "syntax" } } },
-          "then": { "properties": { "refusal": { "const": "invalid_yaml" } } }
-        },
-        {
-          "if": { "properties": { "phase": { "const": "limit" } } },
-          "then": { "properties": { "refusal": { "const": "too_deep" } } }
-        },
-        {
-          "if": { "properties": { "phase": { "const": "structure" } } },
-          "then": {
-            "properties": {
-              "refusal": {
-                "enum": [
-                  "empty_stream",
-                  "multi_document_stream",
-                  "unsupported_tag",
-                  "merge_key_rejected",
-                  "duplicate_key"
-                ]
+        "any_of": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/refusal_tuple"
+              },
+              {
+                "properties": {
+                  "stage": {
+                    "const": "document"
+                  }
+                }
               }
-            }
+            ]
           }
+        }
+      }
+    },
+    "refuse_expectation": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/single_refuse_expectation"
         },
         {
-          "if": { "properties": { "phase": { "const": "resolution" } } },
-          "then": {
-            "properties": {
-              "refusal": {
-                "enum": [
-                  "non_string_key",
-                  "integer_outside_ijson",
-                  "non_finite_number",
-                  "noncharacter"
-                ]
-              }
-            }
-          }
+          "$ref": "#/$defs/multi_refuse_expectation"
         }
       ]
     },
@@ -262,8 +513,12 @@
         },
         "expect": {
           "oneOf": [
-            { "$ref": "#/$defs/accept_expectation" },
-            { "$ref": "#/$defs/refuse_expectation" }
+            {
+              "$ref": "#/$defs/accept_expectation"
+            },
+            {
+              "$ref": "#/$defs/refuse_expectation"
+            }
           ]
         }
       }

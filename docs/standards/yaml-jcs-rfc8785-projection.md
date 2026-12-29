@@ -4,7 +4,7 @@ description: "Composition profile projecting single-document YAML 1.2.2 Core Sch
 category: "standards"
 status: "draft"
 version: "0.0.0"
-lastUpdated: "2026-12-23"
+lastUpdated: "2026-12-29"
 maintainer: "core-standards"
 reviewers: ["architecture", "security", "development"]
 approvers: ["lead-maintainer"]
@@ -275,49 +275,82 @@ closed with no partial output.
 
 ---
 
-## 4. Closed refusal vocabulary, phase precedence, and execution budgets (`D1`, `D3`)
+## 4. Closed refusal vocabulary, two-stage evaluation, and execution budgets (`D1`, `D3`)
 
-### 4.1 Ordered phases and closed refusal kinds
+### 4.1 Two evaluation stages, ordered phases, and closed refusal kinds
 
-`jcs-rfc8785-v0` defines twelve profile refusal kinds, each assigned to **one**
-of five ordered phases:
+`jcs-rfc8785-v0` defines twelve profile refusal kinds across five ordered phases
+(`input -> syntax -> limit -> structure -> resolution`) evaluated in **two
+stages**: **Stage 1 (`stream`)** over the whole byte stream, followed—if and
+only if Stage 1 admits a single document—by **Stage 2 (`document`)** over that
+single admitted document. Compared with a single global five-phase scan across
+an entire stream, **accept/refuse verdicts and accepted canonical UTF-8 bytes
+and SHA-256 digests are unchanged**; only the reported diagnostic refusal kind
+on mixed-violation inputs moves.
 
-| Order | Phase        | Closed refusal kinds                                                                              | Meaning                                                                                                                                                                |
-| ----- | ------------ | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | `input`      | `invalid_utf8`                                                                                    | Raw input bytes are not well-formed UTF-8                                                                                                                              |
-| 2     | `syntax`     | `invalid_yaml`                                                                                    | Input fails YAML 1.2.2 grammar, strict indentation, `%YAML 1.x` major check, surrogate-escape validity, alias resolution/acyclicity, or Core tag kind/lexical validity |
-| 3     | `limit`      | `too_deep`                                                                                        | Direct or alias-expanded container nesting depth exceeds `max_depth = 64`                                                                                              |
-| 4     | `structure`  | `empty_stream`, `multi_document_stream`, `unsupported_tag`, `merge_key_rejected`, `duplicate_key` | Stream document cardinality, disallowed non-Core tag or merge directive, or duplicate mapping key                                                                      |
-| 5     | `resolution` | `non_string_key`, `integer_outside_ijson`, `non_finite_number`, `noncharacter`                    | Constructed YAML value lies outside the RFC 7493 / RFC 8785 JSON value domain                                                                                          |
+`invalid_yaml` (`syntax`) and `too_deep` (`limit`) arise in **both** stages,
+and `structure` partitions stream document cardinality (Stage 1) from
+single-document tag, merge, and key structure (Stage 2):
+
+| Stage                | Phase order | Phase        | Closed refusal kinds                                                           | Scope in that stage                                                                                                           |
+| -------------------- | ----------- | ------------ | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Stage 1 (`stream`)   | 1           | `input`      | `invalid_utf8`                                                                 | Raw input bytes are not well-formed UTF-8 (including UTF-16 / UTF-32 BOMs)                                                    |
+| Stage 1 (`stream`)   | 2           | `syntax`     | `invalid_yaml`                                                                 | Whole-stream YAML 1.2.2 grammar, strict indentation, `%YAML 1.x` major-version check, surrogate escapes, or undefined anchors |
+| Stage 1 (`stream`)   | 3           | `limit`      | `too_deep`                                                                     | Direct source container nesting depth exceeds `max_depth = 64` anywhere in the stream                                         |
+| Stage 1 (`stream`)   | 4           | `structure`  | `empty_stream`, `multi_document_stream`                                        | Whole-stream document cardinality (`0` documents or `>= 2` documents)                                                         |
+| Stage 2 (`document`) | 2           | `syntax`     | `invalid_yaml`                                                                 | Single-document cyclic aliases (`&a [*a]`) or explicit Core / `!!merge` tag kind or lexical mismatch                          |
+| Stage 2 (`document`) | 3           | `limit`      | `too_deep`                                                                     | Single-document alias-expanded container nesting depth exceeds `max_depth = 64`                                               |
+| Stage 2 (`document`) | 4           | `structure`  | `unsupported_tag`, `merge_key_rejected`, `duplicate_key`                       | Single-document disallowed non-Core tag, merge directive, or duplicate mapping key                                            |
+| Stage 2 (`document`) | 5           | `resolution` | `non_string_key`, `integer_outside_ijson`, `non_finite_number`, `noncharacter` | Constructed YAML value in the single admitted document lies outside the RFC 7493 / RFC 8785 JSON domain                       |
 
 ### 4.2 Precedence rule
 
-1. **Cross-phase precedence:** When an input violates rules in two or more
-   phases, the implementation MUST report the refusal kind from the **earliest
-   established phase** (`input` before `syntax`, `syntax` before `limit`,
-   `limit` before `structure`, and `structure` before `resolution`). If an
-   implementation's operational execution budget (such as a scanner recursion or
-   input-byte cap) is exhausted before the earliest failing phase can be
-   determined, the outcome is an operational budget stop (`"not evaluated"`,
-   §4.3) rather than a lower-precedence profile refusal. In particular:
+1. **Stage 1 (`stream` — whole-stream scan and document-cardinality gate):**
+   Stage 1 covers the whole stream and keeps strict phase order:
+   `input` (`invalid_utf8`) -> stream `syntax` (`invalid_yaml`: grammar, strict
+   indentation, `%YAML` major version, surrogate-escape validity, undefined
+   anchor) -> direct `limit` (`too_deep`: direct nesting `>= 65`) -> stream
+   document cardinality `structure` (`empty_stream`, `multi_document_stream`).
+   When a stream violates two or more Stage 1 rules, the implementation MUST
+   report the refusal kind from the earliest failing Stage 1 phase. Stage 2 runs
+   **only** on the single document admitted by Stage 1; **an implementation is
+   not required (and SHOULD NOT attempt) to construct value trees or expand
+   aliases for any document of a refused stream**. In particular:
    - ill-formed UTF-8 (`input`) wins over malformed YAML (`syntax`);
-   - malformed YAML (`syntax`) wins over `limit` (`too_deep`), `structure`, and
-     `resolution` violations (for example, 65 unclosed `[` brackets before EOF,
-     `a: 1\na: 2\nb: [\n`, or `null\n---\n[\n` all report `invalid_yaml`);
-   - depth `>= 65` in a syntactically valid stream (`limit`) wins over document
-     count (`structure`, so `---\nnull\n---\n` followed by a balanced depth-65
-     sequence reports `too_deep` rather than `multi_document_stream`);
-   - non-Core tags, merge directives, duplicate keys, and multi-document streams
-     (`structure`) win over key-type and scalar-domain checks (`resolution`, so
-     `!custom 1: "a"` reports `unsupported_tag` rather than `non_string_key`,
-     and `---\n9007199254740992\n---\n1\n` reports `multi_document_stream`
-     rather than `integer_outside_ijson`).
-2. **Same-phase freedom in `v0`:** When an input triggers two distinct refusal
-   kinds within the **same** phase (for example, both `unsupported_tag` and
-   `duplicate_key` in `structure`, or both `non_string_key` and `noncharacter`
-   in `resolution`), any applicable refusal kind from that earliest failing
-   phase conforms in `v0`. Conformance cases in `cases.json` isolate a single
-   winning refusal kind in the earliest failing phase.
+   - Stage 1 stream `syntax` wins over direct `limit`, document count, and any
+     Stage 2 violation (for example, 65 unclosed `[` brackets before EOF,
+     `a: 1\na: 2\nb: [\n`, `null\n---\n[\n`, and `---\n*missing\n---\n1\n` all
+     report `invalid_yaml`);
+   - direct depth `>= 65` in a syntactically valid stream (`limit`) wins over
+     document count (`structure`, so `---\nnull\n---\n` followed by 65 directly
+     nested balanced sequences reports `too_deep` rather than
+     `multi_document_stream`);
+   - `empty_stream` and `multi_document_stream` (`structure`) win over any
+     Stage 2 violation in any document of the stream (for example,
+     `---\n9007199254740992\n---\n1\n`, `---\n1\n---\n!!int "abc"\n`, and
+     `---\n1\n---\n` followed by a document whose direct nesting is `<= 64` but
+     whose alias expansion would reach depth `65` all report
+     `multi_document_stream`).
+2. **Stage 2 (`document` — single admitted document ordering):**
+   For a single document admitted by Stage 1, an implementation MUST reject any
+   Stage 2 violation. It MAY report any applicable violation across distinct
+   nodes. For multiple violations at the same node it MUST select the earliest
+   applicable phase at that node, with any applicable kind within that phase
+   permitted:
+   - **Same node (`syntax -> limit -> structure -> resolution`):** `!custom 1:
+"a"` violates both `unsupported_tag` (`structure`) and `non_string_key`
+     (`resolution`) at the same key node and MUST report `unsupported_tag`;
+     `!!int []` and `!!merge "foo": 1` fail `syntax` (`invalid_yaml`) at that
+     node.
+   - **Distinct nodes (no traversal mandate):** on `dup: 1\ndup: 2\nlater: &a
+[*a]\n`, either `duplicate_key` (`structure`) or `invalid_yaml` (`syntax`)
+     conforms; on `.nan: 1\ndup: 1\ndup: 2\n`, either `non_string_key`
+     (`resolution`) or `duplicate_key` (`structure`) conforms.
+3. **Operational budget stops before verdict determination:** If an
+   implementation's operational execution budget (such as a scanner recursion,
+   alias-expansion node cap, or input-byte cap) is exhausted before the profile
+   outcome is determined, the outcome is an operational budget stop
+   (`"not evaluated"`, §4.3) rather than a lower-precedence profile refusal.
 
 ### 4.3 Execution budgets versus profile refusals (`D3`)
 
@@ -347,8 +380,10 @@ verify:
 
 - schema conformance of `contract.json` and `cases.json`;
 - byte-exact length and SHA-256 of every file under `inputs/`;
-- exact 1-to-1 phase membership for every refusal case and complete coverage of
-  all twelve refusal kinds and normative points `YP-01`..`YP-08`; and
+- exact two-stage (`stream` / `document`) and phase membership for every refusal
+  expectation, including Stage 1 and Stage 2 occurrences of `invalid_yaml` and
+  `too_deep`, and complete coverage of all twelve refusal kinds and normative
+  points `YP-01`..`YP-08`; and
 - the RFC 8785 JCS canonicalization and SHA-256 digest of every `accept` case's
   projected JSON value using Crucible's reviewed stdlib JCS oracle
   (`scripts/rfc8785-canonicalize.py`), cross-checked against an independent
@@ -362,18 +397,18 @@ YAML-to-JCS conformance against `cases.json` and external corpora.
 
 ## Annex A. Known implementation error mapping (non-normative)
 
-| `jcs-rfc8785-v0` outcome                   | Phase        | `canondocs` (`yamljcs.Code`) | `yamlprims` (`ErrorKind` / `Type.found`)                                                                        |
-| ------------------------------------------ | ------------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `invalid_utf8`                             | `input`      | `invalid_utf8`               | `InvalidUtf8`                                                                                                   |
-| `invalid_yaml`                             | `syntax`     | `invalid_yaml`               | `Syntax(_)`, `UnsupportedYamlVersion`, `UnknownAnchor`, `RecursiveAlias`, `TagKindMismatch`, `TagValueMismatch` |
-| `too_deep`                                 | `limit`      | `too_deep`                   | `LimitExceeded(MaxDepth)` (at `max_depth = 64`)                                                                 |
-| `empty_stream`                             | `structure`  | `empty_stream`               | `Type { found: "empty_stream", .. }` (0 documents)                                                              |
-| `multi_document_stream`                    | `structure`  | `multi_document_stream`      | `MultipleDocuments` (or `LimitExceeded(MaxDocuments)` in single-document wrapper)                               |
-| `unsupported_tag`                          | `structure`  | `unsupported_tag`            | `UnknownTag`                                                                                                    |
-| `merge_key_rejected`                       | `structure`  | `merge_key_rejected`         | `MergeRejected`                                                                                                 |
-| `duplicate_key`                            | `structure`  | `duplicate_key`              | `DuplicateKey`                                                                                                  |
-| `non_string_key`                           | `resolution` | `non_string_key`             | `Type { found: "non_string_key", .. }`, `InvalidKey`                                                            |
-| `integer_outside_ijson`                    | `resolution` | `integer_outside_ijson`      | `IntegerOutOfRange` (outside `±(2^53 - 1)`)                                                                     |
-| `non_finite_number`                        | `resolution` | `non_finite_number`          | `FloatOutOfRange`                                                                                               |
-| `noncharacter`                             | `resolution` | `noncharacter`               | `Type { found: "noncharacter", .. }`                                                                            |
-| _(operational budget stop: not evaluated)_ | _(budget)_   | `too_large`                  | `LimitExceeded(_)` (other than `MaxDepth = 64`), `OutputLimitExceeded`                                          |
+| `jcs-rfc8785-v0` outcome                   | Stage                | Phase        | `canondocs` (`yamljcs.Code`) | `yamlprims` (`ErrorKind` / `Type.found`)                                                                                          |
+| ------------------------------------------ | -------------------- | ------------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid_utf8`                             | `stream`             | `input`      | `invalid_utf8`               | `InvalidUtf8`                                                                                                                     |
+| `invalid_yaml`                             | `stream`, `document` | `syntax`     | `invalid_yaml`               | Stage 1: `Syntax(_)`, `UnsupportedYamlVersion`, `UnknownAnchor`; Stage 2: `RecursiveAlias`, `TagKindMismatch`, `TagValueMismatch` |
+| `too_deep`                                 | `stream`, `document` | `limit`      | `too_deep`                   | `LimitExceeded(MaxDepth)` at `max_depth = 64` (Stage 1 direct; Stage 2 alias-expanded)                                            |
+| `empty_stream`                             | `stream`             | `structure`  | `empty_stream`               | `Type { found: "empty_stream", .. }` (0 documents)                                                                                |
+| `multi_document_stream`                    | `stream`             | `structure`  | `multi_document_stream`      | `MultipleDocuments` (or `LimitExceeded(MaxDocuments)` in single-document loader)                                                  |
+| `unsupported_tag`                          | `document`           | `structure`  | `unsupported_tag`            | `UnknownTag`                                                                                                                      |
+| `merge_key_rejected`                       | `document`           | `structure`  | `merge_key_rejected`         | `MergeRejected`                                                                                                                   |
+| `duplicate_key`                            | `document`           | `structure`  | `duplicate_key`              | `DuplicateKey`                                                                                                                    |
+| `non_string_key`                           | `document`           | `resolution` | `non_string_key`             | `Type { found: "non_string_key", .. }`, `InvalidKey`                                                                              |
+| `integer_outside_ijson`                    | `document`           | `resolution` | `integer_outside_ijson`      | `IntegerOutOfRange` (outside `±(2^53 - 1)`)                                                                                       |
+| `non_finite_number`                        | `document`           | `resolution` | `non_finite_number`          | `FloatOutOfRange`                                                                                                                 |
+| `noncharacter`                             | `document`           | `resolution` | `noncharacter`               | `Type { found: "noncharacter", .. }`                                                                                              |
+| _(operational budget stop: not evaluated)_ | _(budget)_           | _(budget)_   | `too_large`                  | `LimitExceeded(_)` (other than `MaxDepth = 64`), `OutputLimitExceeded`                                                            |

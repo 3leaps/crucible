@@ -8,6 +8,10 @@
     "merge_keys": "reject",
     "max_depth": 128
   },
+  "stages": [
+    "stream",
+    "document"
+  ],
   "phases": [
     "input",
     "syntax",

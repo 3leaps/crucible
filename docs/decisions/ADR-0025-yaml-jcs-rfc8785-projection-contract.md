@@ -3,7 +3,7 @@ id: "ADR-0025"
 title: "YAML projection to RFC 8785 canonical bytes as a foundation contract"
 status: "proposed"
 date: "2026-12-23"
-last_updated: "2026-12-23"
+last_updated: "2026-12-29"
 deciders:
   - "@3leapsdave"
   - "entarch"
@@ -88,25 +88,44 @@ A digest's meaning MUST NOT move under a fixed scheme identifier:
 
 ### 3. Six profile architecture rulings (`D1`–`D6`)
 
-1. **`D1` — Phase-ordered refusal precedence with one phase per refusal kind:**
-   Refusals follow the ordered phases
-   `input -> syntax -> limit -> structure -> resolution`, where the earliest
-   established phase determines the reported refusal kind. Each of the twelve
-   closed refusal kinds maps to exactly one phase:
-   - `input`: `invalid_utf8`
-   - `syntax`: `invalid_yaml`
-   - `limit`: `too_deep`
-   - `structure`: `empty_stream`, `multi_document_stream`, `unsupported_tag`,
-     `merge_key_rejected`, `duplicate_key`
-   - `resolution`: `non_string_key`, `integer_outside_ijson`,
-     `non_finite_number`, `noncharacter`
+1. **`D1` — Two-stage evaluation across five ordered phases and twelve closed refusal kinds:**
+   Refusals use five ordered phases (`input -> syntax -> limit -> structure -> resolution`)
+   evaluated in two stages so that implementations never have to construct value
+   trees or expand alias graphs in trailing documents of an already-refused
+   stream. Compared with a single global five-phase scan across the entire
+   stream, **accept/refuse verdicts and accepted canonical UTF-8 bytes and
+   SHA-256 digests are unchanged**; only the reported diagnostic refusal kind on
+   mixed-violation inputs moves:
+   - **Stage 1 (`stream` — whole-stream scan and document-cardinality gate)**
+     runs across the whole stream in strict phase order:
+     - `input`: `invalid_utf8`
+     - `syntax`: `invalid_yaml` (YAML 1.2.2 grammar, strict indentation, `%YAML`
+       major version, surrogate escapes, undefined anchor)
+     - `limit`: `too_deep` (direct source container nesting `>= 65`)
+     - `structure`: `empty_stream`, `multi_document_stream`
 
-   When an input violates multiple rules in the same phase, any applicable
-   refusal kind in that phase is admissible in `v0`; conformance fixtures use a
-   single winning violation, and mixed-phase fixtures test cross-phase
-   precedence (including document cardinality versus nesting depth). Operational
-   execution-budget exhaustion before a profile verdict is established is not
-   evaluated against profile refusal expectations.
+     Stage 2 runs **only** on the single document admitted by Stage 1; an
+     implementation is not required to construct or alias-expand any document of
+     a stream refused by Stage 1.
+
+   - **Stage 2 (`document` — single admitted document construction and domain projection)**
+     evaluates:
+     - `syntax`: `invalid_yaml` (cyclic alias, explicit Core / `!!merge` tag
+       kind or lexical mismatch)
+     - `limit`: `too_deep` (alias-expanded container nesting `>= 65`)
+     - `structure`: `unsupported_tag`, `merge_key_rejected`, `duplicate_key`
+     - `resolution`: `non_string_key`, `integer_outside_ijson`,
+       `non_finite_number`, `noncharacter`
+
+     Notice that `invalid_yaml` (`syntax`) and `too_deep` (`limit`) arise in
+     both stages. For a single document admitted by Stage 1, an implementation
+     MUST reject any Stage 2 violation; it MAY report any applicable violation
+     across distinct nodes, and for multiple violations at the same node it MUST
+     select the earliest applicable phase at that node (`syntax -> limit ->
+structure -> resolution`, keeping `!custom 1: "a"` as `unsupported_tag`),
+     with any applicable kind within that phase permitted. Operational
+     execution-budget exhaustion before a profile verdict is established is not
+     evaluated against profile refusal expectations.
 
 2. **`D2` — Merge-key application variant reserved outside conformance:**
    The base `jcs-rfc8785-v0` profile rejects unquoted `<<` (and explicit

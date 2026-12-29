@@ -5,7 +5,9 @@
     "RFC 8785 (JCS)",
     "FIPS 180-4 / RFC 6234 (SHA-256)"
   ],
-  "budget_outcomes_reserved": ["too_large"],
+  "budget_outcomes_reserved": [
+    "too_large"
+  ],
   "capability": "contract: yaml-jcs-rfc8785/v0",
   "entry_schema": "cases.schema.json",
   "parameters": {
@@ -14,8 +16,12 @@
     "merge_keys": "reject"
   },
   "phase_refusal_kinds": {
-    "input": ["invalid_utf8"],
-    "limit": ["too_deep"],
+    "input": [
+      "invalid_utf8"
+    ],
+    "limit": [
+      "too_deep"
+    ],
     "resolution": [
       "non_string_key",
       "integer_outside_ijson",
@@ -29,9 +35,17 @@
       "merge_key_rejected",
       "duplicate_key"
     ],
-    "syntax": ["invalid_yaml"]
+    "syntax": [
+      "invalid_yaml"
+    ]
   },
-  "phases": ["input", "syntax", "limit", "structure", "resolution"],
+  "phases": [
+    "input",
+    "syntax",
+    "limit",
+    "structure",
+    "resolution"
+  ],
   "refusal_kinds": [
     "invalid_utf8",
     "invalid_yaml",
@@ -52,5 +66,45 @@
     "jcs-rfc8785-v0-array"
   ],
   "scheme": "jcs-rfc8785-v0",
+  "stage_phase_refusal_kinds": {
+    "document": {
+      "limit": [
+        "too_deep"
+      ],
+      "resolution": [
+        "non_string_key",
+        "integer_outside_ijson",
+        "non_finite_number",
+        "noncharacter"
+      ],
+      "structure": [
+        "unsupported_tag",
+        "merge_key_rejected",
+        "duplicate_key"
+      ],
+      "syntax": [
+        "invalid_yaml"
+      ]
+    },
+    "stream": {
+      "input": [
+        "invalid_utf8"
+      ],
+      "limit": [
+        "too_deep"
+      ],
+      "structure": [
+        "empty_stream",
+        "multi_document_stream"
+      ],
+      "syntax": [
+        "invalid_yaml"
+      ]
+    }
+  },
+  "stages": [
+    "stream",
+    "document"
+  ],
   "status": "proposed"
 }
