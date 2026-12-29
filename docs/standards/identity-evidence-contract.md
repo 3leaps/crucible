@@ -59,7 +59,10 @@ assessment array requires an evaluator, including unknown-only results. Neither
 form requires a remote service; collection and evaluation may be local.
 
 Later evaluation creates a new immutable report. `input_reports` names each input
-by report ID and SHA-256 of its complete RFC 8785 canonical JSON bytes. A report ID
+by report ID and SHA-256 of its complete RFC 8785 canonical JSON bytes
+(non-normative ecosystem provider:
+[`3leaps/canonprims`](https://github.com/3leaps/canonprims); see
+[`docs/catalog/capabilities.md`](../catalog/capabilities.md)). A report ID
 alone is not content identity. Carried-forward evidence and capability records
 include `origin.input_ref` and `origin.record_ref`. Preserve their original IDs,
 collection/observation times and descriptors, and their referenced subject,

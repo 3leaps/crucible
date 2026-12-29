@@ -94,7 +94,9 @@ schema set, verify the manifest capability, and load the relative targets.
 Every provider, requirement, plan, and object-reference document pins a
 `catalog_ref` containing the catalog id and revision. A publisher MAY add a
 SHA-256 digest. All document digests in this contract use RFC 8785 JSON
-Canonicalization Scheme bytes. A resolver MUST reject documents whose catalog
+Canonicalization Scheme bytes (non-normative ecosystem provider:
+[`3leaps/canonprims`](https://github.com/3leaps/canonprims); see
+[`docs/catalog/capabilities.md`](../catalog/capabilities.md)). A resolver MUST reject documents whose catalog
 reference does not match the selected catalog.
 
 Path versioning follows ADR-0001. The `v0/` family is unstable; consumers

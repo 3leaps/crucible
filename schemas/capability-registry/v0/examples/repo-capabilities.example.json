@@ -1,0 +1,42 @@
+{
+  "choices": [
+    {
+      "id": "canonical-json/rfc8785",
+      "tree": "go",
+      "role": "runtime",
+      "provider": {
+        "repo": "3leaps/canonprims",
+        "package": "github.com/3leaps/canonprims/canon",
+        "version": "v0.2.1"
+      }
+    },
+    {
+      "id": "canonical-json/rfc8785",
+      "tree": "rust",
+      "role": "runtime",
+      "provider": {
+        "repo": "3leaps/canonprims",
+        "package": "canonprims-json",
+        "version": "0.2.1"
+      }
+    },
+    {
+      "id": "object-storage/conditional-put",
+      "tree": "go",
+      "role": "runtime",
+      "exception": {
+        "kind": "missing_language",
+        "record": "docs/decisions/DDR-0002-go-storage-gap.md",
+        "reason": "Registered provider has not yet tagged a pure-Go object-storage package; Go tree exposes explicit unsupported refusal."
+      }
+    }
+  ],
+  "contract_pins": [
+    {
+      "contract": "service-job/v0",
+      "role": "fixtures_only",
+      "record": "docs/decisions/ADR-0001-fixture-import.md",
+      "reason": "Vendors canonicalization vector fixtures for cross-check tests only; implements no service-job runtime."
+    }
+  ]
+}

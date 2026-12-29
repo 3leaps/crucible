@@ -1,0 +1,18 @@
+{
+  "choices": [
+    {
+      "id": "canonical-json/rfc8785",
+      "tree": "go",
+      "role": "runtime",
+      "provider": {
+        "repo": "3leaps/canonprims",
+        "version": "v0.2.1"
+      },
+      "exception": {
+        "kind": "deliberate_independence",
+        "record": "docs/decisions/DDR-0001.md",
+        "reason": "Setting both provider and exception violates the oneOf XOR rule."
+      }
+    }
+  ]
+}

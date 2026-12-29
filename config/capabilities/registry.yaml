@@ -1,0 +1,347 @@
+# Public Foundation Capability Registry (contract: capability-registry/v0)
+# Lists public providers only. Additive private or pre-release providers belong
+# in organization-local overlays conforming to schemas/capability-registry/v0/registry.schema.json.
+capabilities:
+  - "contract: capability-registry/v0"
+registry_kind: foundation
+
+entries:
+  - id: canonical-json/rfc8785
+    summary: RFC 8785 JSON Canonicalization Scheme (JCS) bytes, digests, canonical sets, and RFC 7493 I-JSON domain validation
+    aliases:
+      - jcs
+      - canonical-json
+      - rfc-8785
+      - i-json
+      - json-digest
+    standards:
+      - RFC 8785
+      - RFC 7493
+    do_not_reinvent: Do not implement custom sorted-key JSON encoders, ASCII-only JCS subsets, or jq -S digest pipelines in library or product code.
+    provider:
+      repo: 3leaps/canonprims
+      class: prims
+    implementations:
+      - language: go
+        package: github.com/3leaps/canonprims/canon
+        availability: shipped
+        cgo: false
+        min_version: v0.1.0
+      - language: rust
+        package: canonprims-json
+        availability: shipped
+        min_version: 0.1.0
+      - language: python
+        package: canonprims
+        availability: shipped
+        min_version: 0.1.0
+      - language: typescript
+        package: "@3leaps/canonprims"
+        availability: shipped
+        min_version: 0.2.0
+    replaces:
+      - ecosystem: cargo
+        name: serde_jcs
+      - ecosystem: cargo
+        name: serde_json_canonicalizer
+      - ecosystem: go
+        name: github.com/cyberphone/json-canonicalization
+      - ecosystem: npm
+        name: canonicalize
+      - ecosystem: pypi
+        name: rfc8785
+    signals:
+      references:
+        - RFC 8785
+        - JSON Canonicalization Scheme
+      identifiers:
+        - canonicalize_jcs
+        - jcs_canonicalize
+        - encode_jcs
+
+  - id: yaml-load/1.2.2-core
+    summary: Bounded YAML 1.2.2 Core Schema loading, strict indentation, duplicate-key rejection, and RFC 7493 I-JSON projection
+    aliases:
+      - yaml
+      - yaml-1.2.2
+      - yaml-core
+      - yaml-ijson
+    standards:
+      - YAML 1.2.2 Core Schema
+      - RFC 7493
+    do_not_reinvent: Do not write custom YAML parsers, YAML 1.1 loaders, or ad-hoc YAML-to-I-JSON walkers when loading untrusted or canonicalized YAML.
+    provider:
+      repo: 3leaps/yamlprims
+      class: prims
+    implementations:
+      - language: go
+        package: github.com/3leaps/yamlprims/yaml
+        availability: shipped
+        cgo: false
+        min_version: v0.4.0
+      - language: rust
+        package: yamlprims
+        availability: shipped
+        min_version: 0.4.0
+      - language: python
+        package: yamlprims
+        availability: shipped
+        min_version: 0.4.0
+      - language: typescript
+        package: "@3leaps/yamlprims"
+        availability: shipped
+        min_version: 0.5.0
+    replaces:
+      - ecosystem: cargo
+        name: serde_yaml
+      - ecosystem: cargo
+        name: yaml-rust
+    signals:
+      references:
+        - YAML 1.2.2
+      identifiers:
+        - encode_ijson
+        - LoadIJSON
+        - load_ijson
+        - loadIjson
+
+  - id: yaml-canonical-cli/jcs-rfc8785
+    summary: Command-line RFC 8785 canonical bytes, SHA-256 digests, golden vectors, and NDJSON prefix cuts over JSON and YAML 1.2.2 Core inputs
+    aliases:
+      - canondocs
+      - yaml-jcs-cli
+      - canonical-cli
+    standards:
+      - RFC 8785
+      - RFC 7493
+      - YAML 1.2.2 Core Schema
+    do_not_reinvent: Do not build bespoke shell/jq/yq canonicalization scripts for CLI config digests when canondocs provides verified JCS output.
+    provider:
+      repo: 3leaps/canondocs
+      class: bolt
+    implementations:
+      - language: cli
+        package: canondocs
+        availability: cli-only
+        min_version: v0.2.0
+    replaces: []
+    signals:
+      references:
+        - jcs-rfc8785-v0
+      identifiers: []
+
+  - id: durable-record/v1-store
+    summary: Revisioned append-only record journals, tombstoning, continuations, stream seals, and record collections for durable-record/v1
+    aliases:
+      - durable-record
+      - record-journal
+      - record-collection
+    standards:
+      - docs/standards/durable-record-contract.md
+      - docs/standards/durable-record-v1-contract.md
+    do_not_reinvent: Do not build bespoke NDJSON append/seal/tombstone stores for durable-record/v1 streams outside recordprims.
+    provider:
+      repo: 3leaps/recordprims
+      class: prims
+    implementations:
+      - language: go
+        package: github.com/3leaps/recordprims
+        availability: shipped
+        cgo: false
+        min_version: v0.3.0
+      - language: rust
+        package: recordprims
+        availability: shipped
+        min_version: 0.3.0
+      - language: python
+        package: recordprims
+        availability: planned
+      - language: typescript
+        package: "@3leaps/recordprims"
+        availability: planned
+    replaces: []
+    signals:
+      references:
+        - durable-record/v1
+      identifiers: []
+
+  - id: filesystem-access/v0-held-root
+    summary: Capability-oriented held-root filesystem containment, no-follow traversal, bounded reads, and atomic exclusive writes
+    aliases:
+      - held-root-fs
+      - safe-walk
+      - atomic-exclusive-write
+      - filesystem-containment
+    standards:
+      - docs/standards/filesystem-access.md
+    do_not_reinvent: Do not hand-roll lexical path-cleaning containment or TOCTOU-prone symlink checks in place of held-root directory handles.
+    provider:
+      repo: 3leaps/fsprims
+      class: prims
+    implementations:
+      - language: go
+        package: github.com/3leaps/fsprims/root
+        availability: shipped
+        cgo: false
+        min_version: v0.2.0
+      - language: rust
+        package: fsprims-root
+        availability: shipped
+        min_version: 0.2.0
+      - language: typescript
+        package: "@3leaps/fsprims"
+        availability: shipped
+        min_version: 0.2.0
+      - language: python
+        package: fsprims
+        availability: planned
+    replaces: []
+    signals:
+      references:
+        - filesystem-access/v0
+      identifiers: []
+
+  - id: process-containment/timeout-and-signals
+    summary: Cross-platform process-group/Job-Object timeouts, signal delivery, process observation, and OS signal/exit-code catalogs
+    aliases:
+      - process-timeout
+      - process-tree-kill
+      - process-catalog
+      - host-identity-evidence
+    standards:
+      - docs/standards/identity-evidence-contract.md
+    do_not_reinvent: Do not hand-roll Unix process-group / Windows Job Object termination or OS signal tables in application runners.
+    provider:
+      repo: 3leaps/sysprims
+      class: prims
+    implementations:
+      - language: go
+        package: github.com/3leaps/sysprims/timeout
+        availability: shipped
+        cgo: false
+        min_version: v0.7.0
+      - language: rust
+        package: sysprims-timeout
+        availability: shipped
+        min_version: 0.7.0
+      - language: python
+        package: sysprims
+        availability: shipped
+        min_version: 0.7.0
+      - language: typescript
+        package: "@3leaps/sysprims"
+        availability: shipped
+        min_version: 0.7.0
+    replaces: []
+    signals:
+      references:
+        - process-catalog/v0
+      identifiers: []
+
+  - id: recurrence/rfc5545-rrule
+    summary: Deterministic RFC 5545 recurrence-rule expansion with pinned IANA tzdb DST gap and overlap handling
+    aliases:
+      - rrule
+      - recurrence
+      - rfc-5545
+    standards:
+      - RFC 5545
+      - docs/standards/recurrence-rule-contract.md
+    do_not_reinvent: Do not implement custom calendar recurrence or DST gap/overlap expansion logic outside sysprims recurrence support.
+    provider:
+      repo: 3leaps/sysprims
+      class: prims
+    implementations:
+      - language: rust
+        package: sysprims-recurrence
+        availability: shipped
+        min_version: 0.7.0
+      - language: go
+        package: github.com/3leaps/sysprims/go/recurrence
+        availability: shipped
+        cgo: false
+        min_version: v0.3.0
+      - language: python
+        package: sysprims
+        availability: shipped
+        min_version: 0.4.0
+      - language: typescript
+        package: "@3leaps/sysprims"
+        availability: shipped
+        min_version: 0.7.2
+    replaces: []
+    signals:
+      references:
+        - recurrence/v0
+      identifiers: []
+
+  - id: object-storage/conditional-put
+    summary: Local and S3-compatible object storage operations with explicit conditional-write (if-none-match / compare-and-swap) outcomes
+    aliases:
+      - conditional-put
+      - object-storage
+      - cas-storage
+    standards:
+      - docs/standards/segmented-snapshot-contract.md
+    do_not_reinvent: Do not wrap cloud storage SDKs directly for preconditioned CAS writes when storageprims provides qualified outcome semantics.
+    provider:
+      repo: 3leaps/storageprims
+      class: prims
+    implementations:
+      - language: rust
+        package: storageprims-core
+        availability: shipped
+        min_version: 0.2.0
+      - language: go
+        package: github.com/3leaps/storageprims/storage
+        availability: planned
+        cgo: false
+      - language: python
+        package: storageprims
+        availability: planned
+      - language: typescript
+        package: "@3leaps/storageprims"
+        availability: planned
+    replaces: []
+    signals:
+      references: []
+      identifiers: []
+
+contract_requirements:
+  action-grant/v0:
+    - canonical-json/rfc8785
+  agent-wait/v0:
+    - canonical-json/rfc8785
+  approval-decision/v0:
+    - canonical-json/rfc8785
+  authority-delegation/v0:
+    - canonical-json/rfc8785
+  durable-index/v0:
+    - canonical-json/rfc8785
+  durable-queue/v0:
+    - canonical-json/rfc8785
+  durable-record/v0:
+    - canonical-json/rfc8785
+  durable-record/v1:
+    - canonical-json/rfc8785
+  durable-runner/v0:
+    - canonical-json/rfc8785
+    - durable-record/v1-store
+  filesystem-access/v0:
+    - filesystem-access/v0-held-root
+  forge-infra/v0:
+    - canonical-json/rfc8785
+  identity-evidence/v0:
+    - canonical-json/rfc8785
+  identity-evidence-request/v0:
+    - canonical-json/rfc8785
+  process-catalog/v0:
+    - canonical-json/rfc8785
+  record-collection/v0:
+    - canonical-json/rfc8785
+    - durable-record/v1-store
+  recurrence/v0:
+    - canonical-json/rfc8785
+    - recurrence/rfc5545-rrule
+  service-job/v0:
+    - canonical-json/rfc8785

@@ -56,7 +56,9 @@ JSON Schema cannot prove are enforced by
 - **Digest-bound scoped idempotency.** `idempotency_key` is required. Scope
   is authenticated `actor_ref` + `service_id` + key. Receipts correlate by
   `submit_ref` = submit `message_id`. The JobSpec is canonicalized with RFC
-  8785 (JCS) and bound by SHA-256. `jq -S` is not JCS. An exact retry of the
+  8785 (JCS) and bound by SHA-256 (`jq -S` is not JCS; non-normative ecosystem
+  provider: [`3leaps/canonprims`](https://github.com/3leaps/canonprims), see
+  [`docs/catalog/capabilities.md`](../catalog/capabilities.md)). An exact retry of the
   same scoped digest MUST reuse the same `job_id`. A different digest is a
   hard conflict regardless of `job_id`. An `unknown` admission MUST be
   resolved before a later scoped resubmit.

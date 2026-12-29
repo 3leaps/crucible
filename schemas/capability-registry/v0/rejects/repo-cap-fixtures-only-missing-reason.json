@@ -1,0 +1,9 @@
+{
+  "choices": [],
+  "contract_pins": [
+    {
+      "contract": "action-grant/v0",
+      "role": "fixtures_only"
+    }
+  ]
+}

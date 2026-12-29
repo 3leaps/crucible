@@ -772,7 +772,9 @@ Only typed symbolic identifiers and cryptographic digests are portable. Local
 filesystem paths, command lines, environment values, prompt bodies, and raw
 report prose MUST NOT appear in a portable run-attempt record.
 
-- Structured values hashed as canonical JSON use RFC 8785 (JCS); supplied
+- Structured values hashed as canonical JSON use RFC 8785 (JCS; non-normative
+  ecosystem provider: [`3leaps/canonprims`](https://github.com/3leaps/canonprims),
+  see [`docs/catalog/capabilities.md`](../catalog/capabilities.md)); supplied
   artifacts (prompts, templates, scope/exclusions sections, captured reports)
   hash their exact bytes.
 - SHA-256 digests encode as `sha256:` followed by 64 lowercase hexadecimal

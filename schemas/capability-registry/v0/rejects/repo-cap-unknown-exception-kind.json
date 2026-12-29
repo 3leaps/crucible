@@ -1,0 +1,14 @@
+{
+  "choices": [
+    {
+      "id": "canonical-json/rfc8785",
+      "tree": "rust",
+      "role": "runtime",
+      "exception": {
+        "kind": "too_hard_to_import",
+        "record": "docs/decisions/DDR-0001.md",
+        "reason": "Unapproved exception kind must fail closed."
+      }
+    }
+  ]
+}

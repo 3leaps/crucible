@@ -89,7 +89,9 @@ capability profile, which guarantees it actually provides.
   The one structural precondition is that `payload` lies in the I-JSON domain
   (RFC 7493: finite binary64-representable numbers, unique member names,
   well-formed Unicode) so an RFC 8785 identity digest exists; a payload
-  outside it is rejected at `enqueue` with `invalid_params`.
+  outside it is rejected at `enqueue` with `invalid_params` (non-normative
+  ecosystem provider: [`3leaps/canonprims`](https://github.com/3leaps/canonprims);
+  see [`docs/catalog/capabilities.md`](../catalog/capabilities.md)).
 
 ## Capability and versioning
 

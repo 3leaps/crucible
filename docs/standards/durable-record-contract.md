@@ -132,7 +132,9 @@ claim that RFC 8785 (JCS) forbids larger numbers in general. JCS serializes IEEE
 recommend $[-(2^{53}-1), +(2^{53}-1)]$ for exact integer interchange across JSON
 parsers. Arbitrary numbers inside an application `record.payload` are not
 governed by this ceiling and remain subject only to general I-JSON / RFC 8785
-rules.
+rules (non-normative ecosystem provider:
+[`3leaps/canonprims`](https://github.com/3leaps/canonprims); see
+[`docs/catalog/capabilities.md`](../catalog/capabilities.md)).
 
 Counter and span exhaustion (`seq`, `revision`, or an atomic group whose closing
 sequence `group + group_size - 1` would exceed `9007199254740991`) MUST be

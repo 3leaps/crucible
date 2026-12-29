@@ -3,8 +3,8 @@ title: "Repository Classes: prims, bolts, wits and voys"
 description: "Pick a repo's class by who calls it; per-class MUST characteristics with observable checks, a repo declaration and a new-repo template; pressers as an adjacent class"
 category: "standards"
 status: "draft"
-version: "0.1.3"
-lastUpdated: "2026-11-30"
+version: "0.1.4"
+lastUpdated: "2026-12-23"
 maintainer: "core-standards"
 reviewers: ["devlead", "entarch", "cxotech"]
 approvers: ["lead-maintainer"]
@@ -17,11 +17,14 @@ tags:
     "bindings",
     "conformance",
     "dependencies",
+    "capabilities",
   ]
 content_license: "CC0"
 supervised_by: "@3leapsdave"
 relatedDocs:
   - "docs/decisions/ADR-0018-prims-multi-language-commitment.md"
+  - "docs/decisions/EPR-0006-capability-reuse-and-explicit-exceptions.md"
+  - "docs/catalog/capabilities.md"
   - "docs/repository/makefile-minimum.md"
   - "https://github.com/fulmenhq/crucible/blob/main/config/taxonomy/repository-categories.yaml"
   - "https://github.com/fulmenhq/crucible/blob/main/docs/architecture/fulmen-forge-workhorse-standard.md"
@@ -73,7 +76,42 @@ extensions: # anything beyond the class or fulmen base; each one is named and ju
   - id: go-mmap-reader
     scope: go-only
     reason: "capability only Go's runtime provides here"
+capabilities: # capability reuse and explicit exceptions (schemas/capability-registry/v0/repo-capabilities.schema.json)
+  choices:
+    - id: canonical-json/rfc8785
+      tree: go
+      role: runtime # runtime | tool | test
+      provider:
+        repo: 3leaps/canonprims
+        package: github.com/3leaps/canonprims/canon
+        version: v0.2.1
+    - id: canonical-json/rfc8785
+      tree: rust
+      role: runtime
+      provider:
+        repo: 3leaps/canonprims
+        package: canonprims-json
+        version: 0.2.1
+    - id: object-storage/conditional-put
+      tree: go
+      role: runtime
+      exception:
+        kind: missing_language
+        record: docs/decisions/DDR-0002-go-storage-gap.md
+        reason: "Registered provider has not yet tagged a pure-Go object-storage package; Go tree exposes explicit unsupported refusal."
+  contract_pins: # optional override when a pinned contract is consumed only for offline fixtures/schemas
+    - contract: durable-record/v1
+      role: fixtures_only
+      record: docs/decisions/ADR-0001-fixture-import.md
+      reason: "Validates exported record fixtures offline; embeds no record store runtime."
 ```
+
+The `capabilities` block validates standalone against
+[`schemas/capability-registry/v0/repo-capabilities.schema.json`](../../schemas/capability-registry/v0/repo-capabilities.schema.json)
+even before `schemas/taxonomy/v0/repo-declaration.schema.json` lands. Each entry in `capabilities.choices` is keyed by
+`(id, tree, role)` (`role` is `runtime`, `tool`, or `test`) and carries **either** `provider` (`{repo, version}` plus
+optional `package`) **or** an explicit `exception` (`{kind, record, reason}`) per
+[EPR-0006](../decisions/EPR-0006-capability-reuse-and-explicit-exceptions.md) (§4.4).
 
 `.fulmen/` is used because fulmen app identity (`.fulmen/app.yaml`) already lives there. `.crucible/` is not used: it
 holds generated SSOT sync metadata in consumer repos.
@@ -245,6 +283,36 @@ those releases. The repository MUST record the cutover in its decision record an
 5. Record import-path migration, retired delivery artifacts, compatibility paths, and bootstrap/lock status in
    `CHANGELOG.md` and `docs/releases/vX.Y.Z.md`. Verify a consumer import from the root tag with `CGO_ENABLED=0`.
 
+### 4.4 Capability reuse and explicit exceptions (all classes)
+
+When a repository across **any** class (`prims`, `bolt`, `wit`, `voy`, `presser`, or a §4.2 dual-surface toolkit) needs
+an atomic technical capability listed in [`config/capabilities/registry.yaml`](../../config/capabilities/registry.yaml)
+(or in an out-of-band additive overlay for private repositories), it MUST either depend on and import the registered
+provider for each applicable `(id, tree, role)` tuple or record a structured exception in `.fulmen/repo.yaml`
+`capabilities.choices` backed by an in-repository decision record (`record`) under one of the four
+[EPR-0006](../decisions/EPR-0006-capability-reuse-and-explicit-exceptions.md) grounds:
+
+- `missing_language` — the registered provider does not yet ship an implementation for the required language tree;
+- `cgo_boundary` — importing the registered provider would introduce `cgo` into a pure-Go (`CGO_ENABLED=0`) tree (§4.1 rule 3);
+- `provider_unreleased` — the provider has not yet published a public tagged release required for a public consumer (§4.1 rule 1);
+- `deliberate_independence` — an upstream contract oracle or `presser` qualification harness maintains an independent
+  reference witness with explicit scope boundaries and cross-tests against the provider, so importing the system under
+  test does not violate R2 (§8) or [EPR-0005](../decisions/EPR-0005-test-evidence-independence.md) (non-oracle code in
+  the same repository still reuses registered providers normally).
+
+Note on `leaf` prims (§4.1 rule 4): a foundation leaf (`leaf: true`) depends on no sibling prim; if a repository needs a
+capability that another prim already owns, either declare `leaf: false` and depend on that sibling prim or split the
+boundary rather than re-implementing the sibling's logic under a `leaf: true` claim.
+
+Pinning a Crucible contract (`contract/PIN` or `contract: <family>/<version>`) presumes the repository implements that
+contract's mapped capabilities (`contract_requirements` in `config/capabilities/registry.yaml`) across its active
+language trees unless `capabilities.contract_pins` marks that contract `role: fixtures_only` with a reviewed `reason`.
+[`scripts/capability-check.py`](../../scripts/capability-check.py) evaluates rules `R1` (contract-derived capability
+obligation without provider or reviewed exception in any active tree), `R2` (manifest dependency on a third-party package
+listed in `replaces`), `R3` (`.fulmen/repo.yaml` `leaf` or `capabilities` mismatch against manifests, resolved versions,
+source imports, or exception records), and advisory `R4` (source signal scan when a provider is absent and no exception
+covers the capability). See [`docs/catalog/capabilities.md`](../catalog/capabilities.md).
+
 ## 5. bolts: one fast do
 
 A CLI that does one thing, quickly, for humans and agents equally, then exits. It is Go or Rust, shipped as a single
@@ -334,11 +402,24 @@ Performance comparisons SHOULD report profiles rather than collapse these axes i
 At two moments only: **minting a repo** (C1 to C6 plus the class table) and **before a release** (all, including C7).
 SHOULD items are never checked. There is no score and no certificate.
 
-While this standard is `draft` and the repo-declaration schema and taxonomy file have not shipped, the check is a
-**manual review step** at those two moments: a reviewer records the result in the mint brief or release checklist, and
-a failing MUST is a finding to resolve or a declared extension to record, not an executable block. Once the schema,
-the taxonomy file and a checker land, a failing MUST blocks that moment. That flip is recorded in this document's
-status and version. Future tooling (`goneat assess --categories repo-class` or `crucible lint`) is out of scope.
+While this standard is `draft` and the full repo-declaration schema and taxonomy file have not shipped, the class check
+is a **manual review step** at those two moments: a reviewer records the result in the mint brief or release checklist,
+and a failing MUST is a finding to resolve or a declared extension to record, not an executable block. Once the full
+schema, the taxonomy file and a class checker land, a failing MUST blocks that moment. That flip is recorded in this
+document's status and version.
+
+The `capabilities` sub-block (§2, §4.4) is machine-validated today via
+`schemas/capability-registry/v0/repo-capabilities.schema.json` and `scripts/capability-check.py`:
+
+- **New repo briefs and scaffolds:** `capabilities` declarations and `R1`–`R3` checks apply immediately before code
+  lands.
+- **Existing repositories:** run one advisory cycle against an out-of-band baseline so legitimate legacy or bootstrap
+  exceptions are declared explicitly rather than retrofitted silently; thereafter `R1`–`R3` block on new or changed
+  capability scope.
+- **Advisory signal scan (`R4`):** dependency and source-marker heuristics remain advisory review prompts (`--advisory`
+  or default report), never blind blocks without human confirmation.
+
+Future integrated CLI wrappers (`goneat assess --categories repo-class` or `crucible lint`) remain out of scope.
 
 ## 10. New repo spec template
 
@@ -351,7 +432,7 @@ Fill this in, in the new repo's README or its first brief, before code:
 5. **Contract.** Schemas it implements or emits, with crucible pins; for prims, profile A or B and the binding roadmap.
 6. **Identity.** `env_prefix` (and any umbrella prefix), config path, `VERSION` start.
 7. **Release.** Platforms, distribution channels, signing.
-8. **Neighbours.** Prims it consumes, voys it calls, the presser that qualifies it.
+8. **Neighbours and capability map.** Registered capabilities it consumes per `(id, tree, role)` (naming providers from `docs/catalog/capabilities.md` or any declared `EPR-0006` exception), voys it calls, and the presser that qualifies it.
 9. **`.fulmen/repo.yaml`.** The filled-in declaration.
 
 ## 11. Changing class

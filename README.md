@@ -76,11 +76,13 @@ This is a **reference-based model**—we don't sync standards into repositories.
 │   ├── agentic/
 │   │   └── roles/             # AI agent role prompts (25 definitions)
 │   ├── approval-decision/     # Shared signer-profile registry (proposed)
+│   ├── capabilities/          # Public capability registry and contract requirements
 │   ├── classifiers/
 │   │   └── dimensions/        # Classifier dimension definitions (18 dimensions)
 │   └── release/               # Tagger identity, release definition, and decernor archive digest
 ├── docs/                      # Standards documentation
 │   ├── catalog/               # Reusable templates and indexes
+│   │   ├── capabilities.md    # Public capability catalog and reuse guidance
 │   │   ├── classifiers/       # Classifier dimension catalog
 │   │   └── roles/             # Role prompt documentation
 │   ├── coding/
@@ -111,6 +113,7 @@ This is a **reference-based model**—we don't sync standards into repositories.
 │   ├── action-grant/v0/       # Signed delegated action grants, admission, and effect receipts (proposed)
 │   ├── application-control/v0/  # Portable application control and observation (proposed)
 │   ├── approval-decision/v0/  # Portable signed approval/denial decisions and floor exceptions (proposed)
+│   ├── capability-registry/v0/  # Capability registry and repo declaration block (proposed)
 │   ├── agentic/v0/            # Role prompt schema
 │   ├── ailink/v0/             # AILink prompt/response schemas
 │   ├── auth/v0/               # Session artifact schema
@@ -471,12 +474,29 @@ fail. [YAML Projection to RFC 8785 Canonical Bytes](docs/standards/yaml-jcs-rfc8
 (`scheme: jcs-rfc8785-v0`, [ADR-0025](docs/decisions/ADR-0025-yaml-jcs-rfc8785-projection-contract.md))
 composes YAML 1.2.2 Core Schema, RFC 7493 (I-JSON), RFC 8785 (JCS), and SHA-256
 with fixed `max_depth = 64` on the expanded container path, single-document
-cardinality, merge-key rejection, and an ordered five-phase twelve-kind refusal
-vocabulary (`input -> syntax -> limit -> structure -> resolution`, keeping
-operational `too_large` budget stops separate from profile refusals). Its
+cardinality, merge-key rejection, and a two-stage five-phase twelve-kind refusal
+vocabulary (`stream` -> `document`, keeping operational `too_large` budget stops
+separate from profile refusals). Its
 [schema bundle and byte-exact derived cases](schemas/yaml-jcs-rfc8785/v0/README.md)
 verify the JCS stage offline without bundling a YAML parser or claiming
 conformance for any implementation.
+
+### Proposed capability registry and reuse declarations
+
+Multi-repository ecosystems need an explicit, machine-checkable map from atomic
+technical capabilities and portable contracts to existing public providers so
+new libraries and tools reuse tested primitives rather than silently
+reimplementing them. [EPR-0006](docs/decisions/EPR-0006-capability-reuse-and-explicit-exceptions.md)
+establishes capability reuse and four decision-record-backed exception grounds
+(`missing_language`, `cgo_boundary`, `provider_unreleased`, and
+`deliberate_independence`), paired with the public foundation capability
+registry [`config/capabilities/registry.yaml`](config/capabilities/registry.yaml),
+the human-readable [Capability Catalog](docs/catalog/capabilities.md), the
+[proposed `capability-registry/v0` schema bundle](schemas/capability-registry/v0/README.md)
+(covering `foundation` and additive `overlay` registries plus the
+`.fulmen/repo.yaml` `capabilities` sub-block in
+[`docs/standards/repository-classes.md`](docs/standards/repository-classes.md)),
+and the offline checker [`scripts/capability-check.py`](scripts/capability-check.py).
 
 ### Published schema assets
 

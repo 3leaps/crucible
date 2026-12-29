@@ -1,0 +1,20 @@
+{
+  "capabilities": ["contract: capability-registry/v0"],
+  "registry_kind": "foundation",
+  "entries": [
+    {
+      "id": "canonical-json",
+      "summary": "Coarse non-spec capability id missing slash segment",
+      "aliases": ["jcs"],
+      "standards": ["RFC 8785"],
+      "do_not_reinvent": "Do not hand-roll JCS canonicalization.",
+      "provider": { "repo": "3leaps/canonprims", "class": "prims" },
+      "implementations": [
+        { "language": "go", "package": "github.com/3leaps/canonprims/canon", "availability": "shipped" }
+      ],
+      "replaces": [],
+      "signals": { "references": [], "identifiers": [] }
+    }
+  ],
+  "contract_requirements": {}
+}

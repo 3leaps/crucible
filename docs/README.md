@@ -129,11 +129,13 @@ Decision and governance records (ADR / PDR / …) — see the [decisions index](
 - [SecDR-0001](decisions/SecDR-0001-application-controller-authority.md) - Application controller authority (proposed)
 - [SecDR-0002](decisions/SecDR-0002-secret-surface-non-disclosure-and-input-isolation.md) - Secret surface non-disclosure and input isolation (proposed)
 - [PDR-0001](decisions/PDR-0001-adopt-data-pipeline-principles.md) - Adopt the data-pipeline engineering principles
+- [EPR-0006](decisions/EPR-0006-capability-reuse-and-explicit-exceptions.md) - Capability reuse and explicit exceptions (proposed)
 
 ### [Catalog](catalog/)
 
 Reusable templates and reference materials.
 
+- [capabilities.md](catalog/capabilities.md) - Public capability registry, provider trees, contract-pin mapping, and reuse exceptions
 - [roles/](catalog/roles/) - Role catalog and [active-role selection guide](catalog/roles/active-roles.md)
 - [classifiers/](catalog/classifiers/) - Index of classifier dimensions and sources
 

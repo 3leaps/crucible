@@ -1,0 +1,22 @@
+{
+  "capabilities": ["contract: capability-registry/v0"],
+  "registry_kind": "foundation",
+  "entries": [
+    {
+      "id": "canonical-json/rfc8785",
+      "summary": "Valid entry paired with malformed contract_requirements key",
+      "aliases": ["jcs"],
+      "standards": ["RFC 8785"],
+      "do_not_reinvent": "Do not hand-roll JCS canonicalization.",
+      "provider": { "repo": "3leaps/canonprims", "class": "prims" },
+      "implementations": [
+        { "language": "go", "package": "github.com/3leaps/canonprims/canon", "availability": "shipped" }
+      ],
+      "replaces": [],
+      "signals": { "references": [], "identifiers": [] }
+    }
+  ],
+  "contract_requirements": {
+    "ActionGrant_NoVersion": ["canonical-json/rfc8785"]
+  }
+}

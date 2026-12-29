@@ -1,0 +1,41 @@
+{
+  "capabilities": ["contract: capability-registry/v0"],
+  "registry_kind": "overlay",
+  "entries": [
+    {
+      "id": "offline-policy-verification/v0",
+      "summary": "Standalone offline approval-decision and action-grant verification",
+      "aliases": ["policy-verifier", "approval-verifier"],
+      "standards": [
+        "docs/standards/approval-decision-contract.md",
+        "docs/standards/action-grant-contract.md"
+      ],
+      "do_not_reinvent": "Do not implement local detached signature and budget verifiers outside the registered verifier library.",
+      "provider": {
+        "repo": "example-org/example-policyprims",
+        "class": "prims"
+      },
+      "implementations": [
+        {
+          "language": "go",
+          "package": "github.com/example-org/example-policyprims/verify",
+          "availability": "shipped",
+          "cgo": false,
+          "min_version": "v0.1.0"
+        },
+        {
+          "language": "rust",
+          "package": "example-policyprims",
+          "availability": "shipped",
+          "min_version": "0.1.0"
+        }
+      ],
+      "replaces": [],
+      "signals": {
+        "references": ["3leaps.action-grant-execution.v0"],
+        "identifiers": []
+      }
+    }
+  ],
+  "contract_requirements": {}
+}

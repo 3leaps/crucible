@@ -100,7 +100,9 @@ profile via `signer_profile: {id, digest}`:
 ## Canonical Encoding and Domain Separation
 
 Signed payloads use RFC 8785 (JCS) canonical JSON encoded as UTF-8, hashed with
-SHA-256 and formatted as lowercase `sha256:<64 hex>`. Distinct domain strings
+SHA-256 and formatted as lowercase `sha256:<64 hex>` (non-normative ecosystem
+provider: [`3leaps/canonprims`](https://github.com/3leaps/canonprims); see
+[`docs/catalog/capabilities.md`](../catalog/capabilities.md)). Distinct domain strings
 separate every signed record kind:
 
 | Record                           | Domain                        |
