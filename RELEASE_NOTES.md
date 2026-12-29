@@ -10,6 +10,28 @@ For detailed release content, see [docs/releases/](docs/releases/).
 
 ---
 
+## v0.2.26 (2026-12-29)
+
+**Proposes `contract: yaml-jcs-rfc8785/v0` (`scheme: jcs-rfc8785-v0`, `ADR-0025`) to specify an implementation-neutral single-document YAML 1.2.2 Core Schema projection onto RFC 7493 I-JSON and RFC 8785 JCS canonical UTF-8 bytes; proposes `contract: capability-registry/v0` (`EPR-0006`) to index atomic technical capabilities, contract requirements, and static repository reuse/exception checks; and extends `approval-decision/v0` with the `evidence_disposition` decision kind, `evidence-decision-companion/v0` subject profile, and digest-pinned `canondocs 0.2.0` CI JCS cross-tests.**
+
+- **Implementation-neutral YAML 1.2.2 Core to RFC 8785 JCS projection (`contract: yaml-jcs-rfc8785/v0`, `status: proposed`, `docs/standards/yaml-jcs-rfc8785-projection.md` `status: draft`, `ADR-0025`, `schemas/yaml-jcs-rfc8785/v0/`)**:
+  defines profile scheme `jcs-rfc8785-v0` over YAML 1.2.2 (2021-10-01) Core Schema, RFC 7493 (I-JSON), RFC 8785 (JCS), and SHA-256 with fixed `max_depth = 64` along the expanded container path, single-document stream cardinality (`empty_stream`, `multi_document_stream`), merge-key rejection (`merge_key_rejected`, reserving `jcs-rfc8785-v0-merge-apply`, `jcs-rfc8785-v0-ndjson`, and `jcs-rfc8785-v0-array` outside `v0` conformance), operational budget-stop separation (`too_large` as `"not evaluated"`), and two-stage five-phase twelve-kind refusal evaluation (`stream` whole-stream scan and document-cardinality gate with no requirement to construct or alias-expand documents of a refused stream, followed on the single admitted `document` by earliest-phase-wins at a single node and any applicable violation across distinct nodes). Ships `59` byte-exact derived cases (`20` `accept`, `39` `refuse`), `6` negative schema rejects, `8` self-controls, and offline JCS stage controls (`scripts/test-yaml-jcs-rfc8785-controls.py`) without bundling a YAML parser or claiming conformance for any implementation.
+- **Foundation capability registry and static reuse/exception hygiene gate (`contract: capability-registry/v0`, `status: proposed`, `EPR-0006`, `config/capabilities/registry.yaml`, `docs/catalog/capabilities.md`, `schemas/capability-registry/v0/`)**:
+  indexes atomic technical capabilities, provider availability across Go, Rust, Python, and TypeScript, and contract-to-capability requirements (`registry.schema.json` supporting `foundation` and additive `overlay` registries), extends `docs/standards/repository-classes.md` (`v0.1.4`) with the `.fulmen/repo.yaml` `capabilities` declaration and four decision-record-backed exception grounds (`missing_language`, `cgo_boundary`, `provider_unreleased`, `deliberate_independence`, validated standalone via `repo-capabilities.schema.json`), adds non-normative `3leaps/canonprims` provider notes to RFC 8785-citing standards, and ships the offline static hygiene checker and controls (`scripts/capability-check.py`, `scripts/test-capability-registry-controls.py`: `24` `R1`..`R4` controls, `5` schema rejects, `5` RFC 8785 oracle golden vectors; static CI/declaration gate rather than runtime qualification).
+- **Evidence-disposition decisions, companion subject profile, and digest-pinned JCS CI cross-tests (`approval-decision/v0`, `docs/standards/approval-decision-contract.md`, `schemas/approval-decision/v0/evidence-decision-companion.schema.json`, `scripts/test-action-grant-controls.py`)**:
+  adds the `evidence_disposition` decision kind (documented as a coordinated `v0` closed-enum expansion leaving existing `v0` domain strings, canonical bytes, `config/approval-decision/signer-profiles.json`, `review-decision-companion.schema.json`, and prior vectors unchanged) and `evidence-decision-companion/v0` subject profile (`3leaps.evidence-disposition.v0` framed JCS preimage, raw schema digest `sha256:834f4c119be069165eddc4fcb1f577e8d520a0123a19290e212c7973b1c57f5a`, no `countersignature_refs`, granting no `action-grant/v0` execution authority). Enforces mandatory `policy_ref` and closed bidirectional `decision_kind` / `purpose` / `subject.profile_id` pairing (`stale_plan` on cross-kind substitution in either direction), `{id, digest}` pins for producer-owned `endpoint_establishment` and `declared_intent` records with unconditional commitment binding, a closed `digest` | `keyed` `content_commitment` union, separate verifier-derived `deciding_actor_kind` and `content_equality` outputs with zero evidentiary weight on inbound unsigned `assessment`, asymmetric offline `no_decision` verification, `5` examples, `6` schema rejects (`29` total), `5` canonical `.ndjson` wire vectors, and digest-pinned `canondocs 0.2.0` CI JCS cross-tests across `.github/workflows/check.yml` and `.github/workflows/release.yml` (`proof_model: synthetic_offline_binding`, `runtime_qualification: none`).
+
+`yaml-jcs-rfc8785/v0`, `ADR-0025`, `capability-registry/v0`, `EPR-0006`,
+`approval-decision/v0`, `action-grant/v0`, and `inference-invocation/v0`
+remain `proposed` / `draft`: `v0` shapes may change before promotion, and all
+five `v0.2.25` `inference-invocation/v0` external dialect-profile pins remain
+unchanged at `v0.2.26`. Downstream implementers should pin the signed `v0.2.26`
+release tag commit and published artifact digests.
+
+See [docs/releases/v0.2.26.md](docs/releases/v0.2.26.md).
+
+---
+
 ## v0.2.25 (2026-12-23)
 
 **Proposes `contract: inference-invocation/v0` (`DDR-0007`) to define a provider-neutral retry and audit boundary and external dialect-profile manifests; proposes `ADR-0024` to specify guarantee-driven Rust HTTP client selection and loopback qualification in place of implicit library defaults; and specifies wire byte-span verification, raw signer-registry file pins, and `confirm_each` execution-subject projections across `approval-decision/v0` and `action-grant/v0`.**
@@ -72,43 +94,3 @@ before promotion. Downstream implementers should pin the signed `v0.2.24`
 release tag commit.
 
 See [docs/releases/v0.2.24.md](docs/releases/v0.2.24.md).
-
----
-
-## v0.2.23 (2026-12-15)
-
-**Proposes `contract: authority-delegation/v0` (companion to `org-roster/v0`) and `contract: structure-profile/v0` (`ADR-0023`), and updates and consolidates the agentic role catalog under `PDR-0014`.**
-
-- Proposes `contract: authority-delegation/v0` (`status: proposed`,
-  `schemas/authority-delegation/v0/`,
-  `docs/standards/authority-delegation-contract.md`, companion to `ADR-0022`):
-  five JSON Schemas (`common`, `delegation`, `escalation-policy`,
-  `authority-record`, and `authority-snapshot`), two examples (4 snapshot
-  records), 17 structural rejects, closure and semantic invariant checks, and
-  33 normative resolver/progression vectors
-  (`scripts/test-authority-delegation-controls.py`).
-- Proposes `contract: structure-profile/v0` (`status: proposed`,
-  `schemas/structure-profile/v0/`,
-  `docs/standards/structure-profile-contract.md`, `ADR-0023`): content-free
-  document structure profile schema with structural closedness proof (6 `$defs`,
-  required `maxItems`, unresolved `$ref` detection), bucketed-by-default vs
-  exact-mode capacity disclosures, required producer canary set, 5 examples,
-  24 schema rejects, and 9 semantic rejects
-  (`scripts/test-structure-profile-controls.py`).
-- Updates and consolidates the agentic role catalog under `PDR-0014`
-  (`docs/decisions/PDR-0014-agentic-roles-update-and-consolidation.md`,
-  `status: accepted`): promotes `entarch` (`1.2.0`) to `core` (five-role core
-  spine), promotes `analyst`, `advisor`, `opslead`, and `projectmgr` to
-  `approved`, documents the data compartmentalization boundary (`dataeng`
-  `1.2.0`), consolidates `strategist` into `advisor` (`1.1.0`, `approved`) and
-  `secops` into `devsecops` (`1.1.0`, `draft`, strictly separated Engineering
-  and explicit-grant Custody modes with non-inheritance of prior grants),
-  deprecates `strategist`, `secops`, and `releng`, flattens `cicd`
-  `replaced_by` to `[devlead, devsecops]`, sharpens `dispatch` (`1.2.0`), and
-  migrates active role handoffs and catalog/guide/attribution/review docs.
-
-`authority-delegation/v0` and `structure-profile/v0` remain `proposed` /
-experimental: `v0` shapes may change before downstream engines pin them.
-Downstream implementers should pin the signed `v0.2.23` release tag commit.
-
-See [docs/releases/v0.2.23.md](docs/releases/v0.2.23.md).
