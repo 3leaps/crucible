@@ -2343,12 +2343,55 @@ def test_checker_red_and_green_fixtures() -> int:
             "name: verify\njobs:\n  canon:\n    runs-on: ubuntu-latest\n    steps:\n"
             "      - run: |2-\n          echo\n          canondocs jcs config.yaml\n",
         )
+        if cap_check.resolve_yaml_command(None) is not None:
+            require(
+                run_checker(
+                    "--registry",
+                    str(reg_json),
+                    "--repo",
+                    str(g3_dir),
+                    "--format",
+                    "json",
+                ).returncode
+                == 0,
+                "Literal sequence step '- run: |2-' must satisfy CLI check via external YAML loader",
+            )
+            # Quoted `"run":` key in workflow YAML must also be extracted via the external YAML loader
+            write_file(
+                g3_dir / ".github/workflows/verify.yml",
+                'name: verify\njobs:\n  canon:\n    runs-on: ubuntu-latest\n    steps:\n      - "run": canondocs jcs config.yaml\n',
+            )
+            require(
+                run_checker(
+                    "--registry",
+                    str(reg_json),
+                    "--repo",
+                    str(g3_dir),
+                    "--format",
+                    "json",
+                ).returncode
+                == 0,
+                'Quoted "- \\"run\\":" key in workflow YAML must satisfy CLI check via external YAML loader',
+            )
+        # With --yaml-cmd none (or when no external YAML loader is on PATH), workflow YAML is not hand-parsed
+        p_wf_no_yaml = run_checker(
+            "--registry",
+            str(reg_json),
+            "--yaml-cmd",
+            "none",
+            "--repo",
+            str(g3_dir),
+            "--format",
+            "json",
+        )
         require(
-            run_checker(
-                "--registry", str(reg_json), "--repo", str(g3_dir), "--format", "json"
-            ).returncode
-            == 0,
-            "Literal sequence step '- run: |2-' must satisfy CLI check in isolation",
+            p_wf_no_yaml.returncode == 1 and "not evaluated" in p_wf_no_yaml.stdout,
+            f"Workflow YAML with --yaml-cmd none must report not evaluated (never hand-parsed): {p_wf_no_yaml.stdout}",
+        )
+        # Restore a non-YAML shell surface so subsequent non-YAML controls pass even without yq on PATH
+        write_file(
+            g3_dir / "scripts/run_canon.sh",
+            '#!/bin/sh\nout="$(canondocs jcs input.json)"\nprintf "%s" "$out"\n',
         )
 
         # Verify explicit -r nested inside a -c constraint file resets constraint=False (matching pip)
@@ -2649,6 +2692,65 @@ def test_checker_red_and_green_fixtures() -> int:
                 f".yarnrc.yml redirect {bad_yarnrc!r} must fail closed: {p_flow_yarn.stdout}",
             )
         (aux_ts_dir / ".yarnrc.yml").unlink()
+
+        # Verify UTF-16 .fulmen/repo.yaml, UTF-16 go.mod requiring replaced module,
+        # and invalid UTF-8 requirements.txt all fail closed with structured R3 (exit 1)
+        utf16_repo_dir = root / "utf16-repo-yaml"
+        (utf16_repo_dir / ".fulmen").mkdir(parents=True, exist_ok=True)
+        (utf16_repo_dir / ".fulmen/repo.yaml").write_bytes(
+            '{"class":"app"}\n'.encode("utf-16")
+        )
+        p_utf16_repo = run_checker(
+            "--registry",
+            str(reg_json),
+            "--repo",
+            str(utf16_repo_dir),
+            "--format",
+            "json",
+        )
+        require(
+            p_utf16_repo.returncode == 1
+            and any(
+                f["rule"] == "R3" for f in json.loads(p_utf16_repo.stdout)["findings"]
+            ),
+            f"UTF-16 .fulmen/repo.yaml must fail closed with R3 (exit 1, not exit 2): rc={p_utf16_repo.returncode} out={p_utf16_repo.stdout} err={p_utf16_repo.stderr}",
+        )
+
+        utf16_go_dir = root / "utf16-go-mod"
+        utf16_go_dir.mkdir(parents=True, exist_ok=True)
+        (utf16_go_dir / "go.mod").write_bytes(
+            "module example.com/x\n\ngo 1.24\n\nrequire github.com/cyberphone/json-canonicalization v0.0.0-20231206214217-5b5a0ef4bf0d\n".encode(
+                "utf-16"
+            )
+        )
+        p_utf16_go = run_checker(
+            "--registry",
+            str(reg_json),
+            "--repo",
+            str(utf16_go_dir),
+            "--format",
+            "json",
+        )
+        require(
+            p_utf16_go.returncode == 1,
+            f"UTF-16 go.mod requiring replaced module must fail closed (exit 1): {p_utf16_go.stdout}",
+        )
+
+        bad_utf8_py_dir = root / "bad-utf8-py-req"
+        bad_utf8_py_dir.mkdir(parents=True, exist_ok=True)
+        (bad_utf8_py_dir / "requirements.txt").write_bytes(b"rfc\xff8785>=0.1.0\n")
+        p_bad_utf8_req = run_checker(
+            "--registry",
+            str(reg_json),
+            "--repo",
+            str(bad_utf8_py_dir),
+            "--format",
+            "json",
+        )
+        require(
+            p_bad_utf8_req.returncode == 1,
+            f"Malformed UTF-8 requirements.txt must fail closed (exit 1): {p_bad_utf8_req.stdout}",
+        )
 
         # Verify .fulmen/repo.yaml containing `null` emits structured R3 finding with exit 1
         null_repo_dir = root / "null-repo-yaml"

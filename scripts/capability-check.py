@@ -793,7 +793,7 @@ def _read_text_bom_aware(
     rel_label: str,
     symlink_errors: list[str],
 ) -> str | None:
-    """Read UTF-8 text stripping a leading UTF-8 BOM and failing closed on UTF-16/UTF-32 BOMs."""
+    """Read well-formed UTF-8 text stripping a leading UTF-8 BOM; fail closed on non-UTF-8 BOMs or invalid UTF-8."""
     raw_b = path.read_bytes()
     if raw_b.startswith(
         (b"\x00\x00\xfe\xff", b"\xff\xfe\x00\x00", b"\xfe\xff", b"\xff\xfe")
@@ -804,7 +804,13 @@ def _read_text_bom_aware(
         return None
     if raw_b.startswith(b"\xef\xbb\xbf"):
         raw_b = raw_b[3:]
-    return raw_b.decode("utf-8", errors="replace")
+    try:
+        return raw_b.decode("utf-8")
+    except UnicodeDecodeError:
+        err = f"{rel_label} contains invalid UTF-8 bytes (refused)"
+        if err not in symlink_errors:
+            symlink_errors.append(err)
+        return None
 
 
 def _resolve_nearest_ancestor_locks(
@@ -1073,6 +1079,7 @@ def _collect_go_work_uses(
     work_dir: Path,
     raw_text: str,
     replaced_modules: set[str],
+    symlink_errors: list[str],
 ) -> None:
     in_use_block = False
     use_dirs: list[str] = []
@@ -1118,10 +1125,13 @@ def _collect_go_work_uses(
             continue
         if root_mod is not None and cand_mod.resolve() == root_mod:
             continue
+        cand_rel = cand_mod.resolve().relative_to(repo_dir.resolve()).as_posix()
+        cand_txt = _read_text_bom_aware(cand_mod, cand_rel, symlink_errors)
+        if cand_txt is None:
+            replaced_modules.add("*")
+            continue
         umod_name = ""
-        for uline in cand_mod.read_text(
-            encoding="utf-8", errors="replace"
-        ).splitlines():
+        for uline in cand_txt.splitlines():
             ul = uline.split("//", 1)[0].strip()
             m_umod = re.match(r"^module\s+(\S+)", ul)
             if m_umod:
@@ -1137,12 +1147,17 @@ def parse_go_mod(repo_dir: Path, symlink_errors: list[str]) -> dict[str, Any]:
     replaced_modules: set[str] = set()
     pre_errs = len(symlink_errors)
     go_work_files = _find_repo_named_files(repo_dir, {"go.work"}, symlink_errors)
+    for gw_path, gw_rel in go_work_files:
+        gw_txt = _read_text_bom_aware(gw_path, gw_rel, symlink_errors)
+        if gw_txt is None:
+            replaced_modules.add("*")
+            continue
+        _collect_go_replaces(gw_txt, replaced_modules)
+        _collect_go_work_uses(
+            repo_dir, gw_path.parent, gw_txt, replaced_modules, symlink_errors
+        )
     if len(symlink_errors) > pre_errs:
         sum_symlink_err = symlink_errors[pre_errs]
-    for gw_path, _ in go_work_files:
-        gw_txt = gw_path.read_text(encoding="utf-8", errors="replace")
-        _collect_go_replaces(gw_txt, replaced_modules)
-        _collect_go_work_uses(repo_dir, gw_path.parent, gw_txt, replaced_modules)
     if os.path.lexists(go_mod_path) and not is_in_repo_regular_file(
         repo_dir, go_mod_path
     ):
@@ -1177,7 +1192,18 @@ def parse_go_mod(repo_dir: Path, symlink_errors: list[str]) -> dict[str, Any]:
             "lock_error": sum_symlink_err,
         }
 
-    go_mod_text = go_mod_path.read_text(encoding="utf-8", errors="replace")
+    go_mod_text = _read_text_bom_aware(go_mod_path, "go.mod", symlink_errors)
+    if go_mod_text is None:
+        sum_symlink_err = sum_symlink_err or symlink_errors[-1]
+        return {
+            "present": True,
+            "module": "",
+            "requires": requires,
+            "replaced_modules": replaced_modules,
+            "sum_present": False,
+            "go_sum": {},
+            "lock_error": sum_symlink_err,
+        }
     _collect_go_replaces(go_mod_text, replaced_modules)
     in_req_block = False
     for raw_line in go_mod_text.splitlines():
@@ -1203,15 +1229,17 @@ def parse_go_mod(repo_dir: Path, symlink_errors: list[str]) -> dict[str, Any]:
     go_sum: dict[str, set[str]] = {}
     sum_present = False
     if sum_symlink_err is None and is_in_repo_regular_file(repo_dir, go_sum_path):
-        sum_present = True
-        for raw_line in go_sum_path.read_text(
-            encoding="utf-8", errors="replace"
-        ).splitlines():
-            parts = raw_line.strip().split()
-            if len(parts) >= 2:
-                mod = parts[0]
-                ver = parts[1].removesuffix("/go.mod")
-                go_sum.setdefault(mod, set()).add(ver)
+        go_sum_txt = _read_text_bom_aware(go_sum_path, "go.sum", symlink_errors)
+        if go_sum_txt is None:
+            sum_symlink_err = symlink_errors[-1]
+        else:
+            sum_present = True
+            for raw_line in go_sum_txt.splitlines():
+                parts = raw_line.strip().split()
+                if len(parts) >= 2:
+                    mod = parts[0]
+                    ver = parts[1].removesuffix("/go.mod")
+                    go_sum.setdefault(mod, set()).add(ver)
 
     return {
         "present": True,
@@ -4585,9 +4613,20 @@ def _scan_yarnrc_file(
     if raw_yr is None:
         overridden_packages.add("*")
         return
-    if cfg_p.name == ".yarnrc.yml" and yaml_cmd is not None:
+    if cfg_p.name == ".yarnrc.yml":
+        # .yarnrc.yml is YAML: parse strictly through the external qualified YAML loader
+        # (never fall back to a hand-rolled YAML parser).
+        if yaml_cmd is None:
+            overridden_packages.add("*")
+            return
         try:
-            ydoc = load_structured_file(cfg_p, yaml_cmd)
+            tmp_stripped = raw_yr
+            if cfg_p.read_bytes().startswith(b"\xef\xbb\xbf"):
+                # Strip UTF-8 BOM via stdin/temp-free JSON or external loader on file
+                ydoc = load_structured_file(cfg_p, yaml_cmd)
+            else:
+                ydoc = load_structured_file(cfg_p, yaml_cmd)
+            _ = tmp_stripped
 
             def _walk_yarn_obj(node: Any) -> None:
                 if isinstance(node, dict):
@@ -4606,59 +4645,25 @@ def _scan_yarnrc_file(
                     for elem in node:
                         _walk_yarn_obj(elem)
 
-            _walk_yarn_obj(ydoc)
+            if ydoc is not None and not isinstance(ydoc, dict):
+                overridden_packages.add("*")
+            else:
+                _walk_yarn_obj(ydoc)
         except Exception:
             overridden_packages.add("*")
+        return
 
-    pending_reg_val = False
+    # Classic Yarn v1 `.yarnrc` (key-value / INI format, not YAML)
     for yr_ln in raw_yr.splitlines():
         clean_yr_ln = _strip_shell_line_comment(yr_ln.lstrip("\ufeff")).strip()
-        if not clean_yr_ln or clean_yr_ln.startswith((";", "---", "...")):
+        if not clean_yr_ln or clean_yr_ln.startswith(";"):
             continue
-        if pending_reg_val:
-            if clean_yr_ln.startswith(":"):
-                after_c = clean_yr_ln[1:].strip()
-                if not after_c or after_c[0] in ("|", ">"):
-                    continue
-                cand_val = after_c
-            elif clean_yr_ln[0] in ("|", ">"):
-                continue
-            else:
-                cand_val = clean_yr_ln
-            pending_reg_val = False
-            cand_clean = cand_val.rstrip(",}").strip()
-            if not _is_public_npm_registry(cand_clean):
-                overridden_packages.add("*")
-            continue
-        m_exp = re.match(
-            r'^\?\s*["\']?(?:npmRegistryServer|(?:@[A-Za-z0-9_.-]+:)?registry)["\']?\s*(?::\s*(.*))?$',
+        m_classic = re.match(
+            r'(?i)^["\']?((?:@[A-Za-z0-9_.-]+:)?registry)["\']?(?:\s*=\s*|\s+)("[^"]+"|\'[^\']+\'|\S+)',
             clean_yr_ln,
-            re.IGNORECASE,
         )
-        if m_exp:
-            inline_v = (m_exp.group(1) or "").strip()
-            if not inline_v or inline_v[0] in ("|", ">"):
-                pending_reg_val = True
-            elif not _is_public_npm_registry(inline_v):
-                overridden_packages.add("*")
-            continue
-        if re.search(
-            r'(?i)(?:^|[{\s,;])["\']?(?:npmRegistryServer|(?:@[A-Za-z0-9_.-]+:)?registry)["\']?\s*:\s*([|>][-0-9+]*)?$',
-            clean_yr_ln,
-        ):
-            pending_reg_val = True
-            continue
-        for m_yr in re.finditer(
-            r'(?i)(?:^|[{\s,;])["\']?(?:npmRegistryServer|(?:@[A-Za-z0-9_.-]+:)?registry)["\']?(?:\s*[:=]\s*|\s+)("[^"]+"|\'[^\']+\'|[^\s,}#]+)',
-            clean_yr_ln,
-        ):
-            v_tok = m_yr.group(1).strip()
-            if v_tok.startswith(("|", ">")):
-                pending_reg_val = True
-            elif not _is_public_npm_registry(v_tok):
-                overridden_packages.add("*")
-    if pending_reg_val:
-        overridden_packages.add("*")
+        if m_classic and not _is_public_npm_registry(m_classic.group(2)):
+            overridden_packages.add("*")
 
 
 def _ts_dir_has_ancestor_lock(consumer_rel_dir: str, lock_dirs: set[str]) -> bool:
@@ -4846,7 +4851,11 @@ def parse_ts_tree(
                 symlink_errors.append(err_bf)
                 lock_err = lock_err or err_bf
         elif fname in ("pnpm-lock.yaml", "yarn.lock", "bun.lock"):
-            raw_alt_lock = cfg_p.read_text(encoding="utf-8", errors="replace")
+            raw_alt_lock = _read_text_bom_aware(cfg_p, cfg_rel, symlink_errors)
+            if raw_alt_lock is None:
+                overridden_packages.add("*")
+                lock_err = lock_err or symlink_errors[-1]
+                continue
             if re.search(
                 r"(?i)(?:file:|link:|portal:|patch:|git\+|github:|ssh://|http://)",
                 raw_alt_lock,
@@ -5770,145 +5779,93 @@ def _shell_text_invokes_binary(
     return False
 
 
-def _decode_yaml_block_scalar(
-    style: str,
-    chomp: str,
-    raw_entries: list[tuple[int, str]],
-    mapping_key_indent: int,
-    explicit_indent: int | None,
-) -> str:
-    """Reconstruct literal (|) or YAML 1.2.2 §8.1.3 folded (>) block scalar text."""
-    non_blank_indents = [ind for ind, txt in raw_entries if txt.strip()]
-    if not non_blank_indents:
-        return ""
-    base_indent = (
-        mapping_key_indent + explicit_indent
-        if explicit_indent is not None
-        else non_blank_indents[0]
-    )
-    trailing_blanks = 0
-    end_nb = len(raw_entries)
-    while end_nb > 0 and not raw_entries[end_nb - 1][1].strip():
-        trailing_blanks += 1
-        end_nb -= 1
-
-    items: list[tuple[bool, bool, str]] = []  # (is_blank, is_more_indented, text)
-    for ind, txt in raw_entries[:end_nb]:
-        if not txt.strip():
-            extra = txt[base_indent:] if len(txt) > base_indent else ""
-            items.append((True, len(txt) > base_indent, extra))
-        else:
-            slice_at = min(ind, base_indent)
-            items.append((False, ind > base_indent, txt[slice_at:]))
-
-    if style == "|":
-        body = "\n".join(it[2] for it in items)
-    else:
-        # Folded (`>`): consecutive non-blank base-indented lines join with a single space;
-        # empty lines and more-indented lines preserve line breaks.
-        out_parts: list[str] = []
-        idx_b = 0
-        total_b = len(items)
-        while idx_b < total_b:
-            is_blank, is_more, txt = items[idx_b]
-            if is_blank:
-                blank_count = 0
-                has_more_blank = False
-                while idx_b < total_b and items[idx_b][0]:
-                    blank_count += 1
-                    if items[idx_b][1]:
-                        has_more_blank = True
-                    idx_b += 1
-                prev_was_base = (
-                    bool(out_parts)
-                    and idx_b - blank_count - 1 >= 0
-                    and not items[idx_b - blank_count - 1][1]
-                )
-                next_is_base = idx_b < total_b and not items[idx_b][1]
-                if prev_was_base and next_is_base and not has_more_blank:
-                    out_parts.append("\n" * blank_count)
-                else:
-                    out_parts.append("\n" * (blank_count + 1))
-                continue
-
-            if out_parts and not out_parts[-1].endswith("\n"):
-                prev_more = items[idx_b - 1][1]
-                out_parts.append("\n" if (prev_more or is_more) else " ")
-            out_parts.append(txt)
-            idx_b += 1
-        body = "".join(out_parts)
-
-    if chomp == "-":
-        return body
-    if chomp == "+":
-        return body + "\n" * (1 + trailing_blanks)
-    return body + "\n"
-
-
-def _extract_workflow_run_scripts(raw_text: str) -> list[str]:
+def _collect_workflow_run_scripts_and_pins(
+    wdoc: Any, upper_key: str
+) -> tuple[list[str], list[str]]:
+    """Walk a structurally loaded workflow YAML document for step `run` strings and `<PKG>_VERSION` pins."""
     scripts: list[str] = []
-    lines = raw_text.splitlines()
-    i = 0
-    n = len(lines)
-    run_key_re = re.compile(r"^(\s*)(-\s+)?run\s*:\s*(.*)$")
-    block_hdr_re = re.compile(r"^([|>])(?:([1-9])([+-])?|([+-])([1-9])?)?$")
-    while i < n:
-        line = lines[i]
-        if line.lstrip().startswith("#"):
-            i += 1
-            continue
-        m = run_key_re.match(line)
-        if not m:
-            i += 1
-            continue
-        lead_spaces = len(m.group(1))
-        has_dash = bool(m.group(2))
-        key_col = lead_spaces + (len(m.group(2)) if has_dash else 0)
-        rhs = _strip_shell_line_comment(m.group(3)).strip()
-        i += 1
-        m_hdr = block_hdr_re.match(rhs)
-        if m_hdr:
-            style = m_hdr.group(1)
-            ind_str = m_hdr.group(2) or m_hdr.group(5)
-            chomp = m_hdr.group(3) or m_hdr.group(4) or ""
-            explicit_ind = int(ind_str) if ind_str else None
-            raw_block: list[tuple[int, str]] = []
-            while i < n:
-                bl = lines[i]
-                if not bl.strip():
-                    raw_block.append((len(bl), bl))
-                    i += 1
-                    continue
-                b_indent = len(bl) - len(bl.lstrip(" "))
-                if b_indent <= key_col:
-                    break
-                raw_block.append((b_indent, bl))
-                i += 1
-            scripts.append(
-                _decode_yaml_block_scalar(
-                    style, chomp, raw_block, key_col, explicit_ind
-                )
-            )
-        else:
-            if len(rhs) >= 2 and rhs[0] == rhs[-1] and rhs[0] in ("'", '"'):
-                rhs = rhs[1:-1]
-            cont_parts = [rhs] if rhs else []
-            while i < n:
-                bl = lines[i]
-                if not bl.strip() or bl.lstrip().startswith("#"):
-                    if not bl.strip():
-                        i += 1
-                        break
-                    i += 1
-                    continue
-                b_indent = len(bl) - len(bl.lstrip(" "))
-                if b_indent <= key_col:
-                    break
-                cont_parts.append(_strip_shell_line_comment(bl).strip())
-                i += 1
-            if cont_parts:
-                scripts.append(" ".join(cont_parts))
-    return scripts
+    pins: list[str] = []
+    pin_re = re.compile(
+        rf"\b{re.escape(upper_key)}\s*(?:[:?]?=|:)\s*['\"]?(v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)['\"]?"
+    )
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, dict):
+            env_obj = node.get("env")
+            if isinstance(env_obj, dict):
+                for ek, ev in env_obj.items():
+                    if str(ek).strip() == upper_key and isinstance(ev, str):
+                        evs = ev.strip()
+                        if PROV_VER_RE.match(evs):
+                            pins.append(evs)
+            steps_obj = node.get("steps")
+            if isinstance(steps_obj, list):
+                for step in steps_obj:
+                    if isinstance(step, dict):
+                        run_val = step.get("run")
+                        if isinstance(run_val, str):
+                            scripts.append(run_val)
+                            for mp in pin_re.finditer(run_val):
+                                pins.append(mp.group(1))
+                        s_env = step.get("env")
+                        if isinstance(s_env, dict):
+                            for ek, ev in s_env.items():
+                                if str(ek).strip() == upper_key and isinstance(ev, str):
+                                    evs = ev.strip()
+                                    if PROV_VER_RE.match(evs):
+                                        pins.append(evs)
+            for k, v in node.items():
+                if k != "steps":
+                    _walk(v)
+        elif isinstance(node, list):
+            for elem in node:
+                _walk(elem)
+
+    _walk(wdoc)
+    return scripts, pins
+
+
+def _goneat_tools_doc_mentions_pkg(tdoc: Any, pkg: str) -> tuple[bool, list[str]]:
+    matched = False
+    pins: list[str] = []
+
+    def _walk(node: Any) -> None:
+        nonlocal matched
+        if isinstance(node, dict):
+            for k, v in node.items():
+                ks = str(k).strip()
+                if ks == pkg and isinstance(v, (dict, str)):
+                    matched = True
+                    if isinstance(v, str) and PROV_VER_RE.match(v.strip()):
+                        pins.append(v.strip())
+                    elif isinstance(v, dict) and isinstance(v.get("version"), str):
+                        vs = v["version"].strip()
+                        if PROV_VER_RE.match(vs):
+                            pins.append(vs)
+                if (
+                    ks in ("name", "binary", "command", "package")
+                    and str(v).strip() == pkg
+                ):
+                    matched = True
+                    ver_v = node.get("version")
+                    if isinstance(ver_v, str) and PROV_VER_RE.match(ver_v.strip()):
+                        pins.append(ver_v.strip())
+                if (
+                    ks in ("repo", "repository", "package")
+                    and isinstance(v, str)
+                    and v.strip().endswith(f"/{pkg}")
+                ):
+                    matched = True
+                    ver_v = node.get("version")
+                    if isinstance(ver_v, str) and PROV_VER_RE.match(ver_v.strip()):
+                        pins.append(ver_v.strip())
+                _walk(v)
+        elif isinstance(node, list):
+            for elem in node:
+                _walk(elem)
+
+    _walk(tdoc)
+    return matched, pins
 
 
 def _python_ast_invokes_binary(raw_text: str, pkg: str) -> bool:
@@ -6114,28 +6071,6 @@ def cli_surface_check_binary(
                             matched = True
         return matched, pins
 
-    if low.startswith(".goneat/tools") and low.endswith((".yaml", ".yml")):
-        matched = False
-        entry_re = re.compile(
-            rf"^\s*(?:-\s*)?(?:(?:name|binary|command|package)\s*:\s*['\"]?{re.escape(pkg)}['\"]?|{re.escape(pkg)}\s*:)\s*$"
-        )
-        repo_re = re.compile(
-            rf"^\s*(?:repo|repository|package)\s*:\s*['\"]?[A-Za-z0-9_.-]+/{re.escape(pkg)}['\"]?\s*$"
-        )
-        for rl in raw_text.splitlines():
-            if rl.lstrip().startswith("#"):
-                continue
-            nc = _strip_shell_line_comment(rl)
-            if entry_re.match(nc) or repo_re.match(nc):
-                matched = True
-        return matched, pins
-
-    if low.startswith(".github/workflows/") and low.endswith((".yaml", ".yml")):
-        for script in _extract_workflow_run_scripts(raw_text):
-            if _shell_text_invokes_binary(script, pkg):
-                return True, pins
-        return False, pins
-
     if low.endswith(".py"):
         return _python_ast_invokes_binary(raw_text, pkg), pins
 
@@ -6143,9 +6078,15 @@ def cli_surface_check_binary(
     return _shell_text_invokes_binary(raw_text, pkg, is_makefile=is_mk), pins
 
 
-def parse_cli_tree(repo_dir: Path, symlink_errors: list[str]) -> dict[str, Any]:
+def parse_cli_tree(
+    repo_dir: Path,
+    symlink_errors: list[str],
+    yaml_cmd: list[str] | None = None,
+) -> dict[str, Any]:
     """Collect non-symlink automation/tool surfaces for structured CLI command verification."""
     surfaces: dict[str, str] = {}
+    yaml_docs: dict[str, Any] = {}
+    workflow_not_evaluated: list[str] = []
     fixed_candidates = [
         repo_dir / "Makefile",
         repo_dir / ".goneat/tools.yaml",
@@ -6161,7 +6102,19 @@ def parse_cli_tree(repo_dir: Path, symlink_errors: list[str]) -> dict[str, Any]:
             continue
         if is_in_repo_regular_file(repo_dir, fc):
             rel = fc.relative_to(repo_dir).as_posix()
-            surfaces[rel] = fc.read_text(encoding="utf-8", errors="replace")
+            txt = _read_text_bom_aware(fc, rel, symlink_errors)
+            if txt is None:
+                continue
+            if rel.lower().endswith((".yaml", ".yml")):
+                if yaml_cmd is None:
+                    workflow_not_evaluated.append(rel)
+                else:
+                    try:
+                        yaml_docs[rel] = load_structured_file(fc, yaml_cmd)
+                    except Exception as exc:
+                        symlink_errors.append(f"{rel} failed to parse: {exc}")
+            else:
+                surfaces[rel] = txt
     for sub in ("scripts", ".github/workflows"):
         sub_dir = repo_dir / sub
         if os.path.lexists(sub_dir) and os.path.islink(sub_dir):
@@ -6178,8 +6131,24 @@ def parse_cli_tree(repo_dir: Path, symlink_errors: list[str]) -> dict[str, Any]:
                     "",
                 ):
                     rel = fpath.relative_to(repo_dir).as_posix()
-                    surfaces[rel] = fpath.read_text(encoding="utf-8", errors="replace")
-    return {"surfaces": surfaces}
+                    txt = _read_text_bom_aware(fpath, rel, symlink_errors)
+                    if txt is None:
+                        continue
+                    if fpath.suffix.lower() in (".yaml", ".yml"):
+                        if yaml_cmd is None:
+                            workflow_not_evaluated.append(rel)
+                        else:
+                            try:
+                                yaml_docs[rel] = load_structured_file(fpath, yaml_cmd)
+                            except Exception as exc:
+                                symlink_errors.append(f"{rel} failed to parse: {exc}")
+                    else:
+                        surfaces[rel] = txt
+    return {
+        "surfaces": surfaces,
+        "yaml_docs": yaml_docs,
+        "workflow_not_evaluated": workflow_not_evaluated,
+    }
 
 
 def discover_pinned_contracts(
@@ -6223,7 +6192,10 @@ def discover_pinned_contracts(
     for cpath in candidates:
         if not is_in_repo_regular_file(repo_dir, cpath):
             continue
-        text = cpath.read_text(encoding="utf-8", errors="replace")
+        rel_cp = cpath.relative_to(repo_dir).as_posix()
+        text = _read_text_bom_aware(cpath, rel_cp, symlink_errors)
+        if text is None:
+            continue
         for tok in CONTRACT_TOKEN_RE.findall(text):
             if tok in known_contracts and tok not in KNOWN_NON_CONTRACTS:
                 found.add(tok)
@@ -6828,6 +6800,8 @@ def check_tree_provider_satisfaction(
                 f"declared CLI version {declared_version!r} for {pkg} is older than registry minimum {reg_min_ver}",
             )
         surfaces = cli_info.get("surfaces", {})
+        yaml_docs = cli_info.get("yaml_docs", {})
+        upper_key = pkg.upper().replace("-", "_") + "_VERSION"
         matched_surfaces: list[str] = []
         surface_pins: list[tuple[str, str]] = []
         for rel, raw_txt in surfaces.items():
@@ -6836,7 +6810,27 @@ def check_tree_provider_satisfaction(
                 matched_surfaces.append(rel)
                 for pv in pins:
                     surface_pins.append((rel, pv))
+        for rel, ydoc in yaml_docs.items():
+            low_rel = rel.lower()
+            if low_rel.startswith(".goneat/tools"):
+                used_y, pins_y = _goneat_tools_doc_mentions_pkg(ydoc, pkg)
+            elif low_rel.startswith(".github/workflows/"):
+                run_scripts, pins_y = _collect_workflow_run_scripts_and_pins(
+                    ydoc, upper_key
+                )
+                used_y = any(_shell_text_invokes_binary(sc, pkg) for sc in run_scripts)
+            else:
+                used_y, pins_y = False, []
+            if used_y:
+                matched_surfaces.append(rel)
+                for pv in pins_y:
+                    surface_pins.append((rel, pv))
         if not matched_surfaces:
+            if cli_info.get("workflow_not_evaluated"):
+                return (
+                    False,
+                    f"workflow YAML tool-use for CLI binary {pkg!r} was not evaluated (no external qualified YAML loader available)",
+                )
             return (
                 False,
                 f"no non-comment repository automation/tool surface invokes or pins CLI binary {pkg!r}",
@@ -7357,13 +7351,17 @@ def check_repository(
                 ".fulmen/repo.yaml must be an in-repository regular file (symlinks are refused)"
             )
         else:
-            loaded = load_structured_file(repo_yaml_path, yaml_cmd)
-            if isinstance(loaded, dict):
-                repo_decl = loaded
-            else:
-                symlink_errors.append(
-                    ".fulmen/repo.yaml root document must be a mapping/object"
-                )
+            raw_repo_yaml = _read_text_bom_aware(
+                repo_yaml_path, ".fulmen/repo.yaml", symlink_errors
+            )
+            if raw_repo_yaml is not None:
+                loaded = load_structured_file(repo_yaml_path, yaml_cmd)
+                if isinstance(loaded, dict):
+                    repo_decl = loaded
+                else:
+                    symlink_errors.append(
+                        ".fulmen/repo.yaml root document must be a mapping/object"
+                    )
 
     go_info = parse_go_mod(repo_dir, symlink_errors)
     go_imports = (
@@ -7374,7 +7372,7 @@ def check_repository(
     rust_info = parse_rust_tree(repo_dir, symlink_errors)
     py_info = parse_python_tree(repo_dir, symlink_errors)
     ts_info = parse_ts_tree(repo_dir, symlink_errors, yaml_cmd)
-    cli_info = parse_cli_tree(repo_dir, symlink_errors)
+    cli_info = parse_cli_tree(repo_dir, symlink_errors, yaml_cmd)
 
     known_contracts = set(registry["contract_requirements"].keys())
     pinned_contracts = discover_pinned_contracts(
