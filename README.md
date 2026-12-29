@@ -1,6 +1,6 @@
 # 3leaps Crucible
 
-![Version: 0.2.25](https://img.shields.io/badge/version-0.2.25-blue)
+![Version: 0.2.26](https://img.shields.io/badge/version-0.2.26-blue)
 ![Lifecycle: Beta](https://img.shields.io/badge/lifecycle-beta-blue)
 ![License: MIT + CC0](https://img.shields.io/badge/license-MIT%20%2B%20CC0-blue)
 ![Check](https://github.com/3leaps/crucible/actions/workflows/check.yml/badge.svg)
@@ -445,8 +445,8 @@ an exact immutable subject without trusting UI notification relays, stacking
 partial permissions, or silently normalizing untrusted JSON on the wire. The
 [Portable Approval Decision Contract](docs/standards/approval-decision-contract.md)
 (`approval-decision/v0`) defines receiver-sealed requests, signed `allow` /
-`deny` decisions, review-disposition companions, finite revocable
-ceremony-floor exceptions, and the shared
+`deny` decisions, review-disposition and evidence-disposition companions, finite
+revocable ceremony-floor exceptions, and the shared
 [signer-profile registry](config/approval-decision/signer-profiles.json)
 (pinned by exact raw file-byte SHA-256, alongside the additive draft
 [composite ML-DSA-65 + Ed25519 profile](docs/standards/composite-mldsa65-ed25519-profile.md)).

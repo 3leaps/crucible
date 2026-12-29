@@ -7,24 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.26] - 2026-12-29
+
 ### Added
 
 - Propose `contract: yaml-jcs-rfc8785/v0` (`scheme: jcs-rfc8785-v0`, `status: proposed`,
-  `ADR-0025`, `docs/standards/yaml-jcs-rfc8785-projection.md`) defining the
-  implementation-neutral single-document YAML 1.2.2 Core Schema projection onto
-  RFC 7493 (I-JSON) and RFC 8785 (JCS) canonical UTF-8 bytes and SHA-256
-  digests: fixed `max_depth = 64` along the expanded container path, merge-key
-  rejection (reserving `jcs-rfc8785-v0-merge-apply`, `jcs-rfc8785-v0-ndjson`,
-  and `jcs-rfc8785-v0-array` outside `v0` conformance), two-stage five-phase
-  twelve-kind refusal precedence (`stream` -> `document`, keeping operational
-  `too_large` budget stops outside profile refusals), explicit projected-value
-  digest semantics, and 59 byte-exact derived cases with 6 schema rejects and
-  stdlib/ECMAScript JCS oracle controls (`schemas/yaml-jcs-rfc8785/v0/*`,
-  `scripts/test-yaml-jcs-rfc8785-controls.py`).
+  `ADR-0025`, `docs/standards/yaml-jcs-rfc8785-projection.md` `status: draft`)
+  defining the implementation-neutral single-document YAML 1.2.2 Core Schema
+  projection onto RFC 7493 (I-JSON) and RFC 8785 (JCS) canonical UTF-8 bytes and
+  SHA-256 digests: fixed `max_depth = 64` along the expanded container path,
+  merge-key rejection (reserving `jcs-rfc8785-v0-merge-apply`,
+  `jcs-rfc8785-v0-ndjson`, and `jcs-rfc8785-v0-array` outside `v0` conformance),
+  two-stage five-phase twelve-kind refusal evaluation (`stream` -> `document`,
+  keeping operational `too_large` budget stops outside profile refusals and
+  requiring no document construction or alias expansion on streams refused by
+  Stage 1), explicit projected-value digest semantics, and 59 byte-exact derived
+  cases with 6 schema rejects, 8 self-controls, and stdlib/ECMAScript JCS oracle
+  controls (`schemas/yaml-jcs-rfc8785/v0/*`,
+  `scripts/test-yaml-jcs-rfc8785-controls.py`), making no conformance claim for
+  any implementation.
 - Propose `contract: capability-registry/v0` (`status: proposed`, `EPR-0006`)
   for atomic capability discovery, contract-to-capability requirements, and
-  explicit repository reuse/exception declarations: `EPR-0006`
-  (`docs/decisions/EPR-0006-capability-reuse-and-explicit-exceptions.md`),
+  explicit repository reuse/exception declarations as a static CI hygiene gate:
+  `EPR-0006` (`docs/decisions/EPR-0006-capability-reuse-and-explicit-exceptions.md`),
   public foundation capability registry (`config/capabilities/registry.yaml`)
   and companion catalog (`docs/catalog/capabilities.md`), JSON Schemas
   (`schemas/capability-registry/v0/registry.schema.json` supporting `foundation`
@@ -35,15 +40,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`scripts/capability-check.py` and
   `scripts/test-capability-registry-controls.py` wired into `lint-config-data`
   and `lint-contracts-1`).
+- Extend `proposed` `approval-decision/v0` (`docs/standards/approval-decision-contract.md`,
+  `schemas/approval-decision/v0/evidence-decision-companion.schema.json`,
+  `approval-decision.schema.json`, `approval-request.schema.json`, and
+  `contract.json`) with the `evidence_disposition` decision kind and
+  `evidence-decision-companion/v0` subject profile (`3leaps.evidence-disposition.v0`
+  framed JCS preimage): mandatory `policy_ref` and closed bidirectional
+  `decision_kind` / `purpose` / `subject.profile_id` pairing, required
+  `{id, digest}` pins for producer-owned `endpoint_establishment` and
+  `declared_intent` records with unconditional commitment binding and
+  pre-evaluation ordering, `digest` | `keyed` `content_commitment` union,
+  separate verifier-derived `deciding_actor_kind` and `content_equality` outputs
+  (with zero evidentiary weight on inbound unsigned `assessment`), asymmetric
+  offline `no_decision` verification, 5 examples, 6 schema rejects, 5 canonical
+  `.ndjson` wire vectors, and digest-pinned `canondocs 0.2.0` CI RFC 8785 JCS
+  cross-tests (`config/release/canondocs-ci-sha256.txt`,
+  `scripts/ci-fetch-canondocs.sh`, `.github/workflows/check.yml`,
+  `.github/workflows/release.yml`, and `scripts/test-action-grant-controls.py`).
 
 ### Changed
 
 - Amend `docs/standards/repository-classes.md` (`v0.1.4`) to add the
   `.fulmen/repo.yaml` `capabilities` block (§2), cross-class capability reuse
   and structured exception rules (§4.4), phased rollout semantics (§9), and
-  capability mapping in the new-repository specification template (§10), plus
+  capability mapping in the new-repository specification template (§10), add
   non-normative `3leaps/canonprims` provider notes in RFC 8785-citing contract
-  standards.
+  standards, and document the coordinated `approval-decision/v0` `v0`
+  closed-enum `decision_kind` expansion compatibility note (existing `v0` domain
+  strings, canonical bytes, signer-profile registry bytes, and prior vectors
+  unchanged).
 
 ## [0.2.25] - 2026-12-23
 
@@ -2410,7 +2435,8 @@ PDR, EPR}` — as a shared standard, with a thin mandate (type set + naming)
 - Getting started guide for multiple user personas (new repo, existing repo, adopting org)
 - Migration guidance for 3leaps and adopting ecosystems
 
-[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.25...HEAD
+[unreleased]: https://github.com/3leaps/crucible/compare/v0.2.26...HEAD
+[0.2.26]: https://github.com/3leaps/crucible/compare/v0.2.25...v0.2.26
 [0.2.25]: https://github.com/3leaps/crucible/compare/v0.2.24...v0.2.25
 [0.2.24]: https://github.com/3leaps/crucible/compare/v0.2.23...v0.2.24
 [0.2.23]: https://github.com/3leaps/crucible/compare/v0.2.22...v0.2.23
