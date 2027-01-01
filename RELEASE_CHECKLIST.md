@@ -14,7 +14,7 @@ Required:
   (guard, tag, verify, push). Never derived from `VERSION`, `git describe`, or the branch.
 - `THREELEAPS_CRUCIBLE_DECERNOR_BIN`: absolute path to the checker, decernor 0.1.8
   or newer, for every step that reads a committed pin or anchor (tag, verify, push,
-  `release-check-anchors`). The version guard does not need it. Must be a regular,
+  `release-stage`, `release-check-anchors`). The version guard does not need it. Must be a regular,
   executable, non-symlink file; there is no `PATH` fallback.
   See [`docs/security/README.md`](docs/security/README.md).
 - `THREELEAPS_CRUCIBLE_GPG_HOMEDIR`: the signing keyring, for `release-tag`. An
@@ -48,6 +48,13 @@ by `release-tag`):
   verification receipt (non-symlink; a writable file path, not a git SHA) and
   which `release-publish` and `release-verify-published` read back
   ([PDR-0010](docs/decisions/PDR-0010-verified-immutable-release-publication.md)).
+  Place it inside a durable, operator-owned private (`0700`) directory outside
+  shared world- or group-writable trees such as `/tmp` (the traversal walk
+  rewrites macOS top-level `/tmp` and `/var` OS symlinks for OS-managed paths,
+  not as a recommended shared receipt location). Every parent directory
+  component must already exist as a real non-symlink directory, while the
+  target JSON file itself must **not** exist before `make release-stage`
+  (created exclusively with `O_CREAT | O_EXCL`).
 - `THREELEAPS_CRUCIBLE_RELEASE_LATEST`: explicit `true` or `false` (no default).
 - `THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE`: explicit `true` or `false` (no default;
   cannot be `true` when `THREELEAPS_CRUCIBLE_RELEASE_LATEST=true`; `false` while
@@ -335,19 +342,37 @@ release-write (`contents: write`) access to `github.com/3leaps/crucible`
 set).
 
 Before running `make release-stage`, export the ephemeral per-release
-publication variables in the same shell (alongside
-`THREELEAPS_CRUCIBLE_RELEASE_TAG`). `THREELEAPS_CRUCIBLE_RELEASE_RECORD` is an
-absolute **output file path outside the repository checkout** where
-`release-stage` writes the JSON baseline receipt (not a git SHA); keep the
-exact same values exported for `make release-publish` and
+publication variables in the same shell alongside
+`THREELEAPS_CRUCIBLE_RELEASE_TAG` and `THREELEAPS_CRUCIBLE_DECERNOR_BIN`
+(`make release-stage` runs `scripts/verify-pinned-tag.sh`, so re-export
+`THREELEAPS_CRUCIBLE_DECERNOR_BIN` via `./scripts/release-fetch-decernor.sh` as
+shown under `Variables` if starting from a new shell).
+`THREELEAPS_CRUCIBLE_RELEASE_RECORD` is an absolute **output file path outside
+the repository checkout** where `release-stage` writes the JSON baseline receipt
+(not a git SHA). Create a fresh, private (`0700`) per-release directory for it
+under an existing, durable, operator-owned non-symlink parent directory (off
+shared world- or group-writable trees such as `/tmp`), verifying physical
+non-symlink resolution before `mkdir -m 0700` and chaining `&&` so an
+interactive paste stops immediately if parent validation or fresh directory
+creation fails (if resuming a failed stage before the JSON receipt was written,
+verify that same operator-owned `0700` directory and run `make release-stage`
+without re-running `mkdir`). Do **not** `touch` or pre-create the JSON file
+itself (`release-stage` creates it exclusively and refuses an existing file).
+Keep the exact same values exported for `make release-publish` and
 `make release-verify-published`:
 
 ```bash
+# Keep THREELEAPS_CRUCIBLE_DECERNOR_BIN exported from Tagging (see Variables to re-fetch in a new shell)
 export THREELEAPS_CRUCIBLE_RELEASE_TAG="vX.Y.Z"
-export THREELEAPS_CRUCIBLE_RELEASE_RECORD="/absolute/path/outside/checkout/crucible-${THREELEAPS_CRUCIBLE_RELEASE_TAG}.record.json"
+record_parent="/absolute/operator-owned/parent"
+record_dir="${record_parent}/crucible-${THREELEAPS_CRUCIBLE_RELEASE_TAG}"
+export THREELEAPS_CRUCIBLE_RELEASE_RECORD="${record_dir}/crucible-${THREELEAPS_CRUCIBLE_RELEASE_TAG}.record.json"
 export THREELEAPS_CRUCIBLE_RELEASE_LATEST="true"       # false for backport
 export THREELEAPS_CRUCIBLE_RELEASE_PRERELEASE="false"  # tag_pattern admits vX.Y.Z only
-make release-stage
+[ -d "${record_parent}" ] && [ ! -L "${record_parent}" ] && \
+  [ "$(cd -P -- "${record_parent}" && pwd)" = "${record_parent}" ] && \
+  mkdir -m 0700 "${record_dir}" && \
+  make release-stage
 ```
 
 `make release-stage` verifies the local and remote annotated tag, loads
